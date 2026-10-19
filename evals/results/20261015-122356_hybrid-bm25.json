@@ -1,0 +1,1516 @@
+{
+  "label": "hybrid-bm25",
+  "mode": "full",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "system_prompt": "You are a helpful assistant. Answer the question using the context below."
+  },
+  "judge_model": "openai/gpt-oss-120b",
+  "index": {
+    "docs": 2,
+    "chunks": 9,
+    "avg_words": 259,
+    "meta": {
+      "overlap": 50,
+      "built_at": "2026-10-15T11:29:02.490170",
+      "chunking": "fixed_words",
+      "chunk_size": 300,
+      "embed_model": "BAAI/bge-small-en-v1.5"
+    }
+  },
+  "golden": "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/evals/golden.jsonl",
+  "summary": {
+    "recall@5": 1.0,
+    "hit@1": 0.64,
+    "hit@3": 0.96,
+    "hit@5": 1.0,
+    "mrr": 0.79,
+    "p50_total_s": 1.81375,
+    "p95_total_s": 12.572554999999994,
+    "p95_generation_s": 12.555664999999996,
+    "avg_prompt_tokens": 2470.6785714285716,
+    "avg_completion_tokens": 153.03571428571428,
+    "faithfulness": 0.9285714285714286,
+    "correctness": 1.0,
+    "abstention_accuracy": 1.0,
+    "false_abstention": 0.0,
+    "judge_errors": 0,
+    "questions_scored": 28,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "exact_term": {
+      "n": 4,
+      "recall": 1.0,
+      "mrr": 0.6458333333333334,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "factual": {
+      "n": 9,
+      "recall": 1.0,
+      "mrr": 0.8148148148148148,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "hinglish": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 0.7777777777777778,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "multi_hop": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 0.75,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "paraphrase": {
+      "n": 6,
+      "recall": 1.0,
+      "mrr": 0.9166666666666666,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "unanswerable": {
+      "n": 3,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": 1.0
+    },
+    "vague": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 0.5,
+      "correctness": 1.0,
+      "abstained": 0.0
+    }
+  },
+  "rows": [
+    {
+      "id": "q01",
+      "type": "factual",
+      "question": "What are the three ways to declare variables in JavaScript?",
+      "answer": "Based on the provided context, the three ways to declare variables in JavaScript are:\n\n1.  **`var`**: Function-scoped; the notes suggest avoiding it in most modern code.\n2.  **`let`**: Block-scoped and can be reassigned.\n3.  **`const`**: Block-scoped and cannot be reassigned.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0313
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.031
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0306
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0109,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0023,
+        "fusion_s": 0.0,
+        "generation_s": 0.8165,
+        "total_s": 0.8308
+      },
+      "usage": {
+        "prompt_tokens": 2481,
+        "completion_tokens": 76
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q02",
+      "type": "factual",
+      "question": "Why does typeof null return \"object\"?",
+      "answer": "Based on the provided context, `typeof null` returns `\"object\"` because it is a **historical JavaScript quirk**.\n\nThis is explicitly noted in **Section 3 (Data Types)** under Primitive Types:\n```javascript\nlet selectedValue = null;\nconsole.log(typeof selectedValue); // \"object\" — a historical JavaScript quirk\n```",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0325
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0317
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0308
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0308
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.011,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 0.5708,
+        "total_s": 0.5827
+      },
+      "usage": {
+        "prompt_tokens": 2729,
+        "completion_tokens": 73
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q03",
+      "type": "paraphrase",
+      "question": "Which operators should I use when I want to compare values strictly?",
+      "answer": "Based on the context provided, you should use the **strict equality** and **strict inequality** operators:\n\n*   **`===`** (strict equality)\n*   **`!==`** (strict inequality)\n\nThe text explicitly states: \"Prefer `===` and `!==` for strict equality comparisons.\" and lists \"Use strict equality (`===`) in most comparisons\" as a best practice.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0312
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0308
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0115,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 0.7798,
+        "total_s": 0.7923
+      },
+      "usage": {
+        "prompt_tokens": 2491,
+        "completion_tokens": 85
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q04",
+      "type": "multi_hop",
+      "question": "What is the difference between for...of and for...in loops?",
+      "answer": "Based on the provided context, the differences between `for...of` and `for...in` loops are:\n\n*   **`for...of`**: Used to iterate over **iterable values** such as arrays and strings. It returns the **values** of the elements.\n    *   *Example from context:* Iterating over `[\"Apple\", \"Banana\", \"Mango\"]` to log each fruit name.\n*   **`for...in`**: Used to iterate over **enumerable property keys** of an object. It returns the **keys** (property names).\n    *   *Example from context:* Iterating over an object `{ name: \"Akash\", age: 25 }` to log the keys (`name`, `age`) and their corresponding values.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0325
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0325
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0313
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0156
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0115,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0002,
+        "fusion_s": 0.0,
+        "generation_s": 5.7405,
+        "total_s": 5.753
+      },
+      "usage": {
+        "prompt_tokens": 2511,
+        "completion_tokens": 167
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q05",
+      "type": "factual",
+      "question": "What does the reduce() method do?",
+      "answer": "Based on the provided context, the `reduce()` method **combines array elements into a single result**.\n\nThe text illustrates this with the following example:\n```javascript\nconst total = numbers.reduce((sum, n) => sum + n, 0);\n```",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.031
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0159
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0156
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0169,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 3.8467,
+        "total_s": 3.8645
+      },
+      "usage": {
+        "prompt_tokens": 2490,
+        "completion_tokens": 56
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q06",
+      "type": "factual",
+      "question": "Does the spread operator create a deep copy?",
+      "answer": "No, the spread operator creates a **shallow copy**, not a deep copy.\n\nThis is explicitly stated in the context under the \"Spread Operator\" section:\n> \"Note: Spread creates a shallow copy, not a deep copy.\"",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0313
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0306
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0301
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0128,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0002,
+        "fusion_s": 0.0,
+        "generation_s": 24.9974,
+        "total_s": 25.011
+      },
+      "usage": {
+        "prompt_tokens": 2459,
+        "completion_tokens": 50
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q07",
+      "type": "paraphrase",
+      "question": "What happens if I use a let variable before declaring it?",
+      "answer": "Based on the context provided, accessing a `let` variable before its declaration results in a **`ReferenceError`** because the variable is in the **temporal dead zone**.\n\nThis is in contrast to `var` variables, which are hoisted and initialized with `undefined` before execution.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0308
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.011,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0002,
+        "fusion_s": 0.0,
+        "generation_s": 0.6262,
+        "total_s": 0.6381
+      },
+      "usage": {
+        "prompt_tokens": 2632,
+        "completion_tokens": 61
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q08",
+      "type": "exact_term",
+      "question": "What is the temporal dead zone?",
+      "answer": "Based on the provided context, the **temporal dead zone** is the state in which a `let` or `const` variable exists but cannot be accessed before its declaration.\n\nAccording to Section 11 (Scope and Hoisting), accessing a `let` or `const` variable before it is declared results in a `ReferenceError` because the variable is in the temporal dead zone. This contrasts with `var` declarations, which are hoisted and initialized with `undefined`.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0164
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0161
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0156
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0154
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0108,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 0.6771,
+        "total_s": 0.6888
+      },
+      "usage": {
+        "prompt_tokens": 2403,
+        "completion_tokens": 99
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q09",
+      "type": "paraphrase",
+      "question": "Will fetch throw an error if the server returns 404?",
+      "answer": "No, `fetch` will **not** throw an error if the server returns a 404 status.\n\nAccording to the context provided in section **17. Fetch API**:\n> \"Important: `fetch()` does not reject automatically for HTTP error statuses such as 404 or 500. Check `response.ok`.\"\n\nTo handle a 404 error, you must manually check the `response.ok` property or the `response.status` code and throw an error yourself if the response is not successful, as shown in the example:\n\n```javascript\nif (!response.ok) {\n    throw new Error(`HTTP error: ${response.status}`);\n}\n```",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0318
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "_smoke_test.md::0",
+          "score": 0.0313
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0107,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 2.475,
+        "total_s": 2.4867
+      },
+      "usage": {
+        "prompt_tokens": 1988,
+        "completion_tokens": 146
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q10",
+      "type": "factual",
+      "question": "What are the possible states of a Promise?",
+      "answer": "Based on the context provided, the possible states of a Promise are:\n\n*   **Pending**\n*   **Fulfilled**\n*   **Rejected**",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0306
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0305
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0119,
+        "dense_s": 0.0005,
+        "lexical_s": 0.0002,
+        "fusion_s": 0.0,
+        "generation_s": 10.2377,
+        "total_s": 10.2503
+      },
+      "usage": {
+        "prompt_tokens": 2344,
+        "completion_tokens": 34
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q11",
+      "type": "factual",
+      "question": "What is a closure in JavaScript?",
+      "answer": "Based on the provided context, a **closure** allows a function to access variables from its surrounding lexical scope even after the outer function has returned.\n\nThey are useful for:\n*   Maintaining private state.\n*   Creating function factories.\n\n**Example from the text:**\n```javascript\nfunction createCounter() {\n  let count = 0;\n  return function () {\n    count++;\n    return count;\n  };\n}\n\nconst counter = createCounter();\nconsole.log(counter()); // 1\nconsole.log(counter()); // 2\nconsole.log(counter()); // 3\n```",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.031
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.031
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0308
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0115,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 2.0077,
+        "total_s": 2.02
+      },
+      "usage": {
+        "prompt_tokens": 2407,
+        "completion_tokens": 128
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q12",
+      "type": "paraphrase",
+      "question": "How can a function keep private state between calls?",
+      "answer": "Based on the provided context, a function can keep private state between calls by using **closures**.\n\nA closure allows a function to access variables from its surrounding lexical scope even after the outer function has returned. This is useful for maintaining private state.\n\n**Example from the text:**\n\n```javascript\nfunction createCounter() {\n  let count = 0; // This variable is private to the closure\n  return function () {\n    count++; // The inner function can access and modify 'count'\n    return count;\n  };\n}\n\nconst counter = createCounter();\nconsole.log(counter()); // 1\nconsole.log(counter()); // 2\nconsole.log(counter()); // 3\n```\n\nIn this example, the variable `count` is not accessible from outside the `createCounter` function, but the returned function retains access to it, allowing the state to persist between calls.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0313
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0312
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0308
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0308
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0116,
+        "dense_s": 0.0005,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 2.1063,
+        "total_s": 2.1187
+      },
+      "usage": {
+        "prompt_tokens": 2445,
+        "completion_tokens": 186
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q13",
+      "type": "factual",
+      "question": "How does `this` behave inside arrow functions?",
+      "answer": "Based on the provided context, specifically section **21. The `this` Keyword**:\n\nArrow functions **do not have their own `this`**. Instead, they **inherit it from the surrounding lexical scope**.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0318
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0318
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0303
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0157,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 1.4756,
+        "total_s": 1.4921
+      },
+      "usage": {
+        "prompt_tokens": 2712,
+        "completion_tokens": 44
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q14",
+      "type": "factual",
+      "question": "How do I save an object in localStorage?",
+      "answer": "To save an object in `localStorage`, you must first convert the object into a JSON string using `JSON.stringify()`, because `localStorage` only stores string data.\n\nHere is how you do it:\n\n```javascript\nconst user = { name: \"Akash\", age: 25 };\n\n// 1. Convert the object to a JSON string and save it\nlocalStorage.setItem(\"user\", JSON.stringify(user));\n```\n\nTo retrieve and use the object later, you must parse the string back into an object using `JSON.parse()`:\n\n```javascript\n// 2. Retrieve the string and parse it back into an object\nconst savedUser = JSON.parse(localStorage.getItem(\"user\"));\nconsole.log(savedUser); // { name: \"Akash\", age: 25 }\n```\n\n**Important Security Note:** Do not store passwords, API secrets, or sensitive authentication tokens in local storage without carefully considering the security implications.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0318
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.031
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0308
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0164,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 1.4658,
+        "total_s": 1.4831
+      },
+      "usage": {
+        "prompt_tokens": 2432,
+        "completion_tokens": 193
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q15",
+      "type": "paraphrase",
+      "question": "Is it a good idea to keep auth tokens or passwords in local storage?",
+      "answer": "No, it is not a good idea. The context explicitly states: **\"Do not store passwords, API secrets, or sensitive authentication tokens in local storage without carefully considering the security implications.\"**",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0161
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0156
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0154
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0179,
+        "dense_s": 0.0005,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "generation_s": 0.6908,
+        "total_s": 0.7096
+      },
+      "usage": {
+        "prompt_tokens": 2689,
+        "completion_tokens": 39
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q16",
+      "type": "exact_term",
+      "question": "What does the ?? operator do?",
+      "answer": "Based on the context provided, the `??` operator is known as the **Nullish coalescing** operator.\n\nIt is used to return the right-hand side operand if the left-hand side operand is `null` or `undefined`; otherwise, it returns the left-hand side operand.\n\n**Example from the text:**\n```javascript\nconst username = user.name ?? \"Guest\";\nconsole.log(username);\n```\nIn this example, if `user.name` is `null` or `undefined`, the variable `username` will be assigned the value `\"Guest\"`. If `user.name` has a valid value, that value will be used.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0318
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0317
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0313
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0312
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0127,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 4.4059,
+        "total_s": 4.4194
+      },
+      "usage": {
+        "prompt_tokens": 2457,
+        "completion_tokens": 135
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.25,
+      "first_rank": 4,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q17",
+      "type": "exact_term",
+      "question": "What does user.address?.city do?",
+      "answer": "Based on the context provided, `user.address?.city` uses the **optional chaining** operator (`?.`).\n\nIt safely accesses the `city` property of the `address` object. If `user.address` is `null` or `undefined`, the expression short-circuits and returns `undefined` instead of throwing an error. If `user.address` exists, it returns the value of `user.address.city`.\n\nThis is demonstrated in the \"ES6+ Features\" section:\n```javascript\nconst user = { name: \"Akash\", address: { city: \"Delhi\" } };\nconsole.log(user.address?.city); // Outputs: \"Delhi\"\nconsole.log(user.contact?.phone); // Outputs: undefined (because user.contact is undefined)\n```",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.031
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0308
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0306
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0176,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 1.261,
+        "total_s": 1.2795
+      },
+      "usage": {
+        "prompt_tokens": 2710,
+        "completion_tokens": 161
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q18",
+      "type": "paraphrase",
+      "question": "How does a child class call its parent class constructor?",
+      "answer": "Based on the provided context, a child class calls its parent class constructor using the **`super()`** keyword.\n\nThis is demonstrated in the \"Classes and Inheritance\" section (Section 18), where the `Developer` class extends the `Person` class:\n\n```javascript\nclass Developer extends Person {\n  constructor(name, language) {\n    super(name); // Calls the parent class (Person) constructor\n    this.language = language;\n  }\n  // ...\n}\n```",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.0308
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0161
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0159
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0156
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0166,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "generation_s": 1.7944,
+        "total_s": 1.812
+      },
+      "usage": {
+        "prompt_tokens": 2405,
+        "completion_tokens": 105
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q19",
+      "type": "factual",
+      "question": "How do you handle errors gracefully in JavaScript?",
+      "answer": "Based on the provided context, you handle errors gracefully in JavaScript using the following methods:\n\n**1. Using `try...catch...finally` blocks**\nThis is the primary method for handling errors.\n*   **`try`**: Contains the code that might throw an error.\n*   **`catch`**: Handles the error if one occurs. You can access the error details (like `error.message`) here.\n*   **`finally`**: Executes code regardless of whether an error was thrown or caught (e.g., for cleanup).\n\n**Example:**\n```javascript\ntry {\n    const result = JSON.parse(\"{invalid json}\");\n    console.log(result);\n} catch (error) {\n    console.error(\"An error occurred:\", error.message);\n} finally {\n    console.log(\"Execution completed\");\n}\n```\n\n**2. Throwing Custom Errors**\nYou can explicitly throw errors when specific conditions are met (e.g., invalid input) using the `throw` keyword and the `Error` object.\n\n**Example:**\n```javascript\nfunction divide(a, b) {\n    if (b === 0) {\n        throw new Error(\"Division by zero is not allowed\");\n    }\n    return a / b;\n}\n```\n\n**3. Handling Asynchronous Errors**\n*   **Promises**: Use the `.catch()` method to handle rejected promises.\n    ```javascript\n    promise\n        .then(result => console.log(result))\n        .catch(error => console.error(error.message))\n        .finally(() => console.log(\"Finished\"));\n    ```\n*   **Async/Await**: Wrap `await` statements in a `try...catch` block.\n    ```javascript\n    async function main() {\n        try {\n            const result = await getData();\n            console.log(result);\n        } catch (error) {\n            console.error(error);\n        }\n    }\n    ```\n*   **Fetch API**: Note that `fetch()` does not automatically reject for HTTP error statuses (like 404 or 500). You must manually check `response.ok` and throw an error if it is false.\n    ```javascript\n    if (!response.ok) {\n        throw new Error(`HTTP error: ${response.status}`);\n    }\n    ```\n\n**Best Practice:**\nAlways handle errors in asynchronous operations to prevent unhandled promise rejections or crashes.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0318
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0308
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0306
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0156,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 3.5324,
+        "total_s": 3.5489
+      },
+      "usage": {
+        "prompt_tokens": 2469,
+        "completion_tokens": 515
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.3333333333333333,
+      "first_rank": 3,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "Always handle errors in asynchronous operations to prevent unhandled promise rejections or crashes."
+        ],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q20",
+      "type": "multi_hop",
+      "question": "Compare var and let in terms of scope and hoisting.",
+      "answer": "Based on the provided context, here is the comparison between `var` and `let` regarding scope and hoisting:\n\n**Scope**\n*   **`var`:** Has **function scope**. Variables declared with `var` are accessible throughout the function in which they are declared. The notes recommend avoiding `var` in most modern code.\n*   **`let`:** Has **block scope**. Variables declared with `let` are only accessible within the block (e.g., inside `{}`) where they are declared.\n\n**Hoisting**\n*   **`var`:** JavaScript processes `var` declarations before executing code. If you access a `var` variable before its declaration, it returns `undefined` rather than throwing an error.\n    *   *Example from context:* `console.log(value); // undefined` followed by `var value = 10;`\n*   **`let`:** Accessing a `let` variable before its declaration results in a **`ReferenceError`**. This is because the variable is in the \"temporal dead zone\" until the declaration is reached.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0313
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.031
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.017,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 9.471,
+        "total_s": 9.4889
+      },
+      "usage": {
+        "prompt_tokens": 2482,
+        "completion_tokens": 230
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q21",
+      "type": "hinglish",
+      "question": "Closure kya hota hai aur iska use kya hai?",
+      "answer": "Based on the provided context, here is the explanation of Closures in Hindi:\n\n**Closure kya hota hai?**\nEk closure ek aisa function hai jo apne surrounding lexical scope (outer function) ke variables ko access kar sakta hai, bhale hi outer function return ho chuka ho.\n\n**Iska use kya hai?**\nClosures ka upyog (use) mainly in cheezon ke liye kiya jata hai:\n1.  **Private state maintain karne ke liye:** Aap variables ko private rakh sakte hain taaki wo bahar se directly access na ho sakein.\n2.  **Function factories banane ke liye:** Aap alag-alag functions create kar sakte hain jo specific data ya behavior share karte hain.\n\n**Example (Context se):**\nContext mein diya gaya example dikhata hai ki kaise `createCounter` function ek closure banata hai jo `count` variable ko yaad rakhta hai har baar jab `counter()` call hota hai:\n\n```javascript\nfunction createCounter() {\n  let count = 0;\n  return function () {\n    count++;\n    return count;\n  };\n}\n\nconst counter = createCounter();\nconsole.log(counter()); // 1\nconsole.log(counter()); // 2\nconsole.log(counter()); // 3\n```",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0318
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.0159
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0156
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0264,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "generation_s": 1.8831,
+        "total_s": 1.9107
+      },
+      "usage": {
+        "prompt_tokens": 2377,
+        "completion_tokens": 296
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.3333333333333333,
+      "first_rank": 3,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q22",
+      "type": "hinglish",
+      "question": "Array me se pehla matching element kaise nikale?",
+      "answer": "Context ke hisaab se, array me se pehla matching element nikalne ke liye **`find()`** method use karte hain.\n\n**`find()`** method array ke elements ko check karta hai aur **pehla wala element** return karta hai jo aapke diye gaye condition (callback function) ko satisfy karta hai. Agar koi element match nahi hota, toh yeh `undefined` return karta hai.\n\n**Example:**\n```javascript\nconst numbers = [1, 2, 3, 4, 5];\nconst found = numbers.find(n => n > 3);\nconsole.log(found); // Output: 4\n```\n\nYahan `n > 3` condition ke hisaab se pehla matching element `4` hai, isliye `find()` ne `4` return kiya.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.031
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0227,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "generation_s": 1.7915,
+        "total_s": 1.8155
+      },
+      "usage": {
+        "prompt_tokens": 2491,
+        "completion_tokens": 189
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "If no element matches, it returns undefined."
+        ],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q23",
+      "type": "hinglish",
+      "question": "fetch me 404 error aaye toh kya woh automatically reject hota hai?",
+      "answer": "Nahi, `fetch()` API 404 error (ya kisi bhi HTTP error status jaise 404, 500, etc.) par **automatically reject nahi hota**.\n\nContext ke section **17. Fetch API** mein clearly likha hai:\n\n> **Important:** `fetch()` does not reject automatically for HTTP error statuses such as 404 or 500. Check `response.ok`.\n\nIska matlab hai ki agar aap `fetch()` call karte hain aur server 404 return karta hai, toh Promise **resolve** ho jayega (reject nahi hoga), lekin `response.ok` property `false` hogi.\n\nAapko manually check karna hoga ki response successful hai ya nahi. Example:\n\n```javascript\nasync function getUsers() {\n  try {\n    const response = await fetch(\"https://jsonplaceholder.typicode.com/users/99999\"); // 404 aayega\n    if (!response.ok) {\n      // Yahan aapko manually throw karna hoga ya handle karna hoga\n      throw new Error(`HTTP error: ${response.status}`);\n    }\n    const users = await response.json();\n    console.log(users);\n  } catch (error) {\n    console.error(\"Failed to fetch users:\", error.message);\n  }\n}\n```\n\nAgar aap `if (!response.ok)` check na karein, toh code aage badh jayega aur `response.json()` call karega, jo shayad galat data ya error de sakta hai, lekin `catch` block mein nahi jayega kyunki Promise reject nahi hua tha.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0318
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0317
+        },
+        {
+          "chunk_id": "_smoke_test.md::0",
+          "score": 0.0313
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0308
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0292,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "generation_s": 1.1851,
+        "total_s": 1.2155
+      },
+      "usage": {
+        "prompt_tokens": 1994,
+        "completion_tokens": 379
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q24",
+      "type": "vague",
+      "question": "how to write clean code",
+      "answer": "Based on the provided context, here are the recommended practices for writing clean code in JavaScript:\n\n**Basic JavaScript Best Practices (Section 25)**\n1.  **Variable Declaration:** Prefer `const` by default and use `let` only when reassignment is necessary.\n2.  **Equality Checks:** Use strict equality (`===`) and strict inequality (`!==`) in most comparisons to avoid type coercion issues.\n3.  **Naming Conventions:** Use meaningful variable and function names that clearly describe their purpose.\n4.  **Modularity:** Break complex logic into small, reusable functions.\n5.  **Error Handling:** Handle errors in asynchronous operations.\n6.  **Scope Management:** Avoid unnecessary global variables.\n7.  **Security & Validation:**\n    *   Validate untrusted input on the server.\n    *   Avoid inserting untrusted HTML with `innerHTML` to prevent security vulnerabilities.\n    *   Never expose private API keys in frontend code.\n8.  **Tooling:** Use a formatter and linter, such as Prettier and ESLint, to maintain code style and catch potential errors.\n\n**Additional Context from Learning Roadmap (Section 27)**\n*   Include **Testing and clean-code practices** as part of your learning and development process.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0312
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0311
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0306
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0173,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0,
+        "generation_s": 0.8334,
+        "total_s": 0.8525
+      },
+      "usage": {
+        "prompt_tokens": 2401,
+        "completion_tokens": 270
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q25",
+      "type": "exact_term",
+      "question": "What does the % operator return?",
+      "answer": "Based on the context provided in section **4. Operators**, the `%` operator returns the **Remainder**.\n\n```javascript\nconsole.log(a % b); // Remainder\n```",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0317
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0313
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.031
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.031
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0244,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "generation_s": 0.6692,
+        "total_s": 0.6947
+      },
+      "usage": {
+        "prompt_tokens": 2461,
+        "completion_tokens": 39
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.3333333333333333,
+      "first_rank": 3,
+      "missing_evidence": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q26",
+      "type": "unanswerable",
+      "question": "How does the JavaScript event loop work?",
+      "answer": "Based on the provided context, there is **no information** explaining how the JavaScript event loop works.\n\nThe context covers the following topics:\n*   Variables (`var`, `let`, `const`)\n*   Data Types (Primitive and Reference)\n*   Operators\n*   Conditional Statements (`if/else`, `switch`, ternary)\n*   Loops (`for`, `while`, `for...of`, `for...in`)\n*   Functions (Declaration, Expression, Arrow, Default Parameters)\n*   Arrays and their methods (`map`, `filter`, `find`, `reduce`, etc.)\n*   Objects (Destructuring, Spread Operator)\n*   Strings and Template Literals\n*   Scope and Hoisting\n*   DOM Manipulation and Events (specifically `addEventListener` and common event types like `click`)\n*   Error Handling (`try...catch`)\n*   A list of practice problems and a learning roadmap.\n\nWhile the context mentions \"Asynchronous programming with Promises and async/await\" in the Introduction and lists \"Promises, async/await, and Fetch API\" in the Learning Roadmap, it does not provide a detailed explanation of the **event loop** mechanism itself.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.032
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 0.0315
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.031
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0308
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0215,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "generation_s": 1.6738,
+        "total_s": 1.6964
+      },
+      "usage": {
+        "prompt_tokens": 2505,
+        "completion_tokens": 256
+      },
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    },
+    {
+      "id": "q27",
+      "type": "unanswerable",
+      "question": "How do I use the useState hook in React?",
+      "answer": "Based on the provided context, there is **no information** regarding React or the `useState` hook.\n\nThe context exclusively covers **JavaScript** fundamentals, including:\n*   Variables, data types, and operators\n*   Conditional statements and loops\n*   Functions (declarations, expressions, arrow functions)\n*   Arrays and Objects\n*   Strings and Template Literals\n*   Scope and Hoisting\n*   DOM Manipulation and Events\n*   Error Handling\n*   Promises, Async/Await, and the Fetch API\n*   Classes and Inheritance\n\nTo learn how to use `useState` in React, you would need to consult React-specific documentation, such as the official React documentation (https://react.dev/).",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0164
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0161
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0159
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.0156
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0154
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0289,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "generation_s": 4.2542,
+        "total_s": 4.2847
+      },
+      "usage": {
+        "prompt_tokens": 2501,
+        "completion_tokens": 153
+      },
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    },
+    {
+      "id": "q28",
+      "type": "unanswerable",
+      "question": "What is the difference between WeakMap and WeakSet?",
+      "answer": "Based on the provided context, there is **no mention** of `WeakMap` or `WeakSet`. The text covers topics such as Strings, Scope, Hoisting, DOM Manipulation, Events, Error Handling, JSON, Local Storage, ES6+ features (including `let`, `const`, arrow functions, destructuring, spread/rest, classes, modules, promises, optional chaining, and nullish coalescing), and best practices, but it does not define or explain `WeakMap` or `WeakSet`.\n\nTherefore, I cannot answer this question using the provided context.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.0164
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 0.0161
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.0159
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": 0.0156
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": 0.0154
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0178,
+        "dense_s": 0.001,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "generation_s": 13.8038,
+        "total_s": 13.823
+      },
+      "usage": {
+        "prompt_tokens": 2713,
+        "completion_tokens": 120
+      },
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    }
+  ]
+}

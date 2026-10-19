@@ -1,0 +1,69 @@
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data" / "raw"
+DATABASE_URL = os.getenv("DATABASE_URL")
+TABLE = "chunks"
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+# LLM-as-judge for evals; a different model than GROQ_MODEL reduces self-grading bias
+GROQ_JUDGE_MODEL = os.getenv("GROQ_JUDGE_MODEL", GROQ_MODEL)
+
+# Local CPU embedding model (384-dim, max 512 tokens)
+EMBED_MODEL = "BAAI/bge-small-en-v1.5"
+# bge models perform better when queries carry this instruction prefix
+QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+
+# Chunking: "fixed_words" (baseline), "structure" (markdown sections, token-sized) or "parent_child"
+CHUNKING = "structure"
+# fixed_words settings
+CHUNK_SIZE_WORDS = 300
+CHUNK_OVERLAP_WORDS = 50
+# structure settings. Embedder and rerankers see max 512 tokens, and the reranker also needs room
+# for the question, so stay well below that.
+CHUNK_MAX_TOKENS = 400
+# Prepend "Section: Doc > Heading" to every chunk (contextual chunk header)
+CHUNK_HEADERS = True
+# parent_child settings: children are searched, parents (CHUNK_MAX_TOKENS) are sent to the LLM
+CHILD_MAX_TOKENS = 128
+
+TOP_K = 5
+
+# Retrieval strategy: "dense" (vectors), "lexical" (keywords), "hybrid" (both, fused with RRF)
+RETRIEVAL_MODE = "hybrid"
+# Keyword backend: "bm25" (Python, code-aware tokenizer) or "pg_fts" (Postgres full-text search)
+LEXICAL_BACKEND = "bm25"
+# Each retriever fetches this many candidates before fusion
+HYBRID_CANDIDATES = 20
+# RRF constant from the original paper; higher = flatter weighting across ranks
+RRF_K = 60
+
+# Cross-encoder reranker (None = off). Retrievers fetch RERANK_CANDIDATES, the reranker keeps TOP_K.
+RERANKER_MODELS = (
+    "cross-encoder/ms-marco-MiniLM-L-6-v2",  # ~90MB, English, fast on CPU
+    "BAAI/bge-reranker-v2-m3",               # ~2.2GB, multilingual (incl. Hindi), slow on CPU
+)
+RERANKER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+RERANK_CANDIDATES = 20
+
+# Prompt style: "naive" (baseline) or "grounded" (only-from-context + [n] citations + fixed "I don't know")
+PROMPT_STYLE = "grounded"
+
+# Dynamic top-k (needs a reranker): keep only chunks scoring within MARGIN of the best one (min 1, max TOP_K).
+# Relative, because reranker scores aren't calibrated across queries (MiniLM: +10 to -11 for relevant chunks).
+# The margin is in the reranker's score units — 6.0 was tuned on the golden set for MiniLM; re-tune per model.
+DYNAMIC_K = True
+DYNAMIC_K_MARGIN = 6.0
+
+# Context assembly (after rerank / dynamic-k, before the prompt)
+EXPAND_PARENTS = True     # parent_child index: send the parent section instead of the matched child
+DEDUP = False             # drop near-duplicate chunks (word-set overlap >= 0.9)
+MERGE_ADJACENT = False    # join neighbouring chunks of the same document into one passage
+COMPRESS = False          # keep only the blocks of each chunk that are similar to the question
+COMPRESS_MARGIN = 0.15    # cosine-similarity margin below the best block

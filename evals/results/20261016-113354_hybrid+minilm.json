@@ -1,0 +1,1258 @@
+{
+  "label": "hybrid+minilm",
+  "mode": "retrieval_only",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "system_prompt": "You are a helpful assistant. Answer the question using the context below."
+  },
+  "judge_model": null,
+  "index": {
+    "docs": 2,
+    "chunks": 9,
+    "avg_words": 259,
+    "meta": {
+      "overlap": 50,
+      "built_at": "2026-10-15T11:29:02.490170",
+      "chunking": "fixed_words",
+      "chunk_size": 300,
+      "embed_model": "BAAI/bge-small-en-v1.5"
+    }
+  },
+  "golden": "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/evals/golden.jsonl",
+  "summary": {
+    "recall@5": 0.96,
+    "hit@1": 0.76,
+    "hit@3": 0.84,
+    "hit@5": 0.96,
+    "mrr": 0.8213333333333334,
+    "p50_total_s": 0.6806,
+    "p95_total_s": 0.7329749999999999,
+    "p95_generation_s": null,
+    "avg_prompt_tokens": null,
+    "avg_completion_tokens": null,
+    "questions_scored": 28,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "exact_term": {
+      "n": 4,
+      "recall": 1.0,
+      "mrr": 0.6333333333333333,
+      "correctness": null,
+      "abstained": null
+    },
+    "factual": {
+      "n": 9,
+      "recall": 1.0,
+      "mrr": 0.7777777777777778,
+      "correctness": null,
+      "abstained": null
+    },
+    "hinglish": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "multi_hop": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "paraphrase": {
+      "n": 6,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "unanswerable": {
+      "n": 3,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "vague": {
+      "n": 1,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "correctness": null,
+      "abstained": null
+    }
+  },
+  "rows": [
+    {
+      "id": "q01",
+      "type": "factual",
+      "question": "What are the three ways to declare variables in JavaScript?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 5.8529
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.3938
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -0.4284
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -2.7463
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -3.0929
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0235,
+        "dense_s": 0.0032,
+        "lexical_s": 0.0042,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6372,
+        "total_s": 0.6682
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q02",
+      "type": "factual",
+      "question": "Why does typeof null return \"object\"?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -3.6511
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -6.9184
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -8.0337
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -8.4793
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -8.5988
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0193,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6069,
+        "total_s": 0.6275
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q03",
+      "type": "paraphrase",
+      "question": "Which operators should I use when I want to compare values strictly?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -7.5178
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -7.5686
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -9.173
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -10.3768
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.4323
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0207,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6203,
+        "total_s": 0.6424
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q04",
+      "type": "multi_hop",
+      "question": "What is the difference between for...of and for...in loops?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -8.1791
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -10.2702
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.2895
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.4909
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -10.6146
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0216,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6139,
+        "total_s": 0.6367
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q05",
+      "type": "factual",
+      "question": "What does the reduce() method do?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -3.4335
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -9.6067
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -9.6067
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -9.8574
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -10.316
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0204,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6191,
+        "total_s": 0.6408
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q06",
+      "type": "factual",
+      "question": "Does the spread operator create a deep copy?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -9.2049
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -10.1279
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -10.7974
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.8633
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.9756
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0211,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6662,
+        "total_s": 0.6887
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.25,
+      "first_rank": 4,
+      "missing_evidence": []
+    },
+    {
+      "id": "q07",
+      "type": "paraphrase",
+      "question": "What happens if I use a let variable before declaring it?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -1.7665
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -4.732
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -7.9125
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -7.9364
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -9.4696
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0192,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6491,
+        "total_s": 0.6695
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q08",
+      "type": "exact_term",
+      "question": "What is the temporal dead zone?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -2.4656
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.4025
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -11.4139
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -11.4293
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -11.4358
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0188,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6312,
+        "total_s": 0.6511
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q09",
+      "type": "paraphrase",
+      "question": "Will fetch throw an error if the server returns 404?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.8641
+        },
+        {
+          "chunk_id": "_smoke_test.md::0",
+          "score": -8.6822
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -10.1849
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.7723
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -10.9937
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0214,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6517,
+        "total_s": 0.6742
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q10",
+      "type": "factual",
+      "question": "What are the possible states of a Promise?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -5.4051
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.5194
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -10.7242
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -11.2357
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.33
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0225,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6982,
+        "total_s": 0.7226
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q11",
+      "type": "factual",
+      "question": "What is a closure in JavaScript?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -0.2966
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -0.6743
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -4.1624
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -6.0073
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -6.5179
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0229,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6577,
+        "total_s": 0.682
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q12",
+      "type": "paraphrase",
+      "question": "How can a function keep private state between calls?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -6.0222
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.7837
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.0008
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -11.0165
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.2682
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0215,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.638,
+        "total_s": 0.6607
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q13",
+      "type": "factual",
+      "question": "How does `this` behave inside arrow functions?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.052
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -0.1522
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -3.7251
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -4.0726
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -4.492
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0193,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6657,
+        "total_s": 0.6862
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": []
+    },
+    {
+      "id": "q14",
+      "type": "factual",
+      "question": "How do I save an object in localStorage?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 2.3889
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -9.7928
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -9.9115
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -9.9416
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -10.0343
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0276,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.7116,
+        "total_s": 0.7403
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q15",
+      "type": "paraphrase",
+      "question": "Is it a good idea to keep auth tokens or passwords in local storage?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -2.9865
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.0709
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -11.1894
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -11.1988
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.2081
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.025,
+        "dense_s": 0.001,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6935,
+        "total_s": 0.72
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q16",
+      "type": "exact_term",
+      "question": "What does the ?? operator do?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -7.1922
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -7.659
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -7.7585
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -8.9041
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -9.0349
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0169,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6532,
+        "total_s": 0.6711
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.3333333333333333,
+      "first_rank": 3,
+      "missing_evidence": []
+    },
+    {
+      "id": "q17",
+      "type": "exact_term",
+      "question": "What does user.address?.city do?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -3.1992
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -4.6326
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -9.7861
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.3631
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -10.6853
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0186,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6556,
+        "total_s": 0.6751
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q18",
+      "type": "paraphrase",
+      "question": "How does a child class call its parent class constructor?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -4.6927
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.0405
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.2674
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.3049
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -11.363
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0207,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6608,
+        "total_s": 0.6827
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q19",
+      "type": "factual",
+      "question": "How do you handle errors gracefully in JavaScript?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 7.8167
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0507
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -1.0286
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -5.737
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -6.1538
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0191,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6487,
+        "total_s": 0.6688
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.25,
+      "first_rank": 4,
+      "missing_evidence": []
+    },
+    {
+      "id": "q20",
+      "type": "multi_hop",
+      "question": "Compare var and let in terms of scope and hoisting.",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -3.0161
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -4.4729
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -8.3056
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -8.7609
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -9.7128
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0218,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6593,
+        "total_s": 0.6821
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q21",
+      "type": "hinglish",
+      "question": "Closure kya hota hai aur iska use kya hai?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -11.1533
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -11.3339
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.4698
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.4744
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.4811
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0218,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.668,
+        "total_s": 0.6908
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q22",
+      "type": "hinglish",
+      "question": "Array me se pehla matching element kaise nikale?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -6.6132
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.1674
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -11.2138
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -11.3117
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -11.3353
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0259,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6598,
+        "total_s": 0.6867
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q23",
+      "type": "hinglish",
+      "question": "fetch me 404 error aaye toh kya woh automatically reject hota hai?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -6.6075
+        },
+        {
+          "chunk_id": "_smoke_test.md::0",
+          "score": -10.6491
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -11.2135
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.2746
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.3875
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0209,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.658,
+        "total_s": 0.6799
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "q24",
+      "type": "vague",
+      "question": "how to write clean code",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.4097
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -7.5743
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -8.1118
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -8.324
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -8.6571
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0166,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6686,
+        "total_s": 0.6863
+      },
+      "usage": {},
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "Use meaningful variable and function names."
+      ]
+    },
+    {
+      "id": "q25",
+      "type": "exact_term",
+      "question": "What does the % operator return?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -9.4845
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -9.6338
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -9.9785
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -10.4681
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.7184
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0228,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.7025,
+        "total_s": 0.7268
+      },
+      "usage": {},
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.2,
+      "first_rank": 5,
+      "missing_evidence": []
+    },
+    {
+      "id": "q26",
+      "type": "unanswerable",
+      "question": "How does the JavaScript event loop work?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -0.8141
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -1.8499
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -3.4829
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -4.3241
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -4.6044
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0205,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.7145,
+        "total_s": 0.7363
+      },
+      "usage": {}
+    },
+    {
+      "id": "q27",
+      "type": "unanswerable",
+      "question": "How do I use the useState hook in React?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -8.6501
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -9.801
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -10.0723
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -10.1932
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.295
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0189,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6443,
+        "total_s": 0.6642
+      },
+      "usage": {}
+    },
+    {
+      "id": "q28",
+      "type": "unanswerable",
+      "question": "What is the difference between WeakMap and WeakSet?",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.5966
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.5985
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -10.6067
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -10.7959
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.0074
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0203,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6589,
+        "total_s": 0.6813
+      },
+      "usage": {}
+    }
+  ]
+}

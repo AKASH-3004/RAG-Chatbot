@@ -1,0 +1,1796 @@
+{
+  "label": "grounded",
+  "mode": "full",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "prompt_style": "grounded",
+    "system_prompt": null
+  },
+  "judge_model": "openai/gpt-oss-120b",
+  "index": {
+    "docs": 2,
+    "chunks": 9,
+    "avg_words": 259,
+    "meta": {
+      "overlap": 50,
+      "built_at": "2026-10-15T11:29:02.490170",
+      "chunking": "fixed_words",
+      "chunk_size": 300,
+      "embed_model": "BAAI/bge-small-en-v1.5"
+    }
+  },
+  "golden": "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/evals/golden.jsonl",
+  "summary": {
+    "recall@5": 0.96,
+    "hit@1": 0.76,
+    "hit@3": 0.84,
+    "hit@5": 0.96,
+    "mrr": 0.8213333333333334,
+    "p50_total_s": 1.0816,
+    "p95_total_s": 1.7635699999999999,
+    "p95_generation_s": 0.93062,
+    "avg_prompt_tokens": 2684.8571428571427,
+    "avg_completion_tokens": 49.535714285714285,
+    "faithfulness": 0.8928571428571429,
+    "correctness": 0.96,
+    "abstention_accuracy": 1.0,
+    "false_abstention": 0.04,
+    "judge_errors": 0,
+    "citation_rate": 1.0,
+    "citation_support": 0.9583333333333334,
+    "invalid_citations": 0,
+    "questions_scored": 28,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "exact_term": {
+      "n": 4,
+      "recall": 1.0,
+      "mrr": 0.6333333333333333,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "factual": {
+      "n": 9,
+      "recall": 1.0,
+      "mrr": 0.7777777777777778,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "hinglish": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "multi_hop": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "paraphrase": {
+      "n": 6,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "unanswerable": {
+      "n": 3,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": 1.0
+    },
+    "vague": {
+      "n": 1,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "correctness": 0.0,
+      "abstained": 1.0
+    }
+  },
+  "rows": [
+    {
+      "id": "q01",
+      "type": "factual",
+      "question": "What are the three ways to declare variables in JavaScript?",
+      "settings_prompt": "grounded",
+      "answer": "JavaScript provides three ways to declare variables: `var`, `let`, and `const` [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": 5.8529
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": 0.3938
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -0.4284
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -2.7463
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -3.0929
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0184,
+        "dense_s": 0.0011,
+        "lexical_s": 0.003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.5086,
+        "generation_s": 0.4421,
+        "total_s": 0.9733
+      },
+      "usage": {
+        "prompt_tokens": 2666,
+        "completion_tokens": 22
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::0"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q02",
+      "type": "factual",
+      "question": "Why does typeof null return \"object\"?",
+      "settings_prompt": "grounded",
+      "answer": "Based on the provided documents, `typeof null` returns `\"object\"` because it is a \"historical JavaScript quirk\" [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -3.6511
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -6.9184
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -8.0337
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -8.4793
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -8.5988
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0194,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4901,
+        "generation_s": 0.567,
+        "total_s": 1.0785
+      },
+      "usage": {
+        "prompt_tokens": 2896,
+        "completion_tokens": 29
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::0"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q03",
+      "type": "paraphrase",
+      "question": "Which operators should I use when I want to compare values strictly?",
+      "settings_prompt": "grounded",
+      "answer": "You should use `===` and `!==` for strict equality comparisons [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -7.5178
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -7.5686
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -9.173
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -10.3768
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.4323
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0122,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4684,
+        "generation_s": 0.4762,
+        "total_s": 0.958
+      },
+      "usage": {
+        "prompt_tokens": 2633,
+        "completion_tokens": 18
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::1"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q04",
+      "type": "multi_hop",
+      "question": "What is the difference between for...of and for...in loops?",
+      "settings_prompt": "grounded",
+      "answer": "The `for...of` loop is used to iterate over iterable values, such as arrays and strings [1]. In contrast, the `for...in` loop is used to iterate over the enumerable property keys of an object [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -8.1791
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -10.2702
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.2895
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.4909
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -10.6146
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0154,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4878,
+        "generation_s": 0.585,
+        "total_s": 1.0892
+      },
+      "usage": {
+        "prompt_tokens": 2696,
+        "completion_tokens": 49
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::1"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q05",
+      "type": "factual",
+      "question": "What does the reduce() method do?",
+      "settings_prompt": "grounded",
+      "answer": "The `reduce()` method combines array elements into a single result [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -3.4335
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -9.6067
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -9.6067
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -9.8574
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -10.316
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0151,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0002,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4578,
+        "generation_s": 0.9184,
+        "total_s": 1.3922
+      },
+      "usage": {
+        "prompt_tokens": 2657,
+        "completion_tokens": 16
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q06",
+      "type": "factual",
+      "question": "Does the spread operator create a deep copy?",
+      "settings_prompt": "grounded",
+      "answer": "No, the spread operator creates a shallow copy, not a deep copy [4].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -9.2049
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -10.1279
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -10.7974
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.8633
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.9756
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0167,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0002,
+        "fusion_s": 0.0,
+        "rerank_s": 0.5846,
+        "generation_s": 0.4288,
+        "total_s": 1.031
+      },
+      "usage": {
+        "prompt_tokens": 2617,
+        "completion_tokens": 18
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.25,
+      "first_rank": 4,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q07",
+      "type": "paraphrase",
+      "question": "What happens if I use a let variable before declaring it?",
+      "settings_prompt": "grounded",
+      "answer": "Accessing a `let` variable before its declaration results in a `ReferenceError` because it is in the temporal dead zone [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -1.7665
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -4.732
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -7.9125
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -7.9364
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -9.4696
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0142,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.5221,
+        "generation_s": 0.4758,
+        "total_s": 1.013
+      },
+      "usage": {
+        "prompt_tokens": 2817,
+        "completion_tokens": 29
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q08",
+      "type": "exact_term",
+      "question": "What is the temporal dead zone?",
+      "settings_prompt": "grounded",
+      "answer": "The temporal dead zone is the state in which a `let` or `const` variable exists before its declaration, and accessing the variable during this time results in a `ReferenceError` [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -2.4656
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.4025
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -11.4139
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -11.4293
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -11.4358
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0154,
+        "dense_s": 0.0005,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4651,
+        "generation_s": 0.4573,
+        "total_s": 0.9385
+      },
+      "usage": {
+        "prompt_tokens": 2671,
+        "completion_tokens": 41
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q09",
+      "type": "paraphrase",
+      "question": "Will fetch throw an error if the server returns 404?",
+      "settings_prompt": "grounded",
+      "answer": "No, `fetch()` does not reject automatically for HTTP error statuses such as 404 or 500; you must check `response.ok` to handle these errors [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 0.8641
+        },
+        {
+          "chunk_id": "_smoke_test.md::0",
+          "score": -8.6822
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -10.1849
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.7723
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -10.9937
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.013,
+        "dense_s": 0.0005,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4831,
+        "generation_s": 0.4425,
+        "total_s": 0.9397
+      },
+      "usage": {
+        "prompt_tokens": 2234,
+        "completion_tokens": 40
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::4"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q10",
+      "type": "factual",
+      "question": "What are the possible states of a Promise?",
+      "settings_prompt": "grounded",
+      "answer": "The possible states of a Promise are:\n- Pending\n- Fulfilled\n- Rejected\n\n[1]",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -5.4051
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.5194
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -10.7242
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -11.2357
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.33
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0111,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4623,
+        "generation_s": 0.4359,
+        "total_s": 0.9102
+      },
+      "usage": {
+        "prompt_tokens": 2529,
+        "completion_tokens": 24
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::4"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q11",
+      "type": "factual",
+      "question": "What is a closure in JavaScript?",
+      "settings_prompt": "grounded",
+      "answer": "A closure in JavaScript allows a function to access variables from its surrounding lexical scope even after the outer function has returned [1]. They are useful for maintaining private state and creating function factories [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -0.2966
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -0.6743
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -4.1624
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -6.0073
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -6.5179
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0105,
+        "dense_s": 0.0006,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4452,
+        "generation_s": 0.538,
+        "total_s": 0.9946
+      },
+      "usage": {
+        "prompt_tokens": 2662,
+        "completion_tokens": 40
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q12",
+      "type": "paraphrase",
+      "question": "How can a function keep private state between calls?",
+      "settings_prompt": "grounded",
+      "answer": "A function can keep private state between calls by using a closure. A closure allows a function to access variables from its surrounding lexical scope even after the outer function has returned [1]. This mechanism is useful for maintaining private state [1].\n\nFor example, the `createCounter` function uses a closure to maintain the `count` variable privately between calls to the returned function [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -6.0222
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.7837
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.0008
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -11.0165
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.2682
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0111,
+        "dense_s": 0.0005,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.501,
+        "generation_s": 0.7348,
+        "total_s": 1.2477
+      },
+      "usage": {
+        "prompt_tokens": 2879,
+        "completion_tokens": 78
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q13",
+      "type": "factual",
+      "question": "How does `this` behave inside arrow functions?",
+      "settings_prompt": "grounded",
+      "answer": "Arrow functions do not have their own `this`; they inherit it from the surrounding lexical scope [2].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": 0.052
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -0.1522
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -3.7251
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -4.0726
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -4.492
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.011,
+        "dense_s": 0.0005,
+        "lexical_s": 0.0002,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4196,
+        "generation_s": 1.3776,
+        "total_s": 1.809
+      },
+      "usage": {
+        "prompt_tokens": 2879,
+        "completion_tokens": 22
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q14",
+      "type": "factual",
+      "question": "How do I save an object in localStorage?",
+      "settings_prompt": "grounded",
+      "answer": "To save an object in localStorage, you must first convert it to a JSON string using `JSON.stringify()`, then store that string with `localStorage.setItem()`. [1]\n\nExample:\n```javascript\nconst user = { name: \"Akash\", age: 25 };\nlocalStorage.setItem(\"user\", JSON.stringify(user));\n```\n[1]\n\nTo retrieve the object later, you parse the stored string back into an object using `JSON.parse()`:\n```javascript\nconst savedUser = JSON.parse(localStorage.getItem(\"user\"));\n```\n[1]",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": 2.3889
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -9.7928
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -9.9115
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -9.9416
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -10.0343
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0179,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6453,
+        "generation_s": 0.7859,
+        "total_s": 1.4503
+      },
+      "usage": {
+        "prompt_tokens": 2645,
+        "completion_tokens": 118
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::6"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q15",
+      "type": "paraphrase",
+      "question": "Is it a good idea to keep auth tokens or passwords in local storage?",
+      "settings_prompt": "grounded",
+      "answer": "No, it is not recommended. The documentation advises against storing passwords, API secrets, or sensitive authentication tokens in local storage without carefully considering the security implications [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -2.9865
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.0709
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -11.1894
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -11.1988
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.2081
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0181,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6337,
+        "generation_s": 0.4098,
+        "total_s": 1.0629
+      },
+      "usage": {
+        "prompt_tokens": 2884,
+        "completion_tokens": 34
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::6"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q16",
+      "type": "exact_term",
+      "question": "What does the ?? operator do?",
+      "settings_prompt": "grounded",
+      "answer": "The provided documents do not explicitly define the `??` operator, but they show its usage in an example where it assigns a default value if the preceding value is null or undefined: `const username = user.name ?? \"Guest\";` [3].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -7.1922
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -7.659
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -7.7585
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -8.9041
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -9.0349
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0164,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6422,
+        "generation_s": 0.3858,
+        "total_s": 1.0456
+      },
+      "usage": {
+        "prompt_tokens": 2615,
+        "completion_tokens": 51
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.3333333333333333,
+      "first_rank": 3,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::6"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "it assigns a default value if the preceding value is null or undefined"
+        ],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q17",
+      "type": "exact_term",
+      "question": "What does user.address?.city do?",
+      "settings_prompt": "grounded",
+      "answer": "`user.address?.city` uses optional chaining to safely access the `city` property of the `address` object. If `user.address` is `null` or `undefined`, the expression evaluates to `undefined` instead of throwing an error [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -3.1992
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -4.6326
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -9.7861
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.3631
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -10.6853
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.017,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6496,
+        "generation_s": 0.4403,
+        "total_s": 1.1081
+      },
+      "usage": {
+        "prompt_tokens": 2867,
+        "completion_tokens": 53
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::6"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "It safely accesses the city property of the address object using optional chaining",
+          "If user.address is null or undefined, the expression evaluates to undefined instead of throwing an error"
+        ],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q18",
+      "type": "paraphrase",
+      "question": "How does a child class call its parent class constructor?",
+      "settings_prompt": "grounded",
+      "answer": "A child class calls its parent class constructor using the `super()` keyword. [1]",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -4.6927
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.0405
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.2674
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.3049
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -11.363
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0244,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6476,
+        "generation_s": 0.3928,
+        "total_s": 1.066
+      },
+      "usage": {
+        "prompt_tokens": 2898,
+        "completion_tokens": 19
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q19",
+      "type": "factual",
+      "question": "How do you handle errors gracefully in JavaScript?",
+      "settings_prompt": "grounded",
+      "answer": "To handle errors gracefully in JavaScript, you use the `try...catch` statement [1][4]. This allows you to catch and handle errors that occur during code execution [1][4]. You can also use a `finally` block to execute code after the `try` and `catch` blocks, regardless of whether an error occurred [1][4].\n\nAdditionally, you can throw custom errors using the `throw` keyword with the `Error` object [1][4]. For example, you can check for specific conditions (like division by zero) and throw a descriptive error message [1][4].\n\nHere is an example of handling errors:\n\n```javascript\ntry {\n  const result = JSON.parse(\"{invalid json}\");\n  console.log(result);\n} catch (error) {\n  console.error(\"An error occurred:\", error.message);\n} finally {\n  console.log(\"Execution completed\");\n}\n```\n[1][4]\n\nYou can also throw custom errors:\n\n```javascript\nfunction divide(a, b) {\n  if (b === 0) {\n    throw new Error(\"Division by zero is not allowed\");\n  }\n  return a / b;\n}\n```\n[1][4]",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": 7.8167
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.0507
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -1.0286
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -5.737
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -6.1538
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0396,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 1.0573,
+        "generation_s": 0.9372,
+        "total_s": 2.0354
+      },
+      "usage": {
+        "prompt_tokens": 2557,
+        "completion_tokens": 261
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.25,
+      "first_rank": 4,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::4",
+          "Javascript.md::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q20",
+      "type": "multi_hop",
+      "question": "Compare var and let in terms of scope and hoisting.",
+      "settings_prompt": "grounded",
+      "answer": "Based on the provided documents, here is the comparison between `var` and `let` regarding scope and hoisting:\n\n**Scope**\n*   **`var`**: It is function-scoped [2].\n*   **`let`**: It is block-scoped [2].\n\n**Hoisting**\n*   **`var`**: When hoisted, the variable is initialized with `undefined`, so accessing it before declaration returns `undefined` [1].\n*   **`let`**: Accessing a `let` variable before its declaration results in a `ReferenceError` because it is in the temporal dead zone [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -3.0161
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -4.4729
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -8.3056
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -8.7609
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -9.7128
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0175,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0003,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6128,
+        "generation_s": 0.7619,
+        "total_s": 1.3934
+      },
+      "usage": {
+        "prompt_tokens": 2566,
+        "completion_tokens": 134
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::3",
+          "Javascript.md::0"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q21",
+      "type": "hinglish",
+      "question": "Closure kya hota hai aur iska use kya hai?",
+      "settings_prompt": "grounded",
+      "answer": "Ek closure ek function hai jo apne surrounding lexical scope ke variables ko access kar sakta hai, bhale hi outer function return ho chuka ho [1].\n\nIske main uses yeh hain:\n1. Private state maintain karna [1].\n2. Function factories banana [1].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -11.1533
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -11.3339
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.4698
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.4744
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.4811
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0188,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0007,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6197,
+        "generation_s": 0.4447,
+        "total_s": 1.0847
+      },
+      "usage": {
+        "prompt_tokens": 2650,
+        "completion_tokens": 64
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q22",
+      "type": "hinglish",
+      "question": "Array me se pehla matching element kaise nikale?",
+      "settings_prompt": "grounded",
+      "answer": "Array me se pehla matching element nikalne ke liye `find()` method use karte hain. [1]\n\nIs method ka kaam hai ki wo array me se pehla wo element return kare jo aapke diye gaye condition (callback function) ko satisfy karta hai. [1]\n\nExample:\n```javascript\nconst numbers = [1, 2, 3, 4, 5];\nconst found = numbers.find(n => n > 3);\nconsole.log(found); // Output: 4\n```\n[1]",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -6.6132
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -11.1674
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -11.2138
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -11.3117
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -11.3353
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.016,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6145,
+        "generation_s": 0.7393,
+        "total_s": 1.3711
+      },
+      "usage": {
+        "prompt_tokens": 2680,
+        "completion_tokens": 122
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q23",
+      "type": "hinglish",
+      "question": "fetch me 404 error aaye toh kya woh automatically reject hota hai?",
+      "settings_prompt": "grounded",
+      "answer": "Nahi, `fetch()` HTTP error statuses (jaise 404 ya 500) ke liye automatically reject nahi hota. Aapko manually `response.ok` check karna hoga. [1]",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -6.6075
+        },
+        {
+          "chunk_id": "_smoke_test.md::0",
+          "score": -10.6491
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -11.2135
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.2746
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -11.3875
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0191,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6258,
+        "generation_s": 0.3794,
+        "total_s": 1.0255
+      },
+      "usage": {
+        "prompt_tokens": 2236,
+        "completion_tokens": 50
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::4"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q24",
+      "type": "vague",
+      "question": "how to write clean code",
+      "settings_prompt": "grounded",
+      "answer": "I don't know based on the provided documents.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": 0.4097
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -7.5743
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -8.1118
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -8.324
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -8.6571
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.021,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.7458,
+        "generation_s": 0.3987,
+        "total_s": 1.1668
+      },
+      "usage": {
+        "prompt_tokens": 2672,
+        "completion_tokens": 11
+      },
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "Use meaningful variable and function names."
+      ],
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "I don't know based on the provided documents."
+        ],
+        "correctness": "incorrect",
+        "abstained": true
+      }
+    },
+    {
+      "id": "q25",
+      "type": "exact_term",
+      "question": "What does the % operator return?",
+      "settings_prompt": "grounded",
+      "answer": "The `%` operator returns the remainder [4].",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -9.4845
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -9.6338
+        },
+        {
+          "chunk_id": "Javascript.md::4",
+          "score": -9.9785
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -10.4681
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.7184
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0236,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6808,
+        "generation_s": 0.4784,
+        "total_s": 1.1847
+      },
+      "usage": {
+        "prompt_tokens": 2848,
+        "completion_tokens": 11
+      },
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.2,
+      "first_rank": 5,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "Javascript.md::6"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "q26",
+      "type": "unanswerable",
+      "question": "How does the JavaScript event loop work?",
+      "settings_prompt": "grounded",
+      "answer": "I don't know based on the provided documents.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -0.8141
+        },
+        {
+          "chunk_id": "Javascript.md::1",
+          "score": -1.8499
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -3.4829
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -4.3241
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -4.6044
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0382,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0,
+        "rerank_s": 0.8505,
+        "generation_s": 0.3986,
+        "total_s": 1.2887
+      },
+      "usage": {
+        "prompt_tokens": 2690,
+        "completion_tokens": 11
+      },
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    },
+    {
+      "id": "q27",
+      "type": "unanswerable",
+      "question": "How do I use the useState hook in React?",
+      "settings_prompt": "grounded",
+      "answer": "I don't know based on the provided documents.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -8.6501
+        },
+        {
+          "chunk_id": "Javascript.md::7",
+          "score": -9.801
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -10.0723
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -10.1932
+        },
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.295
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0226,
+        "dense_s": 0.0016,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0,
+        "rerank_s": 1.0727,
+        "generation_s": 0.5811,
+        "total_s": 1.6792
+      },
+      "usage": {
+        "prompt_tokens": 2646,
+        "completion_tokens": 11
+      },
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    },
+    {
+      "id": "q28",
+      "type": "unanswerable",
+      "question": "What is the difference between WeakMap and WeakSet?",
+      "settings_prompt": "grounded",
+      "answer": "I don't know based on the provided documents.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::2",
+          "score": -10.5966
+        },
+        {
+          "chunk_id": "Javascript.md::0",
+          "score": -10.5985
+        },
+        {
+          "chunk_id": "Javascript.md::3",
+          "score": -10.6067
+        },
+        {
+          "chunk_id": "Javascript.md::5",
+          "score": -10.7959
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.0074
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0207,
+        "dense_s": 0.0007,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0,
+        "rerank_s": 0.6914,
+        "generation_s": 0.3542,
+        "total_s": 1.0674
+      },
+      "usage": {
+        "prompt_tokens": 2886,
+        "completion_tokens": 11
+      },
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    }
+  ]
+}
