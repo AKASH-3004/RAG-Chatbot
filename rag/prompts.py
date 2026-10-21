@@ -41,14 +41,17 @@ def build_messages(question: str, chunks: list[RetrievedChunk], style: str, syst
 
 
 _CODE_RE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
-_CITATION_RE = re.compile(r"\[(\d+)\]")
+# Passages are numbered from 1, so [0] is never a citation — it is an array index in prose that
+# the author forgot to put in backticks (`arr[0]`), and reporting it as an invalid citation was
+# noise that hid real ones.
+_CITATION_RE = re.compile(r"\[([1-9]\d*)\]")
 
 
 def parse_citations(answer: str, chunks: list[RetrievedChunk]) -> dict:
     """Find [n] markers in the answer and map them to chunk IDs.
     Code is stripped first so things like `numbers[0]` aren't mistaken for citations."""
     numbers = sorted({int(n) for n in _CITATION_RE.findall(_CODE_RE.sub(" ", answer or ""))})
-    valid = [n for n in numbers if 1 <= n <= len(chunks)]
+    valid = [n for n in numbers if n <= len(chunks)]
     return {
         "cited": [chunks[n - 1].chunk_id for n in valid],
         "invalid": [n for n in numbers if n not in valid],  # cites a passage that wasn't given

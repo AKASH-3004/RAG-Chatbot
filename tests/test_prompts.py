@@ -33,10 +33,12 @@ class TestParseCitations:
     def test_empty_answer(self):
         assert parse_citations("", CHUNKS) == {"cited": [], "invalid": []}
 
-    @pytest.mark.xfail(reason="known quirk: bare '[0]' outside code is reported as invalid citation 0",
-                       strict=True)
     def test_zero_index_is_not_a_citation(self):
-        assert parse_citations("numbers[0] is the first", CHUNKS)["invalid"] == []
+        """Passages start at [1], so a bare [0] is an un-backticked array index, not a citation."""
+        assert parse_citations("numbers[0] is the first", CHUNKS) == {"cited": [], "invalid": []}
+
+    def test_out_of_range_markers_are_still_invalid(self):
+        assert parse_citations("See [9].", CHUNKS)["invalid"] == [9]
 
 
 class TestIsAbstention:
