@@ -26,8 +26,14 @@ select = [
 ignore = [
     "B008",      # FastAPI's Depends()/Field() in defaults is the documented style
     "SIM105",    # contextlib.suppress is not clearer than a two-line try/except here
+    "SIM905",    # a split() word list reads better than 60 quoted strings (see _STOPWORDS)
 ]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests deliberately touch private helpers to pin their behaviour
 "tests/*" = ["SLF001"]
+# Migrations read the embedding model to size the vector column; the import sits next to the
+# comment explaining why, which is more useful than having it at the top of the file.
+"migrations/versions/*" = ["E402"]
+# Prompt text is literal: rewrapping it would change what the model receives.
+"rag/prompts.py" = ["E501"]

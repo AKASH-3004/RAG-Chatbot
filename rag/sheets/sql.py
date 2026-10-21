@@ -63,7 +63,7 @@ def run_sql(sql: str, limit: int = config.SQL_ROW_LIMIT) -> list[dict]:
             cur.execute(f"SET LOCAL statement_timeout = {config.SQL_TIMEOUT_MS}")
             cur.execute(f"SELECT * FROM ({sql}) AS q LIMIT {limit}")
             cols = [d.name for d in cur.description]
-            return [dict(zip(cols, row)) for row in cur.fetchall()]
+            return [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
 
 
 def answer_with_sql(question: str, model: str) -> dict:

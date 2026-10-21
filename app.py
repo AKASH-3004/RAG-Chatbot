@@ -212,7 +212,8 @@ with tab_ask:
                                        if k not in ("generation_s", "total_s")))
         cols[2].metric("Generation", fmt_seconds(t["generation_s"]) if "generation_s" in t else "—")
         cols[3].metric("Tokens (in / out)",
-                       f"{result.usage['prompt_tokens']} / {result.usage['completion_tokens']}" if result.usage else "—")
+                       f"{result.usage['prompt_tokens']} / {result.usage['completion_tokens']}"
+                       if result.usage else "—")
 
         if result.route == "sql":
             st.info("Answered with generated SQL (spreadsheet aggregation), not retrieval.")

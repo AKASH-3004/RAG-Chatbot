@@ -84,7 +84,10 @@ def _strip_repeated_lines(pages: list[str], min_share: float = 0.6) -> list[str]
     'Page 1' and 'Page 2' count as the same line)."""
     if len(pages) < 3:
         return pages
-    norm = lambda line: re.sub(r"\d+", "#", line.strip())
+    def norm(line: str) -> str:
+        """Digits become '#', so "Page 1" and "Page 2" count as the same repeated line."""
+        return re.sub(r"\d+", "#", line.strip())
+
     counts = Counter(n for p in pages for n in {norm(line) for line in p.splitlines() if line.strip()})
     repeated = {n for n, c in counts.items() if c / len(pages) >= min_share}
     return ["\n".join(line for line in p.splitlines() if norm(line) not in repeated) for p in pages]
@@ -96,13 +99,16 @@ def load_pdf(path: Path, image_mode: str) -> str:
 
     doc = pymupdf.open(path)
     pages = []
-    for page_md, page in zip(pymupdf4llm.to_markdown(doc, page_chunks=True, show_progress=False), doc):
+    for page_md, page in zip(pymupdf4llm.to_markdown(doc, page_chunks=True, show_progress=False), doc, strict=False):
         text = page_md["text"]
         # Pictures, top to bottom, line up with pymupdf4llm's picture-text blocks (also top to bottom)
         images = sorted((i for i in page.get_image_info(xrefs=True) if i["xref"]), key=lambda i: i["bbox"][1])
-        blocks = iter(images)
+        def replace(m: re.Match, blocks=iter(images)) -> str:
+            """Swap one picture-text block for its OCR text, and its vision description if enabled.
 
-        def replace(m: re.Match) -> str:
+            `blocks` is bound per page on purpose: pymupdf4llm emits picture blocks top to bottom,
+            in the same order as `images`, so each call consumes the next picture of *this* page.
+            """
             ocr_text = " ".join(m.group(1).replace("<br>", " ").split())
             info = next(blocks, None)
             if info is None or image_mode != "vision":

@@ -31,7 +31,8 @@ def _chunk(row: Row, score: float, ranks: dict) -> RetrievedChunk:
 
 
 def dense_search(query_vec: np.ndarray, k: int) -> list[RetrievedChunk]:
-    return [_chunk(row, score, {"dense": i}) for i, (row, score) in enumerate(get_store().dense_search(query_vec, k), 1)]
+    hits = get_store().dense_search(query_vec, k)
+    return [_chunk(row, score, {"dense": i}) for i, (row, score) in enumerate(hits, 1)]
 
 
 def pg_fts_search(question: str, k: int) -> list[RetrievedChunk]:

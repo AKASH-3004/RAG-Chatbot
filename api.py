@@ -55,7 +55,8 @@ class AskResponse(BaseModel):
     sql: dict = Field(default_factory=dict, description="SQL route only: {'query': ..., 'rows': [...]}.")
     citations: dict = Field(..., description="{'cited': [chunk_id...], 'invalid': [n...]} parsed from [n] markers.")
     chunks: list[ChunkOut] = Field(..., description="Passages sent to the LLM, best first.")
-    timings_s: dict = Field(..., description="Seconds per stage (embed, dense, lexical, rerank, context, generation, total).")
+    timings_s: dict = Field(..., description="Seconds per stage: embed, dense, lexical, rerank, "
+                                              "context, generation, total.")
     usage: dict = Field(..., description="LLM token usage.")
     settings: dict = Field(..., description="Effective settings after applying overrides.")
 

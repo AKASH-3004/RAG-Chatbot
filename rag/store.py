@@ -73,7 +73,7 @@ class PgVectorStore:
             cur.execute(f"TRUNCATE {config.TABLE}")
             cur.executemany(
                 f"INSERT INTO {config.TABLE} ({self.COLUMNS}, embedding) VALUES (%s, %s, %s, %s, %s, %s)",
-                [(*row, vec) for row, vec in zip(rows, vectors)],
+                [(*row, vec) for row, vec in zip(rows, vectors, strict=True)],
             )
             cur.execute("""INSERT INTO index_meta (id, meta) VALUES (1, %s)
                            ON CONFLICT (id) DO UPDATE SET meta = EXCLUDED.meta""", (self.Jsonb(meta),))
@@ -167,9 +167,10 @@ class PineconeStore:
                 pass
         records = [{"id": r[0], "values": v.tolist(),
                     # Pinecone metadata can't hold None
-                    "metadata": {k: val for k, val in zip(("source", "content", "parent_id", "parent_content"), r[1:])
+                    "metadata": {k: val for k, val in
+                                 zip(("source", "content", "parent_id", "parent_content"), r[1:], strict=True)
                                  if val is not None}}
-                   for r, v in zip(rows, vectors)]
+                   for r, v in zip(rows, vectors, strict=True)]
         for i in range(0, len(records), self.BATCH):
             self.index.upsert(vectors=records[i:i + self.BATCH])
         # Pinecone has no side tables: keep index metadata as one record in its own namespace

@@ -28,7 +28,8 @@ def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
     for r in rows:
         problems = []
         if "recall" in r and r["recall"] < 1:
-            problems.append(f"retrieval missed {len(r['missing_evidence'])} evidence (first hit rank: {r['first_rank']})")
+            problems.append(f"retrieval missed {len(r['missing_evidence'])} evidence "
+                            f"(first hit rank: {r['first_rank']})")
         if r.get("route_ok") is False:
             problems.append(f"wrong route: took {r['route']}")
         if r.get("values_ok") is False:

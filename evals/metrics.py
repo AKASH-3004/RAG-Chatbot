@@ -20,7 +20,7 @@ def retrieval_scores(chunk_texts: list[str], evidence: list[str]) -> dict:
         "recall": sum(found) / len(ev),             # share of evidence snippets found (matters for multi-hop)
         "rr": 1 / first_rank if first_rank else 0,  # reciprocal rank -> averaged into MRR
         "first_rank": first_rank,
-        "missing_evidence": [e for e, f in zip(evidence, found) if not f],
+        "missing_evidence": [e for e, f in zip(evidence, found, strict=True) if not f],
     }
 
 

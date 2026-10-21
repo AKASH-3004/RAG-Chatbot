@@ -94,7 +94,7 @@ def compress(question: str, chunks: list[RetrievedChunk], margin: float) -> list
     best = float(np.max(sims))
 
     out, i = [], 0
-    for c, (header, blocks) in zip(chunks, per_chunk):
+    for c, (header, blocks) in zip(chunks, per_chunk, strict=True):
         s = sims[i:i + len(blocks)]
         i += len(blocks)
         if not blocks:

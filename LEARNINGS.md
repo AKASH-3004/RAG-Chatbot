@@ -81,7 +81,7 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 - [ ] **PDF two-column reading order** — pymupdf4llm put v2.4's content under the v2.3 heading. Options: a layout model (docling), PyMuPDF column detection, or a vision pass over pages that look multi-column.
 - [x] **Excel / spreadsheets** — done (Session 11): pandas ETL → Postgres `sheets` schema + sheet cards in the index, with a router to read-only text-to-SQL.
 - [x] Context optimization: dedup, merge adjacent, parent-child, compression — tried (Session 8).
-- [ ] **Refactoring pass** (next) — see "Refactoring plan" below.
+- [x] **Refactoring pass** — done (Session 12); see "Refactoring plan" below for the audit.
 - [ ] Latency & cost: caching, parallel retrieval.
 - [ ] Generation: answer verification, confidence routing.
 
@@ -310,6 +310,45 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
   - **Exact-value checks beat the judge for numbers.** The judge accepts "about 4.3 million"; `value_accuracy` (number-normalised substring match) does not.
   - **"Which X is highest" should also select the value.** SQL returning only the label made answers judged "partial" — the reference quoted the supporting number. One prompt line fixed all three.
   - **Multi-call routes break naive retry handling.** The eval wrapped `answer()` to retry 429s, but the SQL route makes three LLM calls inside it; an inner rate limit skipped the whole question. Fixed by leaving a few SDK retries as a safety net.
+- **Key takeaway (1 line):**
+
+
+### Session 12 — Refactoring pass
+- **What I did:** Phase 0 safety net, then three structural phases, one finding per commit, with
+  every eval re-run and diffed against a recorded baseline after each.
+  - **Phase 0:** 74 characterization tests + `pytest`/`ruff` config + `tests/baselines/`.
+  - **Phase 1:** `RagSettings` metadata (choices, widget, group, range) became the single source
+    of truth — the eval CLI flags and the Streamlit widgets are now generated from it, as the API
+    schema already was. `build_index`'s 7 positional args became an `IngestOptions` dataclass that
+    also owns the chunking dispatch.
+  - **Phase 2:** split the three modules that needed "and" to describe them — `rag/settings.py` out
+    of `pipeline.py`, `evals/` into run/scoring/report/storage, `tabular.py` into a `rag/sheets/`
+    package. `app.py` was deliberately left alone: after Phase 1 it draws generated widgets and
+    renders results, which is one job.
+  - **Phase 3:** ruff clean (20 findings → 0), with three rules switched off in `pyproject.toml`
+    rather than obeyed, each with a written reason (prompt text must not be rewrapped; a stopword
+    `split()` beats 60 quoted strings; a migration's import belongs next to the comment explaining it).
+- **Findings:**
+  - **Writing the tests found three bugs before any refactoring started** — exactly what the
+    technique is for. All recorded as `xfail(strict=True)` and left unfixed, so a structural change
+    could not quietly "fix" or worsen them: chunking cannot split a single long line (a 400-word
+    paragraph becomes a 1128-token chunk, silently truncated at 512); `_clean()` only cleans
+    `dtype == object` columns, so pandas 3 string columns skip it; a bare `[0]` outside code parses
+    as an invalid citation.
+  - **My own assumptions were wrong twice while recording behaviour** (`tokenize("JSON.stringify")`,
+    the overlap arithmetic in `chunk_fixed`). Characterization tests are written *against the code*,
+    not against what you think the code does.
+  - **Generating the plumbing fixed a drift I had not noticed:** four settings
+    (`temperature`, `max_tokens`, `dynamic_k_margin`, `system_prompt`) had no eval flag at all, and
+    `--margin` had drifted from its field name `dynamic_k_margin`. Both disappeared the moment the
+    flags came from the dataclass.
+  - **A linter is worth reading, not just obeying.** `B023` flagged a closure over a loop variable
+    that was *not* a bug (the closure is consumed in the same iteration) — but binding it explicitly
+    documents that and stops it becoming one. `B905` (`zip` without `strict=`) was the opposite: a
+    real silent-data-loss risk in six places, so those became `strict=True` and the one genuinely
+    uneven pairing became an explicit `strict=False` with a comment.
+  - **Zero drift across all three golden sets after every phase** — which is the only reason to
+    trust that 2894 lines were rearranged without changing behaviour.
 - **Key takeaway (1 line):**
 
 ---
