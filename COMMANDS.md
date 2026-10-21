@@ -250,6 +250,7 @@ Golden set: [evals/golden.jsonl](evals/golden.jsonl) (28 questions; ground truth
 | `--dedup` | Drop near-duplicate chunks (word overlap ≥ 0.9) | `--dedup` |
 | `--merge-adjacent` | Join neighbouring chunks of the same document into one passage | `--merge-adjacent` |
 | `--compress` / `--compress-margin` | Keep only blocks similar to the question (cosine margin below the best block) | `--compress --compress-margin 0.15` |
+| `--selective-rerank` / `--no-selective-rerank` | Skip the reranker when dense and lexical agree on the leading chunks | `--no-selective-rerank` |
 | `--sql-routing` / `--no-sql-routing` | Route spreadsheet aggregation questions to text-to-SQL | `--no-sql-routing` |
 
 Every `RagSettings` field gets a flag automatically (`--temperature`, `--max-tokens`,

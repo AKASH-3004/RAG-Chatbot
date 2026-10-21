@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, create_model
 
 from rag import config
 from rag.chunking import STRATEGIES
+from rag.embedder import embed_cache_info
 from rag.ingest import IngestOptions, build_index
 from rag.llm import APIStatusError, list_models
 from rag.loaders import IMAGE_MODES
@@ -166,6 +167,7 @@ def health(request: Request) -> dict:
         "llm_provider": config.LLM_PROVIDER,
         "llm_model": config.LLM_MODEL,
         "warm_up_s": request.app.state.warm_up_s,
+        "embed_cache": embed_cache_info()._asdict(),
     }
 
 

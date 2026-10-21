@@ -82,7 +82,7 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 - [x] **Excel / spreadsheets** — done (Session 11): pandas ETL → Postgres `sheets` schema + sheet cards in the index, with a router to read-only text-to-SQL.
 - [x] Context optimization: dedup, merge adjacent, parent-child, compression — tried (Session 8).
 - [x] **Refactoring pass** — done (Session 12); see "Refactoring plan" below for the audit.
-- [ ] Latency & cost: caching, parallel retrieval.
+- [x] **Latency & cost** — done (Session 14): query-embedding cache + selective reranking. Parallel retrieval measured and rejected (dense + lexical together are 3 ms).
 - [ ] Generation: answer verification, confidence routing.
 
 
@@ -349,6 +349,34 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
     uneven pairing became an explicit `strict=False` with a comment.
   - **Zero drift across all three golden sets after every phase** — which is the only reason to
     trust that 2894 lines were rearranged without changing behaviour.
+- **Key takeaway (1 line):**
+
+
+### Session 14 — Latency and cost
+- **Measured before optimising.** From `logs/queries.jsonl`, median per full query: rerank 1.297 s,
+  generation 0.726 s, embed 0.025 s, dense 0.002 s, lexical 0.001 s, fusion 0.000 s. The reranker
+  was **63% of a query**; everything the infographic calls "parallel retrieval" totalled 3 ms.
+- **What I did:**
+  - **Query-embedding cache** (`embed_query`, LRU keyed by query *and* model name so switching
+    `EMBED_MODEL` cannot return stale vectors): 16.8 ms → 0.017 ms on a repeat. The logs showed
+    36 queries over 14 distinct questions, so repeats are real.
+  - **Selective reranking:** skip the cross-encoder when dense and lexical retrieval already
+    produced the same leading order. On the golden sets they agree on the first chunk for 77% of
+    questions, and that chunk held the evidence **34/34 times**.
+- **Findings:**
+  - **Parallel retrieval would have been wasted work.** It is the obvious thing to do from the
+    infographic, and the measurement says it is worth 3 ms. Measuring first killed a day of work.
+  - **The first version of the skip traded tokens for latency, 1:1.** Latency fell 28× but context
+    grew 205 → 527 tokens, because skipping the reranker also skipped the scores dynamic-k needs.
+    Sending only the agreed top-1 fixed the tokens — and then broke a multi-hop question, which
+    needed the second chunk too.
+  - **The fix was to send the *agreed prefix*, not the top-1:** however many leading chunks both
+    retrievers ranked identically. Multi-hop questions get their two chunks; single-answer
+    questions still get one. Recall back to 1.00 on all three sets, tokens *lower* than before
+    (345/209/362 vs 422/205/448), p50 0.84 s → 0.018 s.
+  - **A heuristic needs a reason to stop, not just a reason to start.** "They agree on #1" was the
+    attractive rule; "they agree up to position N" is the correct one, and only the eval failure
+    list showed the difference.
 - **Key takeaway (1 line):**
 
 ---

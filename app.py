@@ -7,6 +7,7 @@ import streamlit as st
 
 from rag import config, reranker
 from rag.chunking import STRATEGIES as CHUNK_STRATEGIES
+from rag.embedder import embed_cache_info
 from rag.ingest import IngestOptions, build_index
 from rag.llm import list_models
 from rag.loaders import IMAGE_MODES
@@ -207,6 +208,7 @@ with tab_ask:
         retrieval_s = sum(v for k, v in t.items() if k not in ("generation_s", "total_s"))
         cols = st.columns(4)
         cols[0].metric("Total", fmt_seconds(t["total_s"]))
+        cache = embed_cache_info()
         cols[1].metric("Retrieval", fmt_seconds(retrieval_s),
                        help=" · ".join(f"{k.removesuffix('_s')} {fmt_seconds(v)}" for k, v in t.items()
                                        if k not in ("generation_s", "total_s")))
@@ -235,6 +237,9 @@ with tab_ask:
             st.info("Retrieval-only mode: no answer generated.")
 
         st.subheader(f"Retrieved chunks ({len(result.chunks)})")
+        if result.timings_s.get("rerank_s") == 0.0 and result.settings.reranker:
+            st.caption("Reranker skipped: dense and lexical retrieval agreed on the leading chunks.")
+        st.caption(f"Query-embedding cache: {cache.hits} hits / {cache.hits + cache.misses} lookups.")
         if result.settings.reranker and result.settings.dynamic_k:
             st.caption(f"Dynamic top-k: sent {len(result.chunks)} of up to {result.settings.top_k} chunks "
                        f"(score within {result.settings.dynamic_k_margin} of the best).")

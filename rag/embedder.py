@@ -25,8 +25,25 @@ def embed_passages(texts: list[str]) -> np.ndarray:
     return _model().encode(texts, normalize_embeddings=True, show_progress_bar=len(texts) > 50)
 
 
+@lru_cache(maxsize=config.EMBED_CACHE_SIZE)
+def _embed_query_cached(query: str, _model_name: str) -> tuple:
+    # Cached as a tuple because lru_cache needs hashable values; `_model_name` is part of the key
+    # so switching EMBED_MODEL cannot hand back vectors from the previous model.
+    return tuple(_model().encode(config.QUERY_PREFIX + query, normalize_embeddings=True).tolist())
+
+
 def embed_query(query: str) -> np.ndarray:
-    return _model().encode(config.QUERY_PREFIX + query, normalize_embeddings=True)
+    """Embed one query, reusing the result for repeated questions.
+
+    Worth caching because the same question really does recur (dashboards, retries, evals re-run
+    while tuning) and because every caller pays for it before anything else can start.
+    """
+    return np.array(_embed_query_cached(query, config.EMBED_MODEL), dtype=np.float32)
+
+
+def embed_cache_info():
+    """Hits/misses, for the /health endpoint and the UI."""
+    return _embed_query_cached.cache_info()
 
 
 def embedding_dim() -> int:

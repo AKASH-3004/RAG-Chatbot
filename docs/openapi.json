@@ -282,7 +282,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Timings S",
-            "description": "Seconds per stage (embed, dense, lexical, rerank, context, generation, total)."
+            "description": "Seconds per stage: embed, dense, lexical, rerank, context, generation, total."
           },
           "usage": {
             "additionalProperties": true,
@@ -481,6 +481,18 @@
             ],
             "title": "Dynamic K Margin",
             "description": "Dynamic-k margin, in reranker score units."
+          },
+          "selective_rerank": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selective Rerank",
+            "description": "Skip the reranker when dense and lexical already agree on the best chunk."
           },
           "expand_parents": {
             "anyOf": [

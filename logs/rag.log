@@ -12206,3 +12206,115 @@ openai.RateLimitError: Error code: 429 - {'error': {'message': 'Rate limit reach
 2026-10-21 16:30:45,589 | INFO    | rag.evals | eval | label=base2-golden_docs | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '1.190', 'avg_context_tokens': '205.000', 'p50_total_s': '1.754', 'p95_total_s': '2.091', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
 2026-10-21 16:31:01,943 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.423, 'embedding_model': 0.047, 'llm_client': 0.053, 'reranker': 0.244, 'bm25_index': 0.026}
 2026-10-21 16:31:33,918 | INFO    | rag.evals | eval | label=base2-golden_sheets | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '1.000', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '1.000', 'avg_chunks_sent': '2.706', 'avg_context_tokens': '448.059', 'p50_total_s': '1.835', 'p95_total_s': '2.457', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '17', 'questions_failed': '0'}
+2026-10-21 16:32:08,191 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.453, 'embedding_model': 0.038, 'llm_client': 0.058, 'reranker': 0.195, 'bm25_index': 0.017}
+2026-10-21 16:33:09,308 | ERROR   | rag.pipeline | Generation failed for question='Can we deploy to production on a Friday evening?'
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/pipeline.py", line 167, in answer
+    result.answer, result.usage = llm.chat(result.messages, settings.model, settings.temperature,
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/llm.py", line 46, in chat
+    resp = client().chat.completions.create(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_utils/_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/resources/chat/completions/completions.py", line 1318, in create
+    return self._post(
+           ^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_base_client.py", line 1440, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_base_client.py", line 1213, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.RateLimitError: Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m4wryf2segb9wkfb82npvf96` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199983, Requested 330. Please try again in 2m15.216s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}
+2026-10-21 16:40:39,338 | ERROR   | rag.pipeline | Generation failed for question='What does error ACME-4011 mean and how do I fix it?'
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/pipeline.py", line 167, in answer
+    result.answer, result.usage = llm.chat(result.messages, settings.model, settings.temperature,
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/llm.py", line 46, in chat
+    resp = client().chat.completions.create(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_utils/_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/resources/chat/completions/completions.py", line 1318, in create
+    return self._post(
+           ^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_base_client.py", line 1440, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_base_client.py", line 1213, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.RateLimitError: Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m4wryf2segb9wkfb82npvf96` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199991, Requested 625. Please try again in 4m26.111999999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}
+2026-10-21 16:45:51,118 | ERROR   | rag.pipeline | Generation failed for question='What does error ACME-4011 mean and how do I fix it?'
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/pipeline.py", line 167, in answer
+    result.answer, result.usage = llm.chat(result.messages, settings.model, settings.temperature,
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/llm.py", line 46, in chat
+    resp = client().chat.completions.create(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_utils/_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/resources/chat/completions/completions.py", line 1318, in create
+    return self._post(
+           ^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_base_client.py", line 1440, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_base_client.py", line 1213, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.RateLimitError: Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m4wryf2segb9wkfb82npvf96` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199994, Requested 623. Please try again in 4m26.543999999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}
+2026-10-21 16:46:16,426 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.159, 'embedding_model': 0.015, 'llm_client': 0.014, 'reranker': 0.073, 'bm25_index': 0.006}
+2026-10-21 16:46:31,857 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.154, 'embedding_model': 0.013, 'llm_client': 0.013, 'reranker': 0.07, 'bm25_index': 0.005}
+2026-10-21 16:46:45,325 | INFO    | rag.evals | eval | label=sel--no-selective-rerank | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '1.190', 'avg_context_tokens': '205.000', 'p50_total_s': '0.669', 'p95_total_s': '0.772', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
+2026-10-21 16:46:51,701 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.174, 'embedding_model': 0.014, 'llm_client': 0.012, 'reranker': 0.07, 'bm25_index': 0.006}
+2026-10-21 16:46:57,179 | INFO    | rag.evals | eval | label=sel--selective-rerank | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '3.333', 'avg_context_tokens': '527.476', 'p50_total_s': '0.024', 'p95_total_s': '0.948', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
+2026-10-21 16:47:28,396 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.154, 'embedding_model': 0.013, 'llm_client': 0.014, 'reranker': 0.066, 'bm25_index': 0.007}
+2026-10-21 16:47:44,115 | INFO    | rag.evals | eval | label=sel2--no-selective-rerank | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '1.190', 'avg_context_tokens': '205.000', 'p50_total_s': '0.753', 'p95_total_s': '0.901', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
+2026-10-21 16:47:50,196 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.153, 'embedding_model': 0.013, 'llm_client': 0.013, 'reranker': 0.067, 'bm25_index': 0.007}
+2026-10-21 16:47:55,063 | INFO    | rag.evals | eval | label=sel2--selective-rerank | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '1.143', 'avg_context_tokens': '191.238', 'p50_total_s': '0.020', 'p95_total_s': '0.874', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
+2026-10-21 16:48:07,088 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.149, 'embedding_model': 0.013, 'llm_client': 0.012, 'reranker': 0.067, 'bm25_index': 0.005}
+2026-10-21 16:48:32,220 | INFO    | rag.evals | eval | label=s3-golden--no-selective-rerank | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.920', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.953', 'avg_chunks_sent': '2.214', 'avg_context_tokens': '421.643', 'p50_total_s': '0.842', 'p95_total_s': '1.239', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '28', 'questions_failed': '0'}
+2026-10-21 16:48:38,587 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.149, 'embedding_model': 0.012, 'llm_client': 0.014, 'reranker': 0.063, 'bm25_index': 0.005}
+2026-10-21 16:48:45,412 | INFO    | rag.evals | eval | label=s3-golden--selective-rerank | mode=retrieval_only | {'recall@5': '0.987', 'hit@1': '0.960', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.973', 'avg_chunks_sent': '1.571', 'avg_context_tokens': '298.286', 'p50_total_s': '0.018', 'p95_total_s': '0.855', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '28', 'questions_failed': '0'}
+2026-10-21 16:48:51,413 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.149, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.064, 'bm25_index': 0.007}
+2026-10-21 16:49:07,921 | INFO    | rag.evals | eval | label=s3-golden_sheets--no-selective-rerank | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '1.000', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '1.000', 'avg_chunks_sent': '2.706', 'avg_context_tokens': '448.059', 'p50_total_s': '0.904', 'p95_total_s': '1.466', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '17', 'questions_failed': '0'}
+2026-10-21 16:49:14,300 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.178, 'embedding_model': 0.014, 'llm_client': 0.015, 'reranker': 0.074, 'bm25_index': 0.007}
+2026-10-21 16:49:22,570 | INFO    | rag.evals | eval | label=s3-golden_sheets--selective-rerank | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '1.000', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '1.000', 'avg_chunks_sent': '2.000', 'avg_context_tokens': '330.706', 'p50_total_s': '0.535', 'p95_total_s': '1.083', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '17', 'questions_failed': '0'}
+2026-10-21 16:49:33,581 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.153, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.066, 'bm25_index': 0.006}
+2026-10-21 16:49:39,279 | INFO    | rag.evals | eval | label=sel-check | mode=retrieval_only | {'recall@5': '0.987', 'hit@1': '0.960', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.973', 'avg_chunks_sent': '1.571', 'avg_context_tokens': '298.286', 'p50_total_s': '0.014', 'p95_total_s': '0.711', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '28', 'questions_failed': '0'}
+2026-10-21 16:50:14,461 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.158, 'embedding_model': 0.012, 'llm_client': 0.014, 'reranker': 0.066, 'bm25_index': 0.007}
+2026-10-21 16:50:20,478 | INFO    | rag.evals | eval | label=sel4-golden | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.960', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.973', 'avg_chunks_sent': '1.821', 'avg_context_tokens': '344.643', 'p50_total_s': '0.018', 'p95_total_s': '0.719', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '28', 'questions_failed': '0'}
+2026-10-21 16:50:26,554 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.149, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.065, 'bm25_index': 0.005}
+2026-10-21 16:50:30,828 | INFO    | rag.evals | eval | label=sel4-golden_docs | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '1.333', 'avg_context_tokens': '209.286', 'p50_total_s': '0.015', 'p95_total_s': '0.705', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
+2026-10-21 16:50:36,961 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.159, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.064, 'bm25_index': 0.007}
+2026-10-21 16:50:44,986 | INFO    | rag.evals | eval | label=sel4-golden_sheets | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '1.000', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '1.000', 'avg_chunks_sent': '2.176', 'avg_context_tokens': '362.412', 'p50_total_s': '0.529', 'p95_total_s': '1.049', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '17', 'questions_failed': '0'}
+2026-10-21 16:51:03,378 | ERROR   | rag.pipeline | Generation failed for question='What does error ACME-4011 mean and how do I fix it?'
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/pipeline.py", line 167, in answer
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/llm.py", line 46, in chat
+    resp = client().chat.completions.create(**kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_utils/_utils.py", line 298, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/resources/chat/completions/completions.py", line 1318, in create
+    return self._post(
+           ^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_base_client.py", line 1440, in post
+    return cast(ResponseT, self.request(cast_to, opts, stream=stream, stream_cls=stream_cls))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/openai/_base_client.py", line 1213, in request
+    raise self._make_status_error_from_response(err.response) from None
+openai.RateLimitError: Error code: 429 - {'error': {'message': 'Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01m4wryf2segb9wkfb82npvf96` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199997, Requested 526. Please try again in 3m45.936s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}
+2026-10-21 16:51:31,470 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.194, 'embedding_model': 0.034, 'llm_client': 0.016, 'reranker': 0.217, 'bm25_index': 0.007}
+2026-10-21 16:51:31,917 | INFO    | rag.pipeline | query | mode=retrieval_only | route=retrieval | retrieval=hybrid:bm25+rerank:ms-marco-MiniLM-L-6-v2+dynk:6.0 | prompt=grounded | model=qwen/qwen3.8-27b | top_k=5 | total=0.021 s | tokens=- | q='Does the spread operator create a deep copy?'
+2026-10-21 16:51:55,039 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.207, 'embedding_model': 0.019, 'llm_client': 0.015, 'reranker': 0.089, 'bm25_index': 0.007}
+2026-10-21 16:52:02,027 | INFO    | rag.evals | eval | label=base3-golden | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.960', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.973', 'avg_chunks_sent': '1.821', 'avg_context_tokens': '344.643', 'p50_total_s': '0.020', 'p95_total_s': '0.919', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '28', 'questions_failed': '0'}
+2026-10-21 16:52:09,182 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.258, 'embedding_model': 0.054, 'llm_client': 0.03, 'reranker': 0.109, 'bm25_index': 0.008}
+2026-10-21 16:52:14,916 | INFO    | rag.evals | eval | label=base3-golden_docs | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '1.333', 'avg_context_tokens': '209.286', 'p50_total_s': '0.024', 'p95_total_s': '0.981', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
+2026-10-21 16:52:21,986 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.177, 'embedding_model': 0.016, 'llm_client': 0.013, 'reranker': 0.076, 'bm25_index': 0.006}
+2026-10-21 16:52:31,098 | INFO    | rag.evals | eval | label=base3-golden_sheets | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '1.000', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '1.000', 'avg_chunks_sent': '2.176', 'avg_context_tokens': '362.412', 'p50_total_s': '0.779', 'p95_total_s': '1.119', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '17', 'questions_failed': '0'}

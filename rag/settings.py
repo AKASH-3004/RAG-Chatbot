@@ -44,6 +44,9 @@ class RagSettings:
                            group="Retrieval")
     dynamic_k_margin: float = _opt(config.DYNAMIC_K_MARGIN, "Dynamic-k margin, in reranker score units.",
                                    group="Retrieval", ui="slider", range=(0.0, 15.0), step=0.5)
+    selective_rerank: bool = _opt(config.SELECTIVE_RERANK,
+                                  "Skip the reranker when dense and lexical already agree on the best chunk.",
+                                  group="Retrieval")
     expand_parents: bool = _opt(config.EXPAND_PARENTS, "parent_child index: send parent sections, not children.",
                                 group="Context assembly")
     dedup: bool = _opt(config.DEDUP, "Drop near-duplicate chunks.", group="Context assembly")

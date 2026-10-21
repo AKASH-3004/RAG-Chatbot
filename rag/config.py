@@ -11,6 +11,12 @@ DATA_DIR = ROOT / "data" / "raw"
 PROCESSED_DIR = ROOT / "data" / "processed"
 IMAGE_CACHE_DIR = ROOT / "data" / ".cache" / "images"
 
+# ---- Latency & cost ----
+# Query-embedding cache: the same question is embedded once (see rag/embedder.embed_query)
+EMBED_CACHE_SIZE = 512
+# Skip the reranker when dense and lexical retrieval already agree on the best chunk
+SELECTIVE_RERANK = True
+
 # ---- Spreadsheets (.xlsx): pandas ETL -> Postgres `sheets` schema + text-to-SQL ----
 # Read-only Postgres URL used for text-to-SQL; falls back to DATABASE_URL (less safe).
 SHEETS_DB_URL = os.getenv("SHEETS_DB_URL")
