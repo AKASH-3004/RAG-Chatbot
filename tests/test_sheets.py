@@ -6,7 +6,9 @@ between a generated string and the database. Every rejection here is deliberate.
 import pandas as pd
 import pytest
 
-from rag.tabular import _clean, _find_header, _slug, clean_sql, pg_type
+from rag.sheets.etl import _clean, _find_header, _slug
+from rag.sheets.sql import clean_sql
+from rag.sheets.store import pg_type
 
 
 class TestSlug:

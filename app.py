@@ -8,11 +8,12 @@ import streamlit as st
 from rag import config, reranker
 from rag.chunking import STRATEGIES as CHUNK_STRATEGIES
 from rag.ingest import IngestOptions, build_index
+from rag.llm import list_models
 from rag.loaders import IMAGE_MODES
 from rag.logger import APP_LOG, fmt_seconds, read_query_log
-from rag.llm import list_models
-from rag.pipeline import RagSettings, answer, settings_fields, warm_up
+from rag.pipeline import answer, warm_up
 from rag.prompts import SYSTEM_PROMPTS
+from rag.settings import RagSettings, settings_fields
 from rag.store import index_stats
 
 st.set_page_config(page_title="RAG Playground", page_icon="🔎", layout="wide")

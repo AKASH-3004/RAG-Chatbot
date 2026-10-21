@@ -11,33 +11,33 @@ Outputs:
   evals/results/history.csv                one summary row per run (compare experiments here)
 """
 import argparse
-import csv
 import json
-import re
 import sys
 import time
 from dataclasses import asdict
-from datetime import datetime
 from pathlib import Path
 
 from evals.judge import judge
-from evals.metrics import mean, normalize, percentile, retrieval_scores
+from evals.metrics import normalize, retrieval_scores
+from evals.report import _fmt, print_report
+from evals.scoring import _normalize_number, by_type, summarize
+from evals.storage import EVAL_DIR, HISTORY, save
 from rag import config
-from rag.logger import fmt_seconds, get_logger
 from rag.embedder import count_tokens
 from rag.llm import APIConnectionError, APIError, InternalServerError, RateLimitError, set_max_retries
-from rag.pipeline import (
-    RagSettings, _retrieval_label, add_settings_arguments, answer, settings_fields, settings_from_args, warm_up,
-)
+from rag.logger import fmt_seconds, get_logger
+from rag.pipeline import _retrieval_label, answer, warm_up
 from rag.prompts import is_abstention
+from rag.settings import (
+    RagSettings,
+    add_settings_arguments,
+    settings_fields,
+    settings_from_args,
+)
 from rag.store import index_stats
 
 log = get_logger("evals")
 
-EVAL_DIR = Path(__file__).parent
-RESULTS_DIR = EVAL_DIR / "results"
-HISTORY = RESULTS_DIR / "history.csv"
-CORRECTNESS_SCORE = {"correct": 1.0, "partial": 0.5, "incorrect": 0.0}
 MAX_RATE_LIMIT_WAITS = 20
 
 
@@ -116,170 +116,6 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
             log.exception("Judge failed for %s", item["id"])
             row["judge"] = {"error": f"{type(e).__name__}: {e}"}
     return row
-
-
-def summarize(rows: list[dict], k: int) -> dict:
-    answerable = [r for r in rows if "recall" in r]
-    totals = [r["timings_s"]["total_s"] for r in rows]
-    gens = [r["timings_s"]["generation_s"] for r in rows if "generation_s" in r["timings_s"]]
-    s = {
-        f"recall@{k}": mean([r["recall"] for r in answerable]),
-        # Stricter cut-offs from the same run: was the first relevant chunk in the top 1 / 3?
-        **{f"hit@{n}": mean([float(bool(r["first_rank"]) and r["first_rank"] <= n) for r in answerable])
-           for n in (1, 3) if n < k},
-        f"hit@{k}": mean([float(r["hit"]) for r in answerable]),
-        "mrr": mean([r["rr"] for r in answerable]),
-        **({"route_accuracy": mean([float(r["route_ok"]) for r in rows if "route_ok" in r])}
-           if any("route_ok" in r for r in rows) else {}),
-        **({"value_accuracy": mean([float(r["values_ok"]) for r in rows if "values_ok" in r])}
-           if any("values_ok" in r for r in rows) else {}),
-        "avg_chunks_sent": mean([len(r["retrieved"]) for r in rows]),
-        "avg_context_tokens": mean([r["context_tokens"] for r in rows]),
-        "p50_total_s": percentile(totals, 50),
-        "p95_total_s": percentile(totals, 95),
-        "p95_generation_s": percentile(gens, 95),
-        "avg_prompt_tokens": mean([r["usage"]["prompt_tokens"] for r in rows if r["usage"]]),
-        "avg_completion_tokens": mean([r["usage"]["completion_tokens"] for r in rows if r["usage"]]),
-    }
-    judged = [r for r in rows if "judge" in r and "error" not in r["judge"]]
-    if judged:
-        # Answerable = retrievable evidence, or a value the SQL route should compute
-        ans_j = [r for r in judged if "recall" in r or "values_ok" in r]
-        # Genuinely unanswerable items only: no retrievable evidence and no value to compute.
-        # A SQL-route answer has no chunk evidence either, but it should NOT have abstained.
-        unans_j = [r for r in judged if "recall" not in r and "values_ok" not in r]
-        s["faithfulness"] = mean([float(r["judge"]["faithful"]) for r in judged])
-        s["correctness"] = mean([CORRECTNESS_SCORE.get(r["judge"]["correctness"], 0.0) for r in ans_j])
-        # Unanswerable questions: the right behaviour is to say "I don't know"
-        s["abstention_accuracy"] = mean([float(r["judge"]["abstained"]) for r in unans_j])
-        # Answerable questions where the system wrongly refused
-        s["false_abstention"] = mean([float(r["judge"]["abstained"]) for r in ans_j])
-        s["judge_errors"] = len(rows) - len(judged)
-    # Citations: only answerable questions where the model actually answered (didn't say "I don't know")
-    answered = [r for r in rows if "recall" in r and "citations" in r and not r["abstained_rule"]]
-    if answered:
-        s["citation_rate"] = mean([float(bool(r["citations"]["cited"])) for r in answered])
-        cited = [r for r in answered if "citation_supported" in r]
-        s["citation_support"] = mean([float(r["citation_supported"]) for r in cited])
-        s["invalid_citations"] = sum(len(r["citations"]["invalid"]) for r in answered)
-    return s
-
-
-def by_type(rows: list[dict]) -> dict:
-    out = {}
-    for t in sorted({r["type"] for r in rows}):
-        group = [r for r in rows if r["type"] == t]
-        judged = [r for r in group if "judge" in r and "error" not in r["judge"]]
-        out[t] = {
-            "n": len(group),
-            "recall": mean([r["recall"] for r in group if "recall" in r]),
-            "mrr": mean([r["rr"] for r in group if "rr" in r]),
-            "correctness": mean([CORRECTNESS_SCORE.get(r["judge"]["correctness"], 0.0)
-                                 for r in judged if "recall" in r]),
-            "abstained": mean([float(r["judge"]["abstained"]) for r in judged]),
-        }
-    return out
-
-
-def _normalize_number(text: str) -> str:
-    """Compare numbers regardless of formatting: "4,303,898" / "4303898" / "43,03,898" all match."""
-    return re.sub(r"(?<=\d)[,\s](?=\d)", "", str(text)).lower()
-
-
-def _fmt(v, seconds=False) -> str:
-    if v is None:
-        return "—"
-    return fmt_seconds(v) if seconds else f"{v:.3f}" if isinstance(v, float) else str(v)
-
-
-def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
-    print("\n=== Summary ===")
-    for key, v in summary.items():
-        print(f"  {key:<22} {_fmt(v, seconds=key.endswith('_s'))}")
-
-    print("\n=== By question type ===")
-    print(f"  {'type':<14}{'n':>3}  {'recall':>7}  {'mrr':>7}  {'correct':>8}  {'abstain':>8}")
-    for t, m in types.items():
-        print(f"  {t:<14}{m['n']:>3}  {_fmt(m['recall']):>7}  {_fmt(m['mrr']):>7}  "
-              f"{_fmt(m['correctness']):>8}  {_fmt(m['abstained']):>8}")
-
-    print("\n=== Failures (read these!) ===")
-    any_fail = False
-    for r in rows:
-        problems = []
-        if "recall" in r and r["recall"] < 1:
-            problems.append(f"retrieval missed {len(r['missing_evidence'])} evidence (first hit rank: {r['first_rank']})")
-        if r.get("route_ok") is False:
-            problems.append(f"wrong route: took {r['route']}")
-        if r.get("values_ok") is False:
-            problems.append(f"answer missing expected value(s): {r['missing_values']}")
-        j = r.get("judge", {})
-        if "error" in j:
-            problems.append(f"judge error: {j['error']}")
-        elif j:
-            if not j["faithful"]:
-                problems.append(f"UNFAITHFUL: {j['unsupported_claims']}")
-            if ("recall" in r or "values_ok" in r) and j["correctness"] != "correct":
-                problems.append(f"answer {j['correctness']}")
-            if "recall" not in r and "values_ok" not in r and not j["abstained"]:
-                problems.append("should have said 'I don't know' but answered")
-            if r["settings_prompt"] == "grounded" and "abstained_rule" in r and r["abstained_rule"] != j["abstained"]:
-                problems.append(f"judge says abstained={j['abstained']} but exact 'I don't know' sentence "
-                                f"{'IS' if r['abstained_rule'] else 'is NOT'} present — check the judge")
-        if "citations" in r and r["settings_prompt"] == "grounded" and "recall" in r and not r["abstained_rule"]:
-            if not r["citations"]["cited"]:
-                problems.append("answer has no citations")
-            elif r.get("citation_supported") is False:
-                problems.append(f"cited {r['citations']['cited']} but none contains the evidence")
-            if r["citations"]["invalid"]:
-                problems.append(f"cites passages that don't exist: {r['citations']['invalid']}")
-        if problems:
-            any_fail = True
-            print(f"  {r['id']} [{r['type']}] {r['question']}")
-            for p in problems:
-                print(f"      - {p}")
-    if not any_fail:
-        print("  none 🎉")
-
-
-def save(label: str, meta: dict, summary: dict, types: dict, rows: list[dict]) -> Path:
-    RESULTS_DIR.mkdir(exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = RESULTS_DIR / f"{stamp}_{label}.json"
-    out.write_text(json.dumps({**meta, "summary": summary, "by_type": types, "rows": rows},
-                              indent=2, ensure_ascii=False), encoding="utf-8")
-
-    index = meta["index"].get("meta", {})
-    record = {
-        "timestamp": stamp, "label": label, "mode": meta["mode"],
-        "chunking": index.get("chunking"), "chunk_size": index.get("chunk_size"), "overlap": index.get("overlap"),
-        "max_tokens": index.get("max_tokens"), "headers": index.get("headers"), "index_chunks": meta["index"]["chunks"],
-        "retrieval": meta["settings"]["retrieval"], "lexical_backend": meta["settings"]["lexical_backend"],
-        "reranker": meta["settings"]["reranker"] or "",
-        "dynamic_k_margin": meta["settings"]["dynamic_k_margin"] if meta["settings"]["dynamic_k"] else "",
-        "context_steps": "+".join(step for step in ("expand_parents", "dedup", "merge_adjacent", "compress")
-                                  if meta["settings"][step]),
-        "compress_margin": meta["settings"]["compress_margin"] if meta["settings"]["compress"] else "",
-        "prompt_style": meta["settings"]["prompt_style"],
-        "top_k": meta["settings"]["top_k"], "model": meta["settings"]["model"],
-        **{k: round(v, 4) if isinstance(v, float) else v for k, v in summary.items()},
-    }
-    new_file = not HISTORY.exists()
-    if not new_file:
-        # Columns differ between retrieval-only and full runs; union them so the CSV stays rectangular
-        with HISTORY.open(encoding="utf-8") as f:
-            old_rows = list(csv.DictReader(f))
-        fields = list(dict.fromkeys([*(old_rows[0].keys() if old_rows else []), *record]))
-        with HISTORY.open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=fields)
-            w.writeheader()
-            w.writerows([*old_rows, record])
-    else:
-        with HISTORY.open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(record))
-            w.writeheader()
-            w.writerow(record)
-    return out
 
 
 def main() -> None:

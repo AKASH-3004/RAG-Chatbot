@@ -336,7 +336,7 @@ transaction with a timeout, but as the app user — set the role up for real use
 ```bash
 # inspect what ingest created
 psql "$DATABASE_URL" -c "\dt sheets.*"
-.venv/bin/python -c "from rag.tabular import answer_with_sql; print(answer_with_sql('total revenue by region', 'qwen/qwen3.8-27b'))"
+.venv/bin/python -c "from rag.sheets import answer_with_sql; print(answer_with_sql('total revenue by region', 'qwen/qwen3.8-27b'))"
 ```
 Guardrails: a single `SELECT`/`WITH` only, write keywords rejected, read-only transaction,
 `statement_timeout` (`SQL_TIMEOUT_MS`), and a `LIMIT` (`SQL_ROW_LIMIT`). If anything fails, the

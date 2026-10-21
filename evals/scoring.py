@@ -1,0 +1,78 @@
+"""Turn per-question rows into metrics.
+
+Kept apart from the runner so a metric can be read (and corrected) without wading through the
+evaluation loop — several metrics here were wrong at first because they counted the wrong rows.
+"""
+import re
+
+from evals.metrics import mean, percentile
+
+CORRECTNESS_SCORE = {"correct": 1.0, "partial": 0.5, "incorrect": 0.0}
+
+
+def summarize(rows: list[dict], k: int) -> dict:
+    answerable = [r for r in rows if "recall" in r]
+    totals = [r["timings_s"]["total_s"] for r in rows]
+    gens = [r["timings_s"]["generation_s"] for r in rows if "generation_s" in r["timings_s"]]
+    s = {
+        f"recall@{k}": mean([r["recall"] for r in answerable]),
+        # Stricter cut-offs from the same run: was the first relevant chunk in the top 1 / 3?
+        **{f"hit@{n}": mean([float(bool(r["first_rank"]) and r["first_rank"] <= n) for r in answerable])
+           for n in (1, 3) if n < k},
+        f"hit@{k}": mean([float(r["hit"]) for r in answerable]),
+        "mrr": mean([r["rr"] for r in answerable]),
+        **({"route_accuracy": mean([float(r["route_ok"]) for r in rows if "route_ok" in r])}
+           if any("route_ok" in r for r in rows) else {}),
+        **({"value_accuracy": mean([float(r["values_ok"]) for r in rows if "values_ok" in r])}
+           if any("values_ok" in r for r in rows) else {}),
+        "avg_chunks_sent": mean([len(r["retrieved"]) for r in rows]),
+        "avg_context_tokens": mean([r["context_tokens"] for r in rows]),
+        "p50_total_s": percentile(totals, 50),
+        "p95_total_s": percentile(totals, 95),
+        "p95_generation_s": percentile(gens, 95),
+        "avg_prompt_tokens": mean([r["usage"]["prompt_tokens"] for r in rows if r["usage"]]),
+        "avg_completion_tokens": mean([r["usage"]["completion_tokens"] for r in rows if r["usage"]]),
+    }
+    judged = [r for r in rows if "judge" in r and "error" not in r["judge"]]
+    if judged:
+        # Answerable = retrievable evidence, or a value the SQL route should compute
+        ans_j = [r for r in judged if "recall" in r or "values_ok" in r]
+        # Genuinely unanswerable items only: no retrievable evidence and no value to compute.
+        # A SQL-route answer has no chunk evidence either, but it should NOT have abstained.
+        unans_j = [r for r in judged if "recall" not in r and "values_ok" not in r]
+        s["faithfulness"] = mean([float(r["judge"]["faithful"]) for r in judged])
+        s["correctness"] = mean([CORRECTNESS_SCORE.get(r["judge"]["correctness"], 0.0) for r in ans_j])
+        # Unanswerable questions: the right behaviour is to say "I don't know"
+        s["abstention_accuracy"] = mean([float(r["judge"]["abstained"]) for r in unans_j])
+        # Answerable questions where the system wrongly refused
+        s["false_abstention"] = mean([float(r["judge"]["abstained"]) for r in ans_j])
+        s["judge_errors"] = len(rows) - len(judged)
+    # Citations: only answerable questions where the model actually answered (didn't say "I don't know")
+    answered = [r for r in rows if "recall" in r and "citations" in r and not r["abstained_rule"]]
+    if answered:
+        s["citation_rate"] = mean([float(bool(r["citations"]["cited"])) for r in answered])
+        cited = [r for r in answered if "citation_supported" in r]
+        s["citation_support"] = mean([float(r["citation_supported"]) for r in cited])
+        s["invalid_citations"] = sum(len(r["citations"]["invalid"]) for r in answered)
+    return s
+
+
+def by_type(rows: list[dict]) -> dict:
+    out = {}
+    for t in sorted({r["type"] for r in rows}):
+        group = [r for r in rows if r["type"] == t]
+        judged = [r for r in group if "judge" in r and "error" not in r["judge"]]
+        out[t] = {
+            "n": len(group),
+            "recall": mean([r["recall"] for r in group if "recall" in r]),
+            "mrr": mean([r["rr"] for r in group if "rr" in r]),
+            "correctness": mean([CORRECTNESS_SCORE.get(r["judge"]["correctness"], 0.0)
+                                 for r in judged if "recall" in r]),
+            "abstained": mean([float(r["judge"]["abstained"]) for r in judged]),
+        }
+    return out
+
+
+def _normalize_number(text: str) -> str:
+    """Compare numbers regardless of formatting: "4,303,898" / "4303898" / "43,03,898" all match."""
+    return re.sub(r"(?<=\d)[,\s](?=\d)", "", str(text)).lower()

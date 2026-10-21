@@ -21,7 +21,8 @@ from rag.chunking import STRATEGIES
 from rag.ingest import IngestOptions, build_index
 from rag.llm import APIStatusError, list_models
 from rag.loaders import IMAGE_MODES
-from rag.pipeline import RagResult, RagSettings, answer, warm_up
+from rag.pipeline import RagResult, answer, warm_up
+from rag.settings import RagSettings
 from rag.store import index_stats
 
 # ---------------- Models (these are the Swagger schemas) ----------------

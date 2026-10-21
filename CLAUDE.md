@@ -32,7 +32,7 @@ Do this first, every time — it is not optional:
   `--judge-model`) before changing a default. Read the failures, not just the averages.
 - Schema changes go through **Alembic migrations** (`migrations/versions/`), never ad-hoc
   `CREATE TABLE` in code. Two deliberate exceptions, both documented where they happen:
-  `rag/tabular.py` (spreadsheet tables — shape unknown until a workbook is read) and
+  `rag/sheets/store.py` (spreadsheet tables — shape unknown until a workbook is read) and
   `PgVectorStore.resize` (vector column size — a state check against the current model, and a
   migration only ever runs once).
 - The vector column's dimension is derived from `EMBED_MODEL` automatically; changing the model
@@ -44,8 +44,13 @@ Do this first, every time — it is not optional:
     change and re-export `docs/openapi.json`.
 
 ## Layout
-- `rag/` — pipeline: `config`, `llm` (provider-agnostic chat), `store` (vector-store backends),
-  `loaders` (any format → Markdown), `tabular` (spreadsheets → SQL), `chunking`, `embedder`,
-  `retrieval`, `reranker`, `context`, `prompts`, `ingest`, `pipeline`, `logger`.
+- `rag/` — pipeline: `config`, `settings` (RagSettings: one declaration the API, CLI and UI
+  generate themselves from), `llm` (provider-agnostic chat), `store` (vector-store backends),
+  `loaders` (any format → Markdown), `chunking`, `embedder`, `retrieval`, `reranker`, `context`,
+  `prompts`, `ingest`, `pipeline`, `logger`.
+- `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),
+  `markdown` (→ sheet cards for the index), `sql` (text-to-SQL + routing).
 - `app.py` — Streamlit testing UI · `api.py` — FastAPI (Swagger at `/docs`) · `ask.py` — CLI.
-- `evals/` — golden sets, metrics, LLM judge, runner · `migrations/` — Alembic.
+- `evals/` — `run` (the loop), `scoring` (metrics), `report` (terminal output), `storage`
+  (JSON + history.csv), `judge`, `metrics`, golden sets · `migrations/` — Alembic.
+- `tests/` — characterization tests + `baselines/` to diff evals against after refactoring.

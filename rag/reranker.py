@@ -8,7 +8,6 @@ from functools import lru_cache
 
 from sentence_transformers import CrossEncoder
 
-from rag import config
 from rag.embedder import load_cached_first
 from rag.retrieval import RetrievedChunk
 

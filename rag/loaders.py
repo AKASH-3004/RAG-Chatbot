@@ -168,7 +168,7 @@ def to_markdown(path: Path, image_mode: str = config.IMAGE_MODE) -> str:
     if suffix == ".docx":
         return load_docx(path, image_mode)
     if suffix == ".xlsx":
-        from rag.tabular import to_markdown as xlsx_to_markdown  # imports pandas only when needed
+        from rag.sheets import to_markdown as xlsx_to_markdown  # imports pandas only when needed
 
         return xlsx_to_markdown(path)
     raise ValueError(f"Unsupported file type: {path.name} (supported: {SUPPORTED})")
