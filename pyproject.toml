@@ -1,0 +1,33 @@
+# Tooling config only — the project is run from the venv, not installed as a package.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Characterization tests pin today's behaviour, so a passing xfail means the behaviour changed:
+# strict markers make that a failure rather than a silent "xpass".
+addopts = "-q --strict-markers"
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["data", "logs", "evals/results"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",    # pycodestyle
+    "F",         # pyflakes: unused imports/variables, undefined names
+    "I",         # import sorting
+    "UP",        # pyupgrade: outdated syntax
+    "B",         # bugbear: likely bugs
+    "SIM",       # simplifiable code
+    "C4",        # comprehensions
+    "RET",       # unnecessary branches around return
+]
+ignore = [
+    "B008",      # FastAPI's Depends()/Field() in defaults is the documented style
+    "SIM105",    # contextlib.suppress is not clearer than a two-line try/except here
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests deliberately touch private helpers to pin their behaviour
+"tests/*" = ["SLF001"]

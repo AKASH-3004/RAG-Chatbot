@@ -199,7 +199,24 @@ Keep the Swagger docs in sync: field/endpoint descriptions live in `api.py` (set
 
 ---
 
-## 4. Evaluation
+## 4. Tests and linting
+
+```bash
+.venv/bin/python -m pytest          # characterization tests (fast, no API calls)
+.venv/bin/ruff check .              # lint
+.venv/bin/ruff check . --fix        # apply the safe fixes
+```
+`tests/` pins **today's behaviour**, not the ideal behaviour — it is the safety net for refactoring.
+Known bugs are recorded as `xfail(strict=True)` with the reason, so fixing one turns the test red
+and tells you to flip it to a normal assertion.
+
+`tests/baselines/retrieval_metrics.txt` holds the retrieval metrics per golden set. After a
+refactor, re-run the three retrieval-only evals and diff against it — any drift is a bug, not an
+improvement to accept.
+
+---
+
+## 5. Evaluation
 
 Golden set: [evals/golden.jsonl](evals/golden.jsonl) (28 questions; ground truth = evidence text, so it survives re-chunking).
 
@@ -280,7 +297,7 @@ column -s, -t < evals/results/history.csv | less -S     # view history as a tabl
 
 ---
 
-## 5. Logs
+## 6. Logs
 
 | File | Content |
 |---|---|
@@ -295,7 +312,7 @@ grep ERROR logs/rag.log                       # find failures
 
 ---
 
-## 6. Spreadsheets (text-to-SQL)
+## 7. Spreadsheets (text-to-SQL)
 
 Aggregation questions ("total revenue by region", "how many orders in March") cannot be answered by
 retrieval — the answer is computed from every row, not found in one. So `.xlsx` ingestion writes real
@@ -324,7 +341,7 @@ pipeline falls back to normal retrieval.
 
 ---
 
-## 7. Pinecone Local (test Pinecone without an account)
+## 8. Pinecone Local (test Pinecone without an account)
 
 ```bash
 # start (first run pulls the image)
@@ -342,7 +359,7 @@ and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in me
 
 ---
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 | Problem | Fix |
 |---|---|

@@ -1,0 +1,74 @@
+"""Characterization tests for prompt building and citation parsing.
+
+Citation parsing is what makes grounded answers auditable, and it is easy to break: array indexes
+in code (`numbers[0]`) look exactly like citation markers.
+"""
+import pytest
+
+from rag.prompts import ABSTAIN_SENTENCE, build_messages, is_abstention, parse_citations
+from rag.retrieval import RetrievedChunk
+
+CHUNKS = [RetrievedChunk(f"doc::{i}", "doc", f"body {i}", 1.0) for i in range(1, 4)]
+
+
+class TestParseCitations:
+    def test_maps_markers_to_chunk_ids(self):
+        assert parse_citations("See [1] and [3].", CHUNKS)["cited"] == ["doc::1", "doc::3"]
+
+    def test_flags_markers_outside_the_passage_range(self):
+        result = parse_citations("See [1] and [5].", CHUNKS)
+        assert result == {"cited": ["doc::1"], "invalid": [5]}
+
+    def test_ignores_indexes_inside_code(self):
+        """Fenced blocks and inline code are stripped first, so `arr[2]` is not a citation."""
+        answer = "Use ```js\nnumbers[1]\n``` and `arr[2]`, see [3]."
+        assert parse_citations(answer, CHUNKS)["cited"] == ["doc::3"]
+
+    def test_markers_are_deduplicated_and_sorted(self):
+        assert parse_citations("[3] then [1] then [3]", CHUNKS)["cited"] == ["doc::1", "doc::3"]
+
+    def test_no_citations(self):
+        assert parse_citations("No markers here.", CHUNKS) == {"cited": [], "invalid": []}
+
+    def test_empty_answer(self):
+        assert parse_citations("", CHUNKS) == {"cited": [], "invalid": []}
+
+    @pytest.mark.xfail(reason="known quirk: bare '[0]' outside code is reported as invalid citation 0",
+                       strict=True)
+    def test_zero_index_is_not_a_citation(self):
+        assert parse_citations("numbers[0] is the first", CHUNKS)["invalid"] == []
+
+
+class TestIsAbstention:
+    def test_detects_the_exact_sentence(self):
+        assert is_abstention(ABSTAIN_SENTENCE)
+
+    def test_detects_it_inside_a_longer_answer(self):
+        assert is_abstention(f"{ABSTAIN_SENTENCE} The passages cover other topics.")
+
+    def test_normal_answers_are_not_abstentions(self):
+        assert not is_abstention("The rate limit is 100 req/min [1].")
+
+    def test_handles_none(self):
+        assert not is_abstention(None)
+
+
+class TestBuildMessages:
+    def test_grounded_numbers_passages_and_names_sources(self):
+        [system, user] = build_messages("q?", CHUNKS, "grounded")
+        assert system["role"] == "system" and "ONLY" in system["content"]
+        assert "[1] (source: doc)" in user["content"]
+        assert user["content"].endswith("Question: q?")
+
+    def test_naive_sends_unlabelled_context(self):
+        [_, user] = build_messages("q?", CHUNKS, "naive")
+        assert "[1] (source:" not in user["content"]
+        assert "---" in user["content"]
+
+    def test_custom_system_prompt_overrides_the_style_default(self):
+        [system, _] = build_messages("q?", CHUNKS, "grounded", system_prompt="Be terse.")
+        assert system["content"] == "Be terse."
+
+    def test_unknown_style_is_rejected(self):
+        with pytest.raises(ValueError, match="Unknown prompt style"):
+            build_messages("q?", CHUNKS, "freeform")
