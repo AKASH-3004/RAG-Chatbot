@@ -1,4 +1,5 @@
 """RAG pipeline: retrieve (dense / lexical / hybrid) -> rerank -> assemble context -> prompt -> LLM."""
+import json
 import time
 from dataclasses import asdict, dataclass, field
 
@@ -38,6 +39,8 @@ class RagSettings:
     temperature: float = _opt(0.0, "LLM sampling temperature.")
     max_tokens: int = _opt(1024, "Max output tokens.")
     prompt_style: str = _opt(config.PROMPT_STYLE, "naive | grounded (answer only from context, [n] citations).")
+    sql_routing: bool = _opt(config.SQL_ROUTING,
+                             "Route aggregation questions about spreadsheets to text-to-SQL instead of retrieval.")
     system_prompt: str | None = _opt(None, "Custom system prompt; null = the prompt style's default.")
 
 
@@ -51,6 +54,8 @@ class RagResult:
     timings_s: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
     citations: dict = field(default_factory=dict)   # {"cited": [chunk_id...], "invalid": [n...]}
+    route: str = "retrieval"                        # "retrieval" or "sql"
+    sql: dict = field(default_factory=dict)         # text-to-SQL route: {"query": ..., "rows": [...]}
 
 
 def retrieve(question: str, settings: RagSettings, timings: dict) -> list[RetrievedChunk]:
@@ -134,12 +139,50 @@ def assemble_context(question: str, chunks: list[RetrievedChunk], settings: RagS
     return chunks
 
 
+def answer_sql(question: str, settings: RagSettings, timings: dict) -> RagResult:
+    """Text-to-SQL route: question -> SELECT -> rows -> short natural-language answer."""
+    from rag.tabular import SQL_ANSWER_PROMPT, answer_with_sql
+
+    t = time.perf_counter()
+    out = answer_with_sql(question, settings.model)
+    timings["sql_s"] = time.perf_counter() - t
+    result = RagResult(question, None, [], settings, route="sql",
+                       sql={"query": out["sql"], "rows": out["rows"]})
+    result.messages = [{"role": "user", "content": SQL_ANSWER_PROMPT.format(
+        question=question, sql=out["sql"], rows=json.dumps(out["rows"], default=str)[:4000])}]
+    t = time.perf_counter()
+    result.answer, usage = llm.chat(result.messages, settings.model, settings.temperature, settings.max_tokens)
+    timings["generation_s"] = time.perf_counter() - t
+    # Tokens for both calls: generating the SQL and phrasing the answer
+    result.usage = {k: out["usage"].get(k, 0) + usage.get(k, 0) for k in ("prompt_tokens", "completion_tokens")}
+    return result
+
+
 def answer(question: str, settings: RagSettings | None = None, generate_answer: bool = True,
            log_trace: bool = True) -> RagResult:
     """generate_answer=False runs retrieval only (no LLM call) — useful for debugging retrieval.
     log_trace=False keeps eval runs out of the query log."""
     settings = settings or RagSettings()
     timings = {}
+
+    if generate_answer and settings.sql_routing:
+        from rag.tabular import should_use_sql
+
+        t = time.perf_counter()
+        use_sql = should_use_sql(question, settings.model)
+        timings["routing_s"] = time.perf_counter() - t
+        if use_sql:
+            error = None
+            try:
+                result = answer_sql(question, settings, timings)
+            except Exception as e:  # bad SQL, timeout, no tables — fall back to normal retrieval
+                log.warning("SQL route failed (%s: %s) — falling back to retrieval", type(e).__name__, e)
+            else:
+                timings["total_s"] = sum(timings.values())
+                result.timings_s = {k: round(v, 4) for k, v in timings.items()}
+                if log_trace:
+                    _log(result, True, error)
+                return result
 
     chunks = assemble_context(question, retrieve(question, settings, timings), settings, timings)
     result = RagResult(question, None, chunks, settings)
@@ -167,8 +210,8 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
 def _log(result: RagResult, generated: bool, error: str | None) -> None:
     s = result.settings
     log.info(
-        "query | mode=%s | retrieval=%s | prompt=%s | model=%s | top_k=%d | total=%s | tokens=%s | q=%r",
-        "rag" if generated else "retrieval_only", _retrieval_label(s), s.prompt_style, s.model, s.top_k,
+        "query | mode=%s | route=%s | retrieval=%s | prompt=%s | model=%s | top_k=%d | total=%s | tokens=%s | q=%r",
+        "rag" if generated else "retrieval_only", result.route, _retrieval_label(s), s.prompt_style, s.model, s.top_k,
         fmt_seconds(result.timings_s["total_s"]), result.usage or "-", result.question,
     )
     log_query({
@@ -181,6 +224,8 @@ def _log(result: RagResult, generated: bool, error: str | None) -> None:
         "timings_s": result.timings_s,
         "usage": result.usage,
         "citations": result.citations,
+        "route": result.route,
+        "sql": result.sql.get("query"),
     })
 
 

@@ -13,6 +13,7 @@ Outputs:
 import argparse
 import csv
 import json
+import re
 import sys
 import time
 from dataclasses import asdict
@@ -41,14 +42,15 @@ MAX_RATE_LIMIT_WAITS = 20
 
 def load_golden(path: Path) -> list[dict]:
     items = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    # Every evidence snippet must exist in the corpus, otherwise recall would be silently wrong
-    corpus = normalize(" ".join(
-        p.read_text(encoding="utf-8") for p in config.DATA_DIR.rglob("*") if p.suffix.lower() in {".md", ".txt"}
-    ))
-    bad = [(it["id"], e) for it in items for e in it["evidence"] if normalize(e) not in corpus]
-    if bad:
-        raise SystemExit("Evidence not found in data/raw — fix golden set:\n" +
-                         "\n".join(f"  {qid}: {e!r}" for qid, e in bad))
+    # Check evidence against what was actually indexed: the Markdown ingest produced from every source
+    corpus = normalize(" ".join(p.read_text(encoding="utf-8") for p in config.PROCESSED_DIR.rglob("*.md")))
+    if not corpus:
+        raise SystemExit(f"No converted documents in {config.PROCESSED_DIR} — run ingest first")
+    missing = [(it["id"], e) for it in items for e in it["evidence"] if normalize(e) not in corpus]
+    # Not fatal: either a typo in the golden set, or conversion lost the fact (OCR/vision/layout) —
+    # in that case those questions *should* fail retrieval, and this list says why
+    for qid, e in missing:
+        print(f"⚠ evidence not in converted text — typo, or lost in conversion: {qid}: {e!r}")
     return items
 
 
@@ -82,6 +84,18 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
     }
     if item["evidence"]:
         row.update(retrieval_scores([c.text for c in res.chunks], item["evidence"]))
+    if item.get("expect_route") and res.answer is not None:
+        # Retrieval-only runs never route (no LLM call), so recording route_ok there would
+        # report a meaningless 0.4 instead of "not measured"
+        row["route"] = res.route
+        row["route_ok"] = item["expect_route"] in ("any", res.route)
+        if res.sql:
+            row["sql"] = res.sql["query"]
+    if item.get("must_contain") and res.answer:
+        # Exact-value check for computed answers: the judge is too lenient about numbers
+        missing = [v for v in item["must_contain"] if _normalize_number(v) not in _normalize_number(res.answer)]
+        row["values_ok"] = not missing
+        row["missing_values"] = missing
     if res.answer is not None:
         row["citations"] = res.citations
         row["abstained_rule"] = is_abstention(res.answer)  # exact "I don't know" sentence (grounded prompt)
@@ -91,8 +105,12 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
             row["citation_supported"] = retrieval_scores(cited_texts, item["evidence"])["hit"]
     if judge_model:
         try:
+            # The SQL route has no chunks: grade it against the query and its result rows instead,
+            # otherwise every computed answer looks "unsupported" to the judge
+            context = (f"SQL query: {res.sql['query']}\nResult rows: {json.dumps(res.sql['rows'], default=str)}"
+                       if res.route == "sql" else "\n\n---\n\n".join(c.text for c in res.chunks))
             row["judge"] = wait_on_rate_limit(judge, item["question"], item["reference_answer"], res.answer,
-                                 "\n\n---\n\n".join(c.text for c in res.chunks), judge_model)
+                                              context, judge_model)
         except Exception as e:
             log.exception("Judge failed for %s", item["id"])
             row["judge"] = {"error": f"{type(e).__name__}: {e}"}
@@ -110,6 +128,10 @@ def summarize(rows: list[dict], k: int) -> dict:
            for n in (1, 3) if n < k},
         f"hit@{k}": mean([float(r["hit"]) for r in answerable]),
         "mrr": mean([r["rr"] for r in answerable]),
+        **({"route_accuracy": mean([float(r["route_ok"]) for r in rows if "route_ok" in r])}
+           if any("route_ok" in r for r in rows) else {}),
+        **({"value_accuracy": mean([float(r["values_ok"]) for r in rows if "values_ok" in r])}
+           if any("values_ok" in r for r in rows) else {}),
         "avg_chunks_sent": mean([len(r["retrieved"]) for r in rows]),
         "avg_context_tokens": mean([r["context_tokens"] for r in rows]),
         "p50_total_s": percentile(totals, 50),
@@ -120,8 +142,11 @@ def summarize(rows: list[dict], k: int) -> dict:
     }
     judged = [r for r in rows if "judge" in r and "error" not in r["judge"]]
     if judged:
-        ans_j = [r for r in judged if "recall" in r]
-        unans_j = [r for r in judged if "recall" not in r]
+        # Answerable = retrievable evidence, or a value the SQL route should compute
+        ans_j = [r for r in judged if "recall" in r or "values_ok" in r]
+        # Genuinely unanswerable items only: no retrievable evidence and no value to compute.
+        # A SQL-route answer has no chunk evidence either, but it should NOT have abstained.
+        unans_j = [r for r in judged if "recall" not in r and "values_ok" not in r]
         s["faithfulness"] = mean([float(r["judge"]["faithful"]) for r in judged])
         s["correctness"] = mean([CORRECTNESS_SCORE.get(r["judge"]["correctness"], 0.0) for r in ans_j])
         # Unanswerable questions: the right behaviour is to say "I don't know"
@@ -155,6 +180,11 @@ def by_type(rows: list[dict]) -> dict:
     return out
 
 
+def _normalize_number(text: str) -> str:
+    """Compare numbers regardless of formatting: "4,303,898" / "4303898" / "43,03,898" all match."""
+    return re.sub(r"(?<=\d)[,\s](?=\d)", "", str(text)).lower()
+
+
 def _fmt(v, seconds=False) -> str:
     if v is None:
         return "—"
@@ -178,15 +208,19 @@ def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
         problems = []
         if "recall" in r and r["recall"] < 1:
             problems.append(f"retrieval missed {len(r['missing_evidence'])} evidence (first hit rank: {r['first_rank']})")
+        if r.get("route_ok") is False:
+            problems.append(f"wrong route: took {r['route']}")
+        if r.get("values_ok") is False:
+            problems.append(f"answer missing expected value(s): {r['missing_values']}")
         j = r.get("judge", {})
         if "error" in j:
             problems.append(f"judge error: {j['error']}")
         elif j:
             if not j["faithful"]:
                 problems.append(f"UNFAITHFUL: {j['unsupported_claims']}")
-            if "recall" in r and j["correctness"] != "correct":
+            if ("recall" in r or "values_ok" in r) and j["correctness"] != "correct":
                 problems.append(f"answer {j['correctness']}")
-            if "recall" not in r and not j["abstained"]:
+            if "recall" not in r and "values_ok" not in r and not j["abstained"]:
                 problems.append("should have said 'I don't know' but answered")
             if r["settings_prompt"] == "grounded" and "abstained_rule" in r and r["abstained_rule"] != j["abstained"]:
                 problems.append(f"judge says abstained={j['abstained']} but exact 'I don't know' sentence "
@@ -265,6 +299,8 @@ def main() -> None:
     ap.add_argument("--merge-adjacent", action=argparse.BooleanOptionalAction, default=config.MERGE_ADJACENT)
     ap.add_argument("--compress", action=argparse.BooleanOptionalAction, default=config.COMPRESS)
     ap.add_argument("--compress-margin", type=float, default=config.COMPRESS_MARGIN)
+    ap.add_argument("--sql-routing", action=argparse.BooleanOptionalAction, default=config.SQL_ROUTING,
+                    help="route spreadsheet aggregation questions to text-to-SQL")
     ap.add_argument("--prompt-style", choices=PROMPT_STYLES, default=config.PROMPT_STYLE)
     ap.add_argument("--model", default=config.LLM_MODEL)
     ap.add_argument("--judge-model", default=config.JUDGE_MODEL)
@@ -275,7 +311,11 @@ def main() -> None:
     if args.reranker in ("none", ""):
         args.reranker = None
     sys.stdout.reconfigure(line_buffering=True)  # show progress live even when piped
-    set_max_retries(0)  # we handle 429s ourselves, outside the timed calls
+    # The eval retries 429s itself, outside the timed calls, so latency numbers stay honest.
+    # But a question can make several LLM calls (router -> SQL -> answer, plus the judge); if an
+    # inner call is rate-limited the whole question would be skipped, so leave a few SDK retries
+    # as a safety net. They only affect the rare retried call, not the normal timings.
+    set_max_retries(3)
 
     items = load_golden(args.golden)
     if args.types:
@@ -288,7 +328,7 @@ def main() -> None:
                            dynamic_k=args.dynamic_k, dynamic_k_margin=args.margin,
                            expand_parents=args.expand_parents, dedup=args.dedup, merge_adjacent=args.merge_adjacent,
                            compress=args.compress, compress_margin=args.compress_margin,
-                           prompt_style=args.prompt_style, model=args.model)
+                           prompt_style=args.prompt_style, sql_routing=args.sql_routing, model=args.model)
     judge_model = None if args.retrieval_only else args.judge_model
     index = index_stats()
     mode = "retrieval_only" if args.retrieval_only else "full"
@@ -312,7 +352,8 @@ def main() -> None:
             failed.append(item["id"])
             continue
         rows.append(row)
-        retr = f"hit={'Y' if row['hit'] else 'N'} rr={row['rr']:.2f}" if "hit" in row else "(unanswerable)"
+        retr = (f"hit={'Y' if row['hit'] else 'N'} rr={row['rr']:.2f}" if "hit" in row
+                else f"route={row['route']}" if "route" in row else "(unanswerable)")
         j = row.get("judge", {})
         gen = "" if not j else "judge-error" if "error" in j else \
             f"{j['correctness']:<9} faithful={'Y' if j['faithful'] else 'N'} abstain={'Y' if j['abstained'] else 'N'}"

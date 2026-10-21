@@ -11,6 +11,11 @@ warm = warm_up()  # load models first, so the timings below are the query itself
 print("Warm-up: " + " | ".join(f"{k}={fmt_seconds(v)}" for k, v in warm.items()))
 result = answer(" ".join(sys.argv[1:]))
 
+if result.route == "sql":
+    print("\n=== SQL (spreadsheet aggregation) ===")
+    print(result.sql["query"])
+    for row in result.sql["rows"][:10]:
+        print("  ", row)
 print("\n=== Retrieved chunks ===")
 for c in result.chunks:
     print(f"[{c.score:.3f}] {c.chunk_id}: {c.text[:100]}...")

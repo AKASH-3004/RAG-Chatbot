@@ -29,6 +29,23 @@ def embed_query(query: str) -> np.ndarray:
     return _model().encode(config.QUERY_PREFIX + query, normalize_embeddings=True)
 
 
+def embedding_dim() -> int:
+    """Output size of the configured embedding model, read from the model itself.
+
+    Never hardcode this or guess it from the model name: a name says nothing reliable about the
+    dimension (all-MiniLM-L12-v2 is 384 despite a 768 hidden size, because of a projection layer),
+    and a wrong guess only shows up as a vector-store error — or, worse, silently bad recall.
+    """
+    model = _model()
+    # Renamed in sentence-transformers 6; keep working on older versions too
+    getter = getattr(model, "get_embedding_dimension", None) or model.get_sentence_embedding_dimension
+    dim = getter()
+    if not dim:
+        # Last resort for exotic models: embed something and measure the result
+        dim = len(embed_query("dimension probe"))
+    return int(dim)
+
+
 def count_tokens(text: str) -> int:
     """Tokens as the embedding model sees them (it silently truncates past 512)."""
     return len(_model().tokenizer(text, add_special_tokens=False, verbose=False)["input_ids"])

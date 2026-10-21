@@ -1,0 +1,1151 @@
+{
+  "label": "docs-ocr-full",
+  "mode": "full",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "dynamic_k": true,
+    "dynamic_k_margin": 6.0,
+    "expand_parents": true,
+    "dedup": true,
+    "merge_adjacent": true,
+    "compress": false,
+    "compress_margin": 0.15,
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "prompt_style": "grounded",
+    "system_prompt": null
+  },
+  "judge_model": "openai/gpt-oss-120b",
+  "index": {
+    "docs": 4,
+    "chunks": 47,
+    "meta": {
+      "docs": 4,
+      "chunks": 47,
+      "headers": true,
+      "built_at": "2026-10-21T10:11:21.509988",
+      "chunking": "structure",
+      "avg_tokens": 135,
+      "image_mode": "ocr",
+      "max_tokens": 400,
+      "embed_model": "BAAI/bge-small-en-v1.5",
+      "vector_store": "pgvector",
+      "chunks_over_512": 0,
+      "max_tokens_seen": 303
+    }
+  },
+  "golden": "evals/golden_docs.jsonl",
+  "summary": {
+    "recall@5": 1.0,
+    "hit@1": 0.9473684210526315,
+    "hit@3": 1.0,
+    "hit@5": 1.0,
+    "mrr": 0.9736842105263158,
+    "avg_chunks_sent": 1.2380952380952381,
+    "avg_context_tokens": 209.14285714285714,
+    "p50_total_s": 0.8384,
+    "p95_total_s": 1.1783,
+    "p95_generation_s": 0.2764,
+    "avg_prompt_tokens": 417.76190476190476,
+    "avg_completion_tokens": 21.476190476190474,
+    "faithfulness": 1.0,
+    "correctness": 0.8421052631578947,
+    "abstention_accuracy": 1.0,
+    "false_abstention": 0.0,
+    "judge_errors": 0,
+    "citation_rate": 0.9473684210526315,
+    "citation_support": 1.0,
+    "invalid_citations": 1,
+    "questions_scored": 21,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "docx_emoji": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "docx_image": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "docx_list": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "docx_screenshot": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "docx_table": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 0.5,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "pdf_chart": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 0.0,
+      "abstained": 0.0
+    },
+    "pdf_emoji_list": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 0.75,
+      "abstained": 0.0
+    },
+    "pdf_image": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "pdf_scan": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 0.75,
+      "abstained": 0.0
+    },
+    "pdf_table": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "pdf_text": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "pdf_two_column": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 0.5,
+      "abstained": 0.0
+    },
+    "unanswerable": {
+      "n": 2,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": 1.0
+    }
+  },
+  "rows": [
+    {
+      "id": "d01",
+      "type": "pdf_text",
+      "question": "What is the base URL of the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": "The base URL of the AcmeCart API is `https://api.acmecart.example/v2` [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3",
+          "score": 6.5494
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0285,
+        "dense_s": 0.0017,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6598,
+        "context_s": 0.0003,
+        "generation_s": 0.3088,
+        "total_s": 0.9999
+      },
+      "usage": {
+        "prompt_tokens": 419,
+        "completion_tokens": 25
+      },
+      "context_tokens": 228,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d02",
+      "type": "pdf_text",
+      "question": "How long are Idempotency-Key values remembered?",
+      "settings_prompt": "grounded",
+      "answer": "Idempotency-Key values are remembered for 24 hours [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": 3.6586
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0262,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.9041,
+        "context_s": 0.0001,
+        "generation_s": 0.2456,
+        "total_s": 1.1783
+      },
+      "usage": {
+        "prompt_tokens": 321,
+        "completion_tokens": 17
+      },
+      "context_tokens": 122,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d03",
+      "type": "pdf_image",
+      "question": "What is the API Gateway rate limit?",
+      "settings_prompt": "grounded",
+      "answer": "The API Gateway rate limit is 100 requests per minute [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 4.3443
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0184,
+        "dense_s": 0.001,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6066,
+        "context_s": 0.0001,
+        "generation_s": 0.1959,
+        "total_s": 0.8228
+      },
+      "usage": {
+        "prompt_tokens": 299,
+        "completion_tokens": 17
+      },
+      "context_tokens": 106,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d04",
+      "type": "pdf_image",
+      "question": "How long does a JWT issued by the Auth Service stay valid?",
+      "settings_prompt": "grounded",
+      "answer": "A JWT issued by the Auth Service stays valid for 15 minutes [2].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3",
+          "score": 4.8056
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0186,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0008,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.7224,
+        "context_s": 0.0002,
+        "generation_s": 0.1981,
+        "total_s": 0.9414
+      },
+      "usage": {
+        "prompt_tokens": 420,
+        "completion_tokens": 18
+      },
+      "context_tokens": 228,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [],
+        "invalid": [
+          2
+        ]
+      },
+      "abstained_rule": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d05",
+      "type": "pdf_chart",
+      "question": "Which endpoint has the highest P95 latency, and how high is it?",
+      "settings_prompt": "grounded",
+      "answer": "The endpoint with the highest P95 latency is `GET /products`, with a latency of 610 ms [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::4",
+          "score": 3.4025
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0265,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6172,
+        "context_s": 0.0001,
+        "generation_s": 0.1788,
+        "total_s": 0.8247
+      },
+      "usage": {
+        "prompt_tokens": 299,
+        "completion_tokens": 28
+      },
+      "context_tokens": 81,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::4"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "incorrect",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d06",
+      "type": "pdf_table",
+      "question": "What should a client do when the API returns HTTP 409?",
+      "settings_prompt": "grounded",
+      "answer": "When the API returns HTTP 409 (Conflict), it indicates that the Idempotency-Key was reused with a different payload, and the client should not retry [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": 2.377
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0242,
+        "dense_s": 0.0016,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.7315,
+        "context_s": 0.0002,
+        "generation_s": 0.1952,
+        "total_s": 0.9532
+      },
+      "usage": {
+        "prompt_tokens": 400,
+        "completion_tokens": 38
+      },
+      "context_tokens": 195,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d07",
+      "type": "pdf_table",
+      "question": "How many times should a client retry after a 503 error?",
+      "settings_prompt": "grounded",
+      "answer": "The client should retry at most 5 times after a 503 error [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": 2.7736
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0282,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.9426,
+        "context_s": 0.0002,
+        "generation_s": 0.2566,
+        "total_s": 1.2297
+      },
+      "usage": {
+        "prompt_tokens": 400,
+        "completion_tokens": 20
+      },
+      "context_tokens": 195,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d08",
+      "type": "pdf_emoji_list",
+      "question": "What is the maximum page size for list endpoints?",
+      "settings_prompt": "grounded",
+      "answer": "The maximum page size for list endpoints is 200 items [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6",
+          "score": 6.286
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0243,
+        "dense_s": 0.001,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5415,
+        "context_s": 0.0001,
+        "generation_s": 0.15,
+        "total_s": 0.7174
+      },
+      "usage": {
+        "prompt_tokens": 339,
+        "completion_tokens": 17
+      },
+      "context_tokens": 143,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::6"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d09",
+      "type": "pdf_emoji_list",
+      "question": "How are AcmeCart webhooks signed?",
+      "settings_prompt": "grounded",
+      "answer": "AcmeCart webhooks are signed with HMAC-SHA256 [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6+acmecart_api_handbook.pdf::7",
+          "score": 5.7385
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0242,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.842,
+        "context_s": 0.0003,
+        "generation_s": 0.2587,
+        "total_s": 1.127
+      },
+      "usage": {
+        "prompt_tokens": 469,
+        "completion_tokens": 18
+      },
+      "context_tokens": 288,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::6+acmecart_api_handbook.pdf::7"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "partial",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d10",
+      "type": "pdf_two_column",
+      "question": "In which release were partial refunds added?",
+      "settings_prompt": "grounded",
+      "answer": "Partial refunds were added in release v2.3 [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::7",
+          "score": 3.9083
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0172,
+        "dense_s": 0.001,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5945,
+        "context_s": 0.0001,
+        "generation_s": 0.1921,
+        "total_s": 0.8054
+      },
+      "usage": {
+        "prompt_tokens": 333,
+        "completion_tokens": 14
+      },
+      "context_tokens": 145,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::7"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "incorrect",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d11",
+      "type": "pdf_two_column",
+      "question": "When will offset pagination be removed?",
+      "settings_prompt": "grounded",
+      "answer": "Offset pagination will be removed in v3.0 [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::7",
+          "score": 7.385
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0204,
+        "dense_s": 0.002,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.7605,
+        "context_s": 0.0001,
+        "generation_s": 0.1577,
+        "total_s": 0.9424
+      },
+      "usage": {
+        "prompt_tokens": 332,
+        "completion_tokens": 14
+      },
+      "context_tokens": 145,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::7"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d12",
+      "type": "pdf_scan",
+      "question": "How quickly must a Sev-1 incident be acknowledged?",
+      "settings_prompt": "grounded",
+      "answer": "A Sev-1 incident must be acknowledged within 15 minutes of the first alert [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": 9.605
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0182,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6388,
+        "context_s": 0.0001,
+        "generation_s": 0.1727,
+        "total_s": 0.8311
+      },
+      "usage": {
+        "prompt_tokens": 337,
+        "completion_tokens": 21
+      },
+      "context_tokens": 126,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::8"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d13",
+      "type": "pdf_scan",
+      "question": "When is a postmortem due after a Sev-1 incident?",
+      "settings_prompt": "grounded",
+      "answer": "A written postmortem is due within 5 business days after a Sev-1 incident [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": 5.3376
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0273,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0007,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.6336,
+        "context_s": 0.0001,
+        "generation_s": 0.2582,
+        "total_s": 0.9215
+      },
+      "usage": {
+        "prompt_tokens": 340,
+        "completion_tokens": 22
+      },
+      "context_tokens": 126,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::8"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "partial",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d14",
+      "type": "docx_list",
+      "question": "With what share of traffic does the production canary start?",
+      "settings_prompt": "grounded",
+      "answer": "The production canary starts with 10% of traffic [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 3.867
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0211,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.9013,
+        "context_s": 0.0002,
+        "generation_s": 0.213,
+        "total_s": 1.1373
+      },
+      "usage": {
+        "prompt_tokens": 385,
+        "completion_tokens": 16
+      },
+      "context_tokens": 158,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d15",
+      "type": "docx_image",
+      "question": "What happens if the canary error rate is above 2%?",
+      "settings_prompt": "grounded",
+      "answer": "If the canary error rate is above 2%, an automatic rollback is triggered and the on-call team is paged [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 3.501
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0257,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5066,
+        "context_s": 0.0001,
+        "generation_s": 0.2654,
+        "total_s": 0.7995
+      },
+      "usage": {
+        "prompt_tokens": 387,
+        "completion_tokens": 28
+      },
+      "context_tokens": 158,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d16",
+      "type": "docx_table",
+      "question": "How many approvals does a production deployment need?",
+      "settings_prompt": "grounded",
+      "answer": "A production deployment needs 2 approvals, including one team lead [2].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4+acmecart_deployment_playbook.docx::5",
+          "score": -1.3964
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2+acmecart_deployment_playbook.docx::3",
+          "score": -2.9963
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0247,
+        "dense_s": 0.001,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6157,
+        "context_s": 0.0005,
+        "generation_s": 0.1958,
+        "total_s": 0.8384
+      },
+      "usage": {
+        "prompt_tokens": 636,
+        "completion_tokens": 16
+      },
+      "context_tokens": 380,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::2+acmecart_deployment_playbook.docx::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d17",
+      "type": "docx_emoji",
+      "question": "When should the on-call engineer be paged according to the status legend?",
+      "settings_prompt": "grounded",
+      "answer": "The on-call engineer should be paged if a service stays 🔴 (Down) for more than 5 minutes [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4",
+          "score": 6.0178
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.024,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6141,
+        "context_s": 0.0001,
+        "generation_s": 0.1682,
+        "total_s": 0.8078
+      },
+      "usage": {
+        "prompt_tokens": 297,
+        "completion_tokens": 27
+      },
+      "context_tokens": 66,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::4"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d18",
+      "type": "docx_emoji",
+      "question": "Can we deploy to production on a Friday evening?",
+      "settings_prompt": "grounded",
+      "answer": "No, you cannot deploy to production on a Friday evening. The freeze rule states that you must never deploy to production on Fridays after 3 PM [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4",
+          "score": 6.2968
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0253,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5335,
+        "context_s": 0.0001,
+        "generation_s": 0.2721,
+        "total_s": 0.8323
+      },
+      "usage": {
+        "prompt_tokens": 292,
+        "completion_tokens": 33
+      },
+      "context_tokens": 66,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::4"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d19",
+      "type": "docx_screenshot",
+      "question": "What does error ACME-4011 mean and how do I fix it?",
+      "settings_prompt": "grounded",
+      "answer": "Error ACME-4011 means the deployment token has expired [1]. To fix it, run the command `acme login --refresh` and then retry the deployment [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::6",
+          "score": 4.3402
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": 1.6954
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0275,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6091,
+        "context_s": 0.0002,
+        "generation_s": 0.2764,
+        "total_s": 0.9146
+      },
+      "usage": {
+        "prompt_tokens": 522,
+        "completion_tokens": 40
+      },
+      "context_tokens": 302,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::6"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "d20",
+      "type": "unanswerable",
+      "question": "Which payment providers does AcmeCart support?",
+      "settings_prompt": "grounded",
+      "answer": "I don't know based on the provided documents.",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::1+acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3+acmecart_api_handbook.pdf::4",
+          "score": -0.9019
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::7",
+          "score": -1.1349
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0167,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5163,
+        "context_s": 0.0004,
+        "generation_s": 0.1787,
+        "total_s": 0.7134
+      },
+      "usage": {
+        "prompt_tokens": 685,
+        "completion_tokens": 11
+      },
+      "context_tokens": 485,
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    },
+    {
+      "id": "d21",
+      "type": "unanswerable",
+      "question": "What is the uptime SLA of the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": "I don't know based on the provided documents.",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3+acmecart_api_handbook.pdf::4+acmecart_api_handbook.pdf::5",
+          "score": -0.3237
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": -0.335
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::7",
+          "score": -1.367
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0159,
+        "dense_s": 0.0008,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.4818,
+        "context_s": 0.0004,
+        "generation_s": 0.19,
+        "total_s": 0.6894
+      },
+      "usage": {
+        "prompt_tokens": 861,
+        "completion_tokens": 11
+      },
+      "context_tokens": 649,
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    }
+  ]
+}

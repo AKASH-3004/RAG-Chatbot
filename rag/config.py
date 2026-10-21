@@ -7,6 +7,23 @@ load_dotenv()
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data" / "raw"
+# Every source converted to Markdown is written here too — open these files to debug a conversion
+PROCESSED_DIR = ROOT / "data" / "processed"
+IMAGE_CACHE_DIR = ROOT / "data" / ".cache" / "images"
+
+# ---- Spreadsheets (.xlsx): pandas ETL -> Postgres `sheets` schema + text-to-SQL ----
+# Read-only Postgres URL used for text-to-SQL; falls back to DATABASE_URL (less safe).
+SHEETS_DB_URL = os.getenv("SHEETS_DB_URL")
+# Sheets with at most this many rows are also indexed row by row (so lookups work via retrieval)
+SHEET_ROW_CHUNKS = 50
+SQL_ROW_LIMIT = 100          # max rows returned by a generated query
+SQL_TIMEOUT_MS = 5000        # statement_timeout for generated queries
+# Route aggregation-style questions to text-to-SQL instead of retrieval
+SQL_ROUTING = True
+
+# ---- Images inside PDF/DOCX: "none" | "ocr" (Tesseract, local) | "vision" (+ vision-LLM description) ----
+VISION_MODEL = os.getenv("VISION_MODEL")  # must accept image input, e.g. qwen/qwen3.8-27b on Groq
+IMAGE_MODE = os.getenv("IMAGE_MODE") or ("vision" if VISION_MODEL else "ocr")
 # ---- Vector store: "pgvector" (Postgres) or "pinecone" — switch in .env ----
 VECTOR_STORE = os.getenv("VECTOR_STORE", "pgvector")
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -34,7 +51,9 @@ LLM_MODEL = os.getenv("LLM_MODEL") or os.getenv("GROQ_MODEL", "llama-3.3-70b-ver
 JUDGE_MODEL = os.getenv("JUDGE_MODEL") or os.getenv("GROQ_JUDGE_MODEL") or LLM_MODEL
 
 # Local CPU embedding model (384-dim, max 512 tokens)
-EMBED_MODEL = "BAAI/bge-small-en-v1.5"
+# Any sentence-transformers model. The vector store is sized from whatever this model reports
+# (rag.embedder.embedding_dim), so changing it needs `alembic upgrade head` + a re-ingest.
+EMBED_MODEL = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
 # bge models perform better when queries carry this instruction prefix
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 

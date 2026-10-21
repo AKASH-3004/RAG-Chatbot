@@ -7,7 +7,7 @@ re-exported so callers never import a provider SDK directly.
 from functools import lru_cache
 
 from openai import (  # noqa: F401  (re-exported for callers)
-    APIConnectionError, APIError, BadRequestError, InternalServerError, OpenAI, RateLimitError,
+    APIConnectionError, APIError, APIStatusError, BadRequestError, InternalServerError, OpenAI, RateLimitError,
 )
 
 from rag import config

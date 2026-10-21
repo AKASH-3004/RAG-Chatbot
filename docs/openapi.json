@@ -120,7 +120,7 @@
           "Index"
         ],
         "summary": "Rebuild the index from data/raw",
-        "description": "Re-chunk and re-embed every document in `data/raw/`. **Replaces the whole index** for all users.",
+        "description": "Convert (PDF/DOCX/MD/TXT \u2192 Markdown), re-chunk and re-embed every document in `data/raw/`.\n**Replaces the whole index** for all users.",
         "operationId": "ingest_ingest_post",
         "requestBody": {
           "content": {
@@ -251,6 +251,18 @@
             ],
             "title": "Answer",
             "description": "LLM answer; null for /retrieve."
+          },
+          "route": {
+            "type": "string",
+            "title": "Route",
+            "description": "'retrieval' (documents) or 'sql' (spreadsheet aggregation).",
+            "default": "retrieval"
+          },
+          "sql": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Sql",
+            "description": "SQL route only: {'query': ..., 'rows': [...]}."
           },
           "citations": {
             "additionalProperties": true,
@@ -385,6 +397,12 @@
             "title": "Overlap",
             "description": "fixed_words: overlapping words.",
             "default": 50
+          },
+          "images": {
+            "type": "string",
+            "title": "Images",
+            "description": "Images in PDF/DOCX, one of ['none', 'ocr', 'vision']: none = drop, ocr = text in images (Tesseract), vision = + VISION_MODEL description.",
+            "default": "ocr"
           }
         },
         "type": "object",
@@ -571,6 +589,18 @@
             ],
             "title": "Prompt Style",
             "description": "naive | grounded (answer only from context, [n] citations)."
+          },
+          "sql_routing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql Routing",
+            "description": "Route aggregation questions about spreadsheets to text-to-SQL instead of retrieval."
           },
           "system_prompt": {
             "anyOf": [

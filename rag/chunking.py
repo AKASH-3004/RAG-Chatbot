@@ -77,7 +77,7 @@ def _split_sections(text: str) -> list[_Section]:
             level = len(m.group(1))
             while stack and stack[-1][0] >= level:
                 stack.pop()
-            stack.append((level, m.group(2)))
+            stack.append((level, m.group(2).replace("**", "").strip()))  # converters often bold headings
         lines.append(line)
     flush()
     return sections

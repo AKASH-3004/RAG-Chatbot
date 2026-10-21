@@ -13,6 +13,9 @@ from functools import lru_cache
 import numpy as np
 
 from rag import config
+from rag.logger import get_logger
+
+log = get_logger("store")
 
 Row = tuple[str, str, str, str | None, str | None]
 
@@ -31,12 +34,41 @@ class PgVectorStore:
         self.conn = psycopg.connect(config.DATABASE_URL, autocommit=True)
         register_vector(self.conn)  # send/receive numpy arrays as pgvector `vector` values
 
+    def dim(self) -> int | None:
+        """Declared size of the embedding column (atttypmod), or None if it isn't set."""
+        row = self.conn.execute("""
+            SELECT atttypmod FROM pg_attribute
+            WHERE attrelid = to_regclass(%s) AND attname = 'embedding' AND NOT attisdropped
+        """, (config.TABLE,)).fetchone()
+        return int(row[0]) if row and row[0] and row[0] > 0 else None
+
     def ready(self) -> None:
         if self.conn.execute("SELECT to_regclass(%s)", (config.TABLE,)).fetchone()[0] is None:
             raise SystemExit(f"Table '{config.TABLE}' missing — run migrations: .venv/bin/alembic upgrade head")
+        check_embedding_match(self.dim(), self.meta())
+
+    def resize(self, dim: int) -> None:
+        """Re-type the embedding column (and rebuild its index) for a new embedding model.
+
+        Only called from ingest, which replaces every row anyway: old vectors are meaningless
+        under a new model, so there is nothing to preserve. The HNSW index is tied to the column
+        type, so it has to be dropped and rebuilt around the ALTER.
+        """
+        log.warning("resizing %s.embedding: vector(%s) -> vector(%s) for %s",
+                    config.TABLE, self.dim(), dim, config.EMBED_MODEL)
+        with self.conn.transaction():
+            self.conn.execute("DROP INDEX IF EXISTS chunks_embedding_idx")
+            self.conn.execute(f"TRUNCATE {config.TABLE}")
+            self.conn.execute(f"ALTER TABLE {config.TABLE} ALTER COLUMN embedding TYPE vector({dim})")
+            self.conn.execute("CREATE INDEX chunks_embedding_idx ON "
+                              f"{config.TABLE} USING hnsw (embedding vector_cosine_ops)")
 
     def replace_all(self, rows: list[Row], vectors: np.ndarray, meta: dict) -> None:
-        self.ready()
+        if self.conn.execute("SELECT to_regclass(%s)", (config.TABLE,)).fetchone()[0] is None:
+            raise SystemExit(f"Table '{config.TABLE}' missing — run migrations: .venv/bin/alembic upgrade head")
+        dim = int(vectors.shape[1])
+        if self.dim() != dim:
+            self.resize(dim)
         with self.conn.transaction(), self.conn.cursor() as cur:
             cur.execute(f"TRUNCATE {config.TABLE}")
             cur.executemany(
@@ -105,17 +137,26 @@ class PineconeStore:
             self._index = self.pc.Index(host=host)
         return self._index
 
+    def dim(self) -> int | None:
+        return self.pc.describe_index(config.PINECONE_INDEX).dimension if self.pc.has_index(
+            config.PINECONE_INDEX) else None
+
     def ready(self) -> None:
         self.index.describe_index_stats()
+        check_embedding_match(self.dim(), self.meta())
 
     def replace_all(self, rows: list[Row], vectors: np.ndarray, meta: dict) -> None:
         from pinecone import ServerlessSpec
 
         dim = vectors.shape[1]
-        if self.pc.has_index(config.PINECONE_INDEX) and \
-                self.pc.describe_index(config.PINECONE_INDEX).dimension != dim:
-            raise SystemExit(f"Pinecone index '{config.PINECONE_INDEX}' has a different dimension than "
-                             f"the embedding model ({dim}) — delete it or use another PINECONE_INDEX")
+        existing = self.dim()
+        if existing is not None and existing != dim:
+            # Pinecone index dimension is fixed at creation, so this one has to be replaced
+            raise SystemExit(
+                f"Pinecone index '{config.PINECONE_INDEX}' is {existing}-dimensional but "
+                f"{config.EMBED_MODEL} produces {dim}. A Pinecone index cannot be resized — either\n"
+                f"  pinecone delete-index {config.PINECONE_INDEX}   (loses the vectors), or\n"
+                f"  set PINECONE_INDEX to a new name in .env, then re-ingest.")
         if not self.pc.has_index(config.PINECONE_INDEX):
             self.pc.create_index(name=config.PINECONE_INDEX, dimension=dim, metric="cosine",
                                  spec=ServerlessSpec(cloud=config.PINECONE_CLOUD, region=config.PINECONE_REGION))
@@ -159,6 +200,31 @@ class PineconeStore:
             return {}
         rec = self.index.fetch(ids=[self.META_ID], namespace=self.META_NAMESPACE).vectors.get(self.META_ID)
         return json.loads(rec.metadata["json"]) if rec else {}
+
+
+def check_embedding_match(store_dim: int | None, meta: dict) -> None:
+    """Fail loudly when the store and the configured embedding model disagree.
+
+    Two different failures are possible, and only the first one is visible to the database:
+      - size mismatch: inserts/queries would error out (or the index is simply unusable);
+      - same size, different model: everything "works", but the stored vectors and the query
+        vector come from different semantic spaces, so recall quietly collapses. That one can
+        only be caught by recording which model wrote the index (index_meta.embed_model).
+    """
+    from rag.embedder import embedding_dim
+
+    want = embedding_dim()
+    if store_dim is not None and store_dim != want:
+        raise SystemExit(
+            f"Vector store is {store_dim}-dimensional but EMBED_MODEL={config.EMBED_MODEL} produces "
+            f"{want}.\n  Re-ingest to resize the store and rebuild the vectors:\n"
+            f"    .venv/bin/python -m rag.ingest")
+    indexed_with = meta.get("embed_model")
+    if indexed_with and indexed_with != config.EMBED_MODEL:
+        raise SystemExit(
+            f"The index was built with {indexed_with}, but EMBED_MODEL is now {config.EMBED_MODEL}.\n"
+            f"  Vectors from different models are not comparable even at the same size — re-ingest:\n"
+            f"    .venv/bin/python -m rag.ingest")
 
 
 BACKENDS = {"pgvector": PgVectorStore, "pinecone": PineconeStore}

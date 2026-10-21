@@ -39,6 +39,10 @@ Then edit `.env`:
 | `LLM_BASE_URL` / `LLM_API_KEY` | Only for `custom` |
 | `LLM_MODEL` | Model that generates answers (ids differ per provider) |
 | `JUDGE_MODEL` | Eval judge model; use a different one than `LLM_MODEL` |
+| `SHEETS_DB_URL` | Read-only Postgres URL for generated SQL over spreadsheet tables |
+| `EMBED_MODEL` | sentence-transformers model for embeddings; the vector store is sized from it automatically |
+| `VISION_MODEL` | Model that accepts images, for describing images in PDF/DOCX (Groq: `qwen/qwen3.8-27b`) |
+| `IMAGE_MODE` | `none` / `ocr` / `vision` (default: vision if `VISION_MODEL` is set, else ocr) |
 | `VECTOR_STORE` | `pgvector` (Postgres) or `pinecone` |
 | `DATABASE_URL` | Postgres connection string (pgvector) |
 | `PINECONE_API_KEY` / `PINECONE_INDEX` | Pinecone credentials / index name |
@@ -68,7 +72,7 @@ PINECONE_API_KEY=...
 ```
 - The schema (tables, HNSW + GIN indexes) lives in `migrations/versions/`; code never creates tables.
 - Ingest only replaces the *data*; if the table is missing it tells you to run `alembic upgrade head`.
-- The vector column dimension (384) must match the embedding model — changing the model needs a new migration.
+- The vector column is sized automatically from `EMBED_MODEL` (read from the model, never hardcoded).
 
 Other knobs (chunk size, top-k, retrieval mode, reranker…) live in [rag/config.py](rag/config.py).
 
@@ -79,7 +83,9 @@ Other knobs (chunk size, top-k, retrieval mode, reranker…) live in [rag/config
 ```bash
 .venv/bin/python -m rag.ingest
 ```
-- Reads every `.md` / `.txt` file in `data/raw/`.
+- Reads every `.md`, `.txt`, `.pdf`, `.docx` and `.xlsx` file in `data/raw/` and converts it to Markdown (`rag/loaders.py`); the converted text is saved to `data/processed/<file>.md` — open it to debug a conversion.
+- PDF: headings, tables, two-column text, OCR of scanned pages, header/footer removal, `<!-- page N -->` markers. DOCX: headings, lists, tables, inline images in document order.
+- **XLSX**: pandas ETL (finds the header row, fills merged cells, fixes numbers-as-text and mixed dates, recomputes uncached formula columns) → one Postgres table per sheet in the `sheets` schema **plus** a "sheet card" (columns, types, ranges, sample rows) in the vector index. Small sheets are also indexed row by row for lookups.
 - Splits them into chunks using the strategy in config (`CHUNKING`, default `structure`).
 - Embeds each chunk with `bge-small-en-v1.5` (downloads ~130MB on first run).
 - **Drops and recreates** the `chunks` table (vector + full-text columns, HNSW + GIN indexes) and records the build settings in `index_meta`.
@@ -93,6 +99,7 @@ Other knobs (chunk size, top-k, retrieval mode, reranker…) live in [rag/config
 .venv/bin/python -m rag.ingest --chunking structure --max-tokens 400 --no-headers
 .venv/bin/python -m rag.ingest --chunking fixed_words --size 300 --overlap 50    # old baseline
 .venv/bin/python -m rag.ingest --chunking parent_child --max-tokens 400 --child-tokens 128
+.venv/bin/python -m rag.ingest --images vision      # images in PDF/DOCX: none | ocr | vision
 ```
 | Flag | Meaning |
 |---|---|
@@ -101,16 +108,37 @@ Other knobs (chunk size, top-k, retrieval mode, reranker…) live in [rag/config
 | `--child-tokens` | parent_child: token budget per child (children are searched, parents are sent to the LLM) |
 | `--no-headers` | structure: don't prepend `Section: Doc > Heading` to each chunk |
 | `--size` / `--overlap` | fixed_words: words per chunk / overlapping words |
+| `--images` | `none`: drop images · `ocr`: text written in images (Tesseract, free) · `vision`: + a description from `VISION_MODEL` (charts, diagrams). Vision results are cached in `data/.cache/images/`, so re-ingesting costs no API calls. |
 
 You can also re-index from the UI sidebar (Index → Chunking).
 
 ### Sample PDF/DOCX test documents
 ```bash
-.venv/bin/python data/make_sample_docs.py   # (re)creates data/raw/acmecart_api_handbook.pdf + acmecart_deployment_playbook.docx
+.venv/bin/python data/make_sample_docs.py        # all three
+.venv/bin/python data/make_sample_docs.py xlsx   # only the spreadsheet
 ```
-Fictional "AcmeCart" docs that mix text, emoji headings, tables, a two-column page, a repeated header/footer, a scanned (image-only) page, and facts that exist **only inside images** (diagram, chart, flowchart, terminal screenshot). `FACTS` in the script lists where each fact lives. Needs Google Chrome (HTML → PDF).
+Fictional "AcmeCart" docs that mix text, emoji headings, tables, a two-column page, a repeated header/footer, a scanned (image-only) page, and facts that exist **only inside images** (diagram, chart, flowchart, terminal screenshot). The spreadsheet adds the mess real exports have: a title row above the header, merged cells, numbers stored as text, mixed date formats, a formula column, and a free-text "Notes" sheet. `FACTS` in the script lists where each fact lives. Needs Google Chrome (HTML → PDF); LibreOffice is optional (caches formula values).
 
 **Note:** evals run against whatever index is currently built — re-ingest before comparing chunking strategies.
+
+---
+
+### Changing the embedding model
+```bash
+# .env:  EMBED_MODEL=BAAI/bge-base-en-v1.5      (384 -> 768 dims)
+.venv/bin/python -m rag.ingest
+```
+That is the whole procedure. Ingest reads the new model's dimension, resizes the vector column,
+rebuilds the HNSW index and re-embeds every chunk.
+
+Until you re-ingest, querying fails with an explicit message rather than bad results:
+- **different size** — "Vector store is 384-dimensional but EMBED_MODEL=… produces 768".
+- **same size, different model** (e.g. `bge-small-en-v1.5` → `all-MiniLM-L6-v2`, both 384) — "The
+  index was built with …". Vectors from different models are not comparable, so this would otherwise
+  silently wreck recall.
+
+Pinecone indexes cannot be resized: delete the index or set a new `PINECONE_INDEX`, then re-ingest
+(the error says so).
 
 ---
 
@@ -134,6 +162,7 @@ Fictional "AcmeCart" docs that mix text, emoji headings, tables, a two-column pa
   - **Mode:** Full RAG, or Retrieval only (no LLM call, no tokens spent).
   - **Top-K, Retrieval strategy** (dense / lexical / hybrid), **lexical backend** (bm25 / pg_fts), **Reranker** (off / MiniLM / bge-v2-m3), **Dynamic top-k** + margin (shows "sent N of up to K chunks").
   - **Context assembly:** expand to parents, dedup, merge adjacent, compress (+ margin).
+  - **Route aggregations to SQL** (spreadsheet questions answered by generated SQL; the query and result rows are shown).
   - **Prompt style** (naive / grounded — switching loads that style's system prompt into the editor), **model, temperature, max tokens, system prompt.**
   - **Index:** stats, plus re-index with a new chunk size/overlap (replaces the index for everyone).
   - **Reset to defaults.**
@@ -204,6 +233,7 @@ Golden set: [evals/golden.jsonl](evals/golden.jsonl) (28 questions; ground truth
 | `--dedup` | Drop near-duplicate chunks (word overlap ≥ 0.9) | `--dedup` |
 | `--merge-adjacent` | Join neighbouring chunks of the same document into one passage | `--merge-adjacent` |
 | `--compress` / `--compress-margin` | Keep only blocks similar to the question (cosine margin below the best block) | `--compress --compress-margin 0.15` |
+| `--sql-routing` / `--no-sql-routing` | Route spreadsheet aggregation questions to text-to-SQL | `--no-sql-routing` |
 | `--prompt-style` | `naive` (baseline) / `grounded` (only-from-context + `[n]` citations) | `--prompt-style naive` |
 | `--top-k` | Chunks passed to the LLM | `--top-k 3` |
 | `--model` | Generation model | `--model openai/gpt-oss-20b` |
@@ -211,7 +241,7 @@ Golden set: [evals/golden.jsonl](evals/golden.jsonl) (28 questions; ground truth
 | `--retrieval-only` | Skip generation + judge | |
 | `--types` | Only these question types (comma-separated) | `--types exact_term,hinglish` |
 | `--limit` | Only the first N questions (smoke test) | `--limit 3` |
-| `--golden` | Different golden set file | `--golden evals/my_set.jsonl` |
+| `--golden` | Different golden set file | `--golden evals/golden_docs.jsonl` (PDF/DOCX), `evals/golden_sheets.jsonl` (spreadsheets) |
 
 Question types: `factual`, `paraphrase`, `exact_term`, `multi_hop`, `hinglish`, `vague`, `unanswerable`.
 
@@ -265,7 +295,36 @@ grep ERROR logs/rag.log                       # find failures
 
 ---
 
-## 6. Pinecone Local (test Pinecone without an account)
+## 6. Spreadsheets (text-to-SQL)
+
+Aggregation questions ("total revenue by region", "how many orders in March") cannot be answered by
+retrieval — the answer is computed from every row, not found in one. So `.xlsx` ingestion writes real
+Postgres tables, and such questions are routed to generated **read-only SQL**.
+
+```bash
+# one-time: a read-only role for generated SQL (needs a superuser)
+sudo -u postgres psql -c "CREATE ROLE rag_readonly LOGIN PASSWORD 'rag_readonly';"
+.venv/bin/alembic upgrade head          # grants it SELECT on the sheets schema only
+```
+Then in `.env`:
+```bash
+SHEETS_DB_URL=postgresql://rag_readonly:rag_readonly@localhost:5432/rag_learning
+```
+Without this, generated SQL falls back to `DATABASE_URL` (still a single SELECT in a read-only
+transaction with a timeout, but as the app user — set the role up for real use).
+
+```bash
+# inspect what ingest created
+psql "$DATABASE_URL" -c "\dt sheets.*"
+.venv/bin/python -c "from rag.tabular import answer_with_sql; print(answer_with_sql('total revenue by region', 'qwen/qwen3.8-27b'))"
+```
+Guardrails: a single `SELECT`/`WITH` only, write keywords rejected, read-only transaction,
+`statement_timeout` (`SQL_TIMEOUT_MS`), and a `LIMIT` (`SQL_ROW_LIMIT`). If anything fails, the
+pipeline falls back to normal retrieval.
+
+---
+
+## 7. Pinecone Local (test Pinecone without an account)
 
 ```bash
 # start (first run pulls the image)
@@ -283,7 +342,7 @@ and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in me
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -296,5 +355,10 @@ and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in me
 | Slow startup (tens of seconds) | First run downloads models; afterwards they load from the local cache (~0.7 s) |
 | First query is slow | Model loading (cold start); UI, API, CLI and evals warm up models at start |
 | Eval prints `rate-limited, waiting…` | Normal on the free tier; it waits and continues |
+| `Vector store is N-dimensional but EMBED_MODEL …` | Re-ingest: `.venv/bin/python -m rag.ingest` |
+| `The index was built with <other model> …` | Re-ingest after changing `EMBED_MODEL` |
+| `Spreadsheet tables need VECTOR_STORE=pgvector` | Pinecone has no SQL engine; use pgvector for spreadsheets |
+| `role 'rag_readonly' does not exist` | Run the CREATE ROLE line in §6 as a superuser, then `alembic upgrade head` |
+| API returns 429 | The LLM provider's rate limit is passed through with `retry-after`; back off and retry |
 | `No space left on device` | Free disk space; use `pip install --no-cache-dir` |
 | List models available to your LLM provider | `.venv/bin/python -c "from rag.llm import list_models; print(list_models())"` or `GET /models` |

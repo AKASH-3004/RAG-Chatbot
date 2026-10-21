@@ -3,6 +3,14 @@ openai>=1.50
 # Embeddings + rerankers (install CPU torch first, see COMMANDS.md)
 sentence-transformers>=3.0
 rank-bm25>=0.2.2
+# Document conversion: PDF (pymupdf 2.x includes pymupdf4llm; AGPL-3.0 licence!) and DOCX.
+# Also needs the `tesseract` binary for OCR (apt install tesseract-ocr).
+pymupdf>=2
+python-docx>=1.1
+# Spreadsheets: pandas ETL + .xlsx reader
+pandas>=2.2
+openpyxl>=3.1
+tabulate>=0.9
 # Vector stores
 psycopg[binary]>=3.2
 pgvector>=0.3

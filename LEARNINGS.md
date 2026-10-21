@@ -32,6 +32,37 @@
 - **Conversion quality caps retrieval quality** — include questions about converted documents in the eval set.
 - **No headings?** The structure chunker falls back to packing paragraphs into token-sized chunks.
 
+### Vector DB dimensions and the embedding model must always match
+The vector column (pgvector `vector(N)`) or Pinecone index `dimension` is fixed at creation and must
+equal the embedding model's output size. **This is now automatic** — nothing hardcodes a number:
+
+| Where | How the dimension is decided |
+|---|---|
+| `rag/embedder.py` → `embedding_dim()` | Asks the loaded model (`get_embedding_dimension()`), falling back to measuring one embedding |
+| `migrations/0001` | Creates `vector(embedding_dim())` — a fresh database always matches `EMBED_MODEL` |
+| `PgVectorStore.replace_all` | Compares the column size with the vectors being written and **resizes** (drop index → TRUNCATE → ALTER TYPE → rebuild HNSW) when they differ |
+| `check_embedding_match()` | Runs on every `ready()`: refuses to query a store whose size **or model** no longer matches |
+
+**Never derive the dimension from the model name.** Names lie: `all-MiniLM-L12-v2` is 384 despite a
+768 hidden size (a projection layer reduces it), and `*-large`/`*-base` suffixes are a convention,
+not a guarantee. A hardcoded table also fails on any model it has never heard of.
+
+**Two different failures, only one of which the database can see:**
+1. **Size mismatch** — loud: inserts and queries error out.
+2. **Same size, different model** — silent: `bge-small-en-v1.5` and `all-MiniLM-L6-v2` are both 384,
+   so everything "works", but query and stored vectors come from different semantic spaces and
+   recall quietly collapses. Only catchable by recording which model built the index
+   (`index_meta.embed_model`), which `check_embedding_match()` now does.
+
+**Changing the model is one command** — `EMBED_MODEL=... .venv/bin/python -m rag.ingest` — because a
+new model needs every row re-embedded anyway, so there is nothing to preserve and the resize is free.
+
+**Why the resize is not a migration:** Alembic revisions run once. "Does the column match the current
+model?" is a *state check* that must hold after every config change, so it belongs in ingest. A
+migration that reads the model only fires the first time, silently doing nothing on the next switch.
+(Found by testing: the first attempt was a `0003` migration, and switching models after it had been
+applied did nothing at all.)
+
 ### Images inside documents are lost by default
 Converters drop images or leave a placeholder (`![image](img1.png)`), so diagrams, charts, screenshots and scanned pages become invisible to search. Options:
 
@@ -46,10 +77,65 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 
 ## TODO
 - [x] **Dynamic top-k** — done (Session 7): keep chunks within a reranker-score margin of the best one.
-- [ ] **Document ingestion for PDF/DOCX with images, using production practices** — converter (`docling`/`markitdown`) → Markdown, OCR for scanned pages, vision-LLM descriptions for diagrams, page-number + image metadata for citations, and eval questions on the converted documents. **(Next.)** Test documents ready: `data/make_sample_docs.py` → `data/raw/acmecart_*.pdf/.docx`.
+- [x] **Document ingestion for PDF/DOCX with images** — done (Session 10).
+- [ ] **PDF two-column reading order** — pymupdf4llm put v2.4's content under the v2.3 heading. Options: a layout model (docling), PyMuPDF column detection, or a vision pass over pages that look multi-column.
+- [x] **Excel / spreadsheets** — done (Session 11): pandas ETL → Postgres `sheets` schema + sheet cards in the index, with a router to read-only text-to-SQL.
 - [x] Context optimization: dedup, merge adjacent, parent-child, compression — tried (Session 8).
+- [ ] **Refactoring pass** (next) — see "Refactoring plan" below.
 - [ ] Latency & cost: caching, parallel retrieval.
 - [ ] Generation: answer verification, confidence routing.
+
+
+---
+
+## Refactoring plan
+
+Audit of the current code (2784 lines across 19 modules). Dependencies are already a clean DAG with
+no cycles, so this is about duplication, oversized modules and the missing safety net — not a rewrite.
+
+### Findings, worst first
+
+| # | Finding | Evidence | Cost today |
+|---|---|---|---|
+| 1 | **No unit tests at all** | no `tests/`, no pytest/ruff installed | The evals measure *pipeline quality*, not code behaviour. Nothing catches a refactor that breaks `merge_adjacent` on an edge case |
+| 2 | **Every setting is wired by hand in 3 places** | `RagSettings` (17 fields) → `app.py` DEFAULTS dict (24 entries) + `evals/run.py` `add_argument` × 13 + `RagSettings(...)` call | Adding one knob means 4 edits; 4 settings (`dynamic_k_margin`, `temperature`, `max_tokens`, `system_prompt`) already have **no eval flag**. `api.py` already solves this by generating its schema from `RagSettings` |
+| 3 | **`build_index` takes 7 positional args**, hand-plumbed in 3 callers | `ingest.py:39`, called from `app.py:171`, `api.py:149`, `ingest.py:96` | Adding a chunking option means editing every caller; argument order is easy to get wrong silently |
+| 4 | **`evals/run.py` is 378 lines and does five jobs** | `main` is 91 lines; also loading, scoring, reporting, persistence | Fails the "needs *and* to describe it" test |
+| 5 | **`tabular.py` is 311 lines with three responsibilities** | ETL · Postgres writer · text-to-SQL + routing, separated only by comment banners | Same |
+| 6 | **`app.py` is 304 lines of mixed concerns** | sidebar + result rendering + `st.session_state` touched 38× | Hard to change one widget without reading all of it |
+| 7 | **Shared types live in feature modules** | `RetrievedChunk` in `retrieval.py`, imported by `context`, `reranker`, `prompts` | `prompts.py` imports a retrieval module only for a type |
+
+### Approach — behaviour first, then structure
+Research consensus for legacy refactoring is unambiguous: **pin the current behaviour before
+changing anything**, and never let the same pass both refactor and write the assertions (the tests
+would just encode the new behaviour). So:
+
+**Phase 0 — safety net (blocking; nothing else starts until this is green)**
+- Add `pytest` + `ruff`; record **characterization tests** against today's code: chunking on the
+  real corpus, `merge_adjacent`/`dedup`/`compress` edge cases, `rrf_fuse` ordering, `clean_sql`
+  rejections, `_find_header`/`_clean` on the messy sheet, citation parsing.
+- Snapshot one retrieval-only eval per golden set as the end-to-end baseline.
+- Anything that looks like a bug while recording goes on a list — fixed *after*, in its own commit.
+
+**Phase 1 — kill the duplication (finding 2, 3)**
+- Generate the eval CLI flags and the Streamlit widgets from `RagSettings` metadata, the way
+  `api.py` already generates its schema. One definition, four consumers.
+- Replace `build_index`'s 7 args with an `IngestOptions` dataclass (same pattern as `RagSettings`).
+
+**Phase 2 — split by responsibility (findings 4, 5, 6, 7)**
+- `evals/run.py` → `runner` / `scoring` / `report` / `storage`.
+- `tabular.py` → `sheets/etl.py`, `sheets/store.py`, `sheets/sql.py`.
+- `app.py` → `ui/sidebar.py`, `ui/results.py`.
+- Move `RetrievedChunk` (and friends) into `rag/types.py` so feature modules stop importing each
+  other for types.
+
+**Phase 3 — polish**
+- Run `ruff` and fix what it finds; delete dead code; align naming.
+- Re-run every eval and diff against the Phase 0 snapshots. Any drift = bug introduced, not an
+  improvement to accept.
+
+**Rules for the pass:** one finding per commit; tests stay green after each; no behaviour change
+smuggled into a structural commit; `COMMANDS.md`/`CLAUDE.md` updated when layout changes.
 
 ---
 
@@ -196,6 +282,34 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
   - **Backends differ in features, not just speed:** Pinecone has no full-text search, so `pg_fts` raises a clear error there and BM25 (in-memory) is the lexical option.
   - **Writing migrations for an existing DB:** `IF NOT EXISTS` + matching index names let the first migration adopt the tables created before migrations existed; then downgrade/upgrade was tested from scratch.
 - **Framework decision — LangChain / LlamaIndex:** not adopted for the core pipeline. Every stage here was tuned against evals (tokenizer, RRF, reranker, dynamic-k margin, context assembly), and that needs full control and visibility; a framework would hide exactly what this project is for. Industry picture (2026): LangChain/LangGraph leads for agent orchestration and has the larger ecosystem; LlamaIndex is preferred for retrieval-heavy/document pipelines; many teams combine them. Revisit LlamaIndex/LlamaParse-style readers for the PDF/DOCX ingestion step, and LangGraph if this grows into an agent.
+- **Key takeaway (1 line):**
+
+
+### Session 10 — PDF/DOCX ingestion with images ("convert, then chunk")
+- **What I did:** `rag/loaders.py` converts every format to Markdown before chunking (saved to `data/processed/` for debugging). PDF: `pymupdf4llm` (headings, tables, OCR of scanned pages and of text inside pictures) + my own repeated header/footer removal + `<!-- page N -->` markers. DOCX: python-docx walked in document order (headings, lists, tables, inline images). Images have three modes — `none`, `ocr` (Tesseract, local), `vision` (a vision LLM describes them; cached by image hash so re-ingesting is free). New golden set `evals/golden_docs.jsonl`: 21 questions, one `type` per content location (text, image, chart, table, emoji list, two-column, scanned page, screenshot, unanswerable).
+- **Findings:**
+  - **Dropping images loses facts silently:** with `none`, recall fell to 0.74 — five facts existed only inside images.
+  - **For retrieval, OCR ≈ vision** (both recall 1.00): the right words get indexed either way.
+  - **For answers, vision wins on charts:** OCR gives `610 340 120 95` and the labels as separate lists, so the model paired them wrongly and confidently answered "GET /products, 610 ms". Vision wrote "POST /payments: 610, highest" and the answer was right. Correctness: OCR 0.84 → vision 0.90; vision costs ~80 more prompt tokens per query.
+  - **Conversion errors become confident wrong answers that faithfulness can't catch:** on the two-column page, pymupdf4llm placed v2.4's text under the v2.3 heading; the model answered "v2.3", faithfully to a wrong context. Only a correctness check against a reference answer catches this.
+  - **Header/footer removal by repetition works:** lines on ≥ 60% of pages (digits ignored, so "Page 1/2/3" match) are dropped.
+  - **Merging passages broke citations:** a merged passage still had two `Section:` headers, so the model cited `[2]` when only `[1]` existed. Fixed by keeping only the first header. (The first fix didn't work: a regex ending in `$` never matched mid-text — the eval caught it.)
+  - **Only one Groq model accepts images** (`qwen/qwen3.8-27b`); the others reject non-string message content. Check capabilities before designing around a model.
+  - **Packaging/licensing:** `pymupdf4llm` 2.0 is an empty package — the code moved into `pymupdf` 2.x. PyMuPDF is **AGPL-3.0**: a closed-source product needs a commercial licence or an alternative (`docling` MIT, `pypdfium2` Apache/BSD).
+- **Key takeaway (1 line):**
+
+
+### Session 11 — Spreadsheets: pandas ETL + read-only text-to-SQL
+- **Why not plain RAG:** spreadsheet questions split in two. *Lookups* ("price of SKU-MN-34") live in one row, so retrieval works. *Aggregations* ("total revenue by region") are computed from **every** row — no top-k selection of chunks can contain the answer. So each sheet goes to two places: a real Postgres table (`sheets` schema) for SQL, and a "sheet card" (columns, types, ranges, sample rows) in the vector index so retrieval knows which sheet is relevant.
+- **What I did:** `rag/tabular.py` — pandas ETL (detect the header row below title rows, forward-fill merged cells, convert numbers-stored-as-text, parse mixed date formats, recompute uncached formula columns), then `CREATE TABLE` per sheet; a router that sends aggregation questions to generated SQL; `rag/pipeline.py` gained `route` ("retrieval"/"sql") with automatic fallback. New golden set `evals/golden_sheets.jsonl` (17 questions) and two metrics: **route_accuracy** and **value_accuracy** (exact number match).
+- **Safety:** the LLM writes one `SELECT` only; write keywords are rejected; it runs as a read-only Postgres role (migration `0002`) that can see *only* the `sheets` schema, inside a read-only transaction with `statement_timeout` and a `LIMIT`. Anything failing falls back to retrieval. **Never** let an LLM run generated pandas/Python — that is arbitrary code execution; SQL can be locked down by the database itself.
+- **Findings:**
+  - **Routing needs a cheap pre-filter.** A regex for aggregation words skips the router LLM call for obvious prose questions — routing cost 0.00 s on those, ~0.3 s otherwise.
+  - **Prompt wording leaks into the data.** "Exclude cancelled/returned orders *when the notes say so*" was read as "always exclude": "how many Wireless Mice were sold" returned 420 instead of 600. Rewriting it as "apply only the filters the question states; do NOT invent filters" fixed it. The value check caught this; the judge had called the wrong number *faithful*.
+  - **The judge needs the right context per route.** Grading SQL answers against retrieval chunks made every computed answer "unsupported" (faithfulness 0.58). Feeding it the query + result rows instead gives 1.00. A metric can be broken by what you feed it, not by the system under test.
+  - **Exact-value checks beat the judge for numbers.** The judge accepts "about 4.3 million"; `value_accuracy` (number-normalised substring match) does not.
+  - **"Which X is highest" should also select the value.** SQL returning only the label made answers judged "partial" — the reference quoted the supporting number. One prompt line fixed all three.
+  - **Multi-call routes break naive retry handling.** The eval wrapped `answer()` to retry 429s, but the SQL route makes three LLM calls inside it; an inner rate limit skipped the whole question. Fixed by leaving a few SDK retries as a safety net.
 - **Key takeaway (1 line):**
 
 ---

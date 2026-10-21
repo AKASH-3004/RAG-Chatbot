@@ -1,0 +1,657 @@
+{
+  "label": "sheets-v1",
+  "mode": "full",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "dynamic_k": true,
+    "dynamic_k_margin": 6.0,
+    "expand_parents": true,
+    "dedup": true,
+    "merge_adjacent": true,
+    "compress": false,
+    "compress_margin": 0.15,
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "prompt_style": "grounded",
+    "sql_routing": true,
+    "system_prompt": null
+  },
+  "judge_model": "openai/gpt-oss-120b",
+  "index": {
+    "docs": 5,
+    "chunks": 78,
+    "meta": {
+      "docs": 5,
+      "chunks": 78,
+      "headers": true,
+      "built_at": "2026-10-21T14:50:21.154282",
+      "chunking": "structure",
+      "avg_tokens": 141,
+      "image_mode": "vision",
+      "max_tokens": 400,
+      "embed_model": "BAAI/bge-small-en-v1.5",
+      "vector_store": "pgvector",
+      "chunks_over_512": 0,
+      "max_tokens_seen": 345
+    }
+  },
+  "golden": "evals/golden_sheets.jsonl",
+  "summary": {
+    "recall@5": 1.0,
+    "hit@1": 1.0,
+    "hit@3": 1.0,
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "route_accuracy": 0.9166666666666666,
+    "value_accuracy": 0.875,
+    "avg_chunks_sent": 1.4166666666666667,
+    "avg_context_tokens": 239.33333333333334,
+    "p50_total_s": 0.9957499999999999,
+    "p95_total_s": 1.4922149999999998,
+    "p95_generation_s": 0.37834999999999985,
+    "avg_prompt_tokens": 713.75,
+    "avg_completion_tokens": 38.833333333333336,
+    "faithfulness": 0.5833333333333334,
+    "correctness": 1.0,
+    "abstention_accuracy": 0.14285714285714285,
+    "false_abstention": 0.0,
+    "judge_errors": 0,
+    "citation_rate": 1.0,
+    "citation_support": 1.0,
+    "invalid_citations": 0,
+    "questions_scored": 12,
+    "questions_failed": 5
+  },
+  "by_type": {
+    "aggregation": {
+      "n": 6,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": 0.0
+    },
+    "lookup": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "sheet_notes": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "unanswerable": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": 1.0
+    }
+  },
+  "rows": [
+    {
+      "id": "s01",
+      "type": "aggregation",
+      "question": "What is the total revenue across all orders in FY26?",
+      "settings_prompt": "grounded",
+      "answer": "The total revenue across all orders in FY26 is 4303898.",
+      "retrieved": [],
+      "timings_s": {
+        "routing_s": 0.2096,
+        "sql_s": 0.3835,
+        "generation_s": 0.1437,
+        "total_s": 0.7368
+      },
+      "usage": {
+        "prompt_tokens": 790,
+        "completion_tokens": 48
+      },
+      "context_tokens": 0,
+      "route": "sql",
+      "route_ok": true,
+      "sql": "SELECT SUM(revenue) AS total_revenue\nFROM sheets.acmecart_sales_fy26_orders_fy26",
+      "values_ok": true,
+      "missing_values": [],
+      "citations": {},
+      "abstained_rule": false,
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "The total revenue across all orders in FY26 is 4303898."
+        ],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s02",
+      "type": "aggregation",
+      "question": "What is the realised revenue, excluding returned and cancelled orders?",
+      "settings_prompt": "grounded",
+      "answer": "The realised revenue, excluding returned and cancelled orders, is 3610286.",
+      "retrieved": [],
+      "timings_s": {
+        "routing_s": 0.1505,
+        "sql_s": 0.2282,
+        "generation_s": 0.136,
+        "total_s": 0.5148
+      },
+      "usage": {
+        "prompt_tokens": 800,
+        "completion_tokens": 58
+      },
+      "context_tokens": 0,
+      "route": "sql",
+      "route_ok": true,
+      "sql": "SELECT SUM(revenue) AS realised_revenue\nFROM sheets.acmecart_sales_fy26_orders_fy26\nWHERE status NOT IN ('returned', 'cancelled')",
+      "values_ok": true,
+      "missing_values": [],
+      "citations": {},
+      "abstained_rule": false,
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "The realised revenue, excluding returned and cancelled orders, is 3610286."
+        ],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s03",
+      "type": "aggregation",
+      "question": "Which region generated the most revenue?",
+      "settings_prompt": "grounded",
+      "answer": "South",
+      "retrieved": [],
+      "timings_s": {
+        "routing_s": 0.1477,
+        "sql_s": 0.2217,
+        "generation_s": 0.1034,
+        "total_s": 0.4728
+      },
+      "usage": {
+        "prompt_tokens": 779,
+        "completion_tokens": 38
+      },
+      "context_tokens": 0,
+      "route": "sql",
+      "route_ok": true,
+      "sql": "SELECT region\nFROM sheets.acmecart_sales_fy26_orders_fy26\nGROUP BY region\nORDER BY SUM(revenue) DESC\nLIMIT 1",
+      "values_ok": true,
+      "missing_values": [],
+      "citations": {},
+      "abstained_rule": false,
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "South"
+        ],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s04",
+      "type": "aggregation",
+      "question": "How many orders are in the FY26 order register?",
+      "settings_prompt": "grounded",
+      "answer": "There are 19 orders in the FY26 order register.",
+      "retrieved": [],
+      "timings_s": {
+        "routing_s": 0.2285,
+        "sql_s": 0.2093,
+        "generation_s": 0.1291,
+        "total_s": 0.5669
+      },
+      "usage": {
+        "prompt_tokens": 778,
+        "completion_tokens": 39
+      },
+      "context_tokens": 0,
+      "route": "sql",
+      "route_ok": true,
+      "sql": "SELECT COUNT(*) AS order_count\nFROM sheets.acmecart_sales_fy26_orders_fy26",
+      "values_ok": true,
+      "missing_values": [],
+      "citations": {},
+      "abstained_rule": false,
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "There are 19 orders in the FY26 order register."
+        ],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s05",
+      "type": "aggregation",
+      "question": "How many units of the Wireless Mouse were sold in total?",
+      "settings_prompt": "grounded",
+      "answer": "420",
+      "retrieved": [],
+      "timings_s": {
+        "routing_s": 0.1518,
+        "sql_s": 0.2825,
+        "generation_s": 0.1175,
+        "total_s": 0.5519
+      },
+      "usage": {
+        "prompt_tokens": 798,
+        "completion_tokens": 46
+      },
+      "context_tokens": 0,
+      "route": "sql",
+      "route_ok": true,
+      "sql": "SELECT SUM(units)\nFROM sheets.acmecart_sales_fy26_orders_fy26\nWHERE product = 'Wireless Mouse'\n  AND status NOT IN ('cancelled', 'returned')",
+      "values_ok": false,
+      "missing_values": [
+        "600"
+      ],
+      "citations": {},
+      "abstained_rule": false,
+      "judge": {
+        "faithful": false,
+        "unsupported_claims": [
+          "420 units were sold"
+        ],
+        "correctness": "incorrect",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s08",
+      "type": "aggregation",
+      "question": "Which orders are still pending?",
+      "settings_prompt": "grounded",
+      "answer": "Based on the provided documents, the following orders are still pending:\n\n*   **ORD-2004**: Customer Nova Office, product Webcam 4K, order date 2026-03-18 [1].\n*   **ORD-4005**: Customer Summit Co, product Webcam 4K, order date 2026-03-25 [2].\n\nThe documents indicate that \"pending\" is one of the possible status values [4], but only these two specific rows are explicitly shown with that status in the provided sample data.",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::10",
+          "score": -2.5331
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::20",
+          "score": -2.7826
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::14",
+          "score": -7.3788
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::0",
+          "score": -7.4896
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::18",
+          "score": -8.3106
+        }
+      ],
+      "timings_s": {
+        "routing_s": 0.0,
+        "embed_s": 0.02,
+        "dense_s": 0.0017,
+        "lexical_s": 0.0004,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.025,
+        "context_s": 0.0004,
+        "generation_s": 0.4592,
+        "total_s": 1.5069
+      },
+      "usage": {
+        "prompt_tokens": 1107,
+        "completion_tokens": 124
+      },
+      "context_tokens": 777,
+      "route": "retrieval",
+      "route_ok": false,
+      "values_ok": true,
+      "missing_values": [],
+      "citations": {
+        "cited": [
+          "acmecart_sales_fy26.xlsx::10",
+          "acmecart_sales_fy26.xlsx::20",
+          "acmecart_sales_fy26.xlsx::0"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s11",
+      "type": "lookup",
+      "question": "What is the list price of SKU-MN-34?",
+      "settings_prompt": "grounded",
+      "answer": "The list price of SKU-MN-34 is 42999 [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::25+acmecart_sales_fy26.xlsx::26",
+          "score": 6.8023
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::23+acmecart_sales_fy26.xlsx::24",
+          "score": 3.4388
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::22",
+          "score": 1.2613
+        }
+      ],
+      "timings_s": {
+        "routing_s": 0.0,
+        "embed_s": 0.0162,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6268,
+        "context_s": 0.0004,
+        "generation_s": 0.1922,
+        "total_s": 0.8375
+      },
+      "usage": {
+        "prompt_tokens": 709,
+        "completion_tokens": 21
+      },
+      "context_tokens": 480,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "route": "retrieval",
+      "route_ok": true,
+      "values_ok": true,
+      "missing_values": [],
+      "citations": {
+        "cited": [
+          "acmecart_sales_fy26.xlsx::25+acmecart_sales_fy26.xlsx::26"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s13",
+      "type": "lookup",
+      "question": "Which customer placed order ORD-2002 and for which product?",
+      "settings_prompt": "grounded",
+      "answer": "Customer Vista Tech placed order ORD-2002 for the product 34in Ultrawide [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::7+acmecart_sales_fy26.xlsx::8+acmecart_sales_fy26.xlsx::9+acmecart_sales_fy26.xlsx::10+acmecart_sales_fy26.xlsx::11",
+          "score": 4.4964
+        }
+      ],
+      "timings_s": {
+        "routing_s": 0.0001,
+        "embed_s": 0.0248,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.8548,
+        "context_s": 0.0004,
+        "generation_s": 0.3122,
+        "total_s": 1.1939
+      },
+      "usage": {
+        "prompt_tokens": 761,
+        "completion_tokens": 25
+      },
+      "context_tokens": 468,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "route": "retrieval",
+      "route_ok": true,
+      "values_ok": true,
+      "missing_values": [],
+      "citations": {
+        "cited": [
+          "acmecart_sales_fy26.xlsx::7+acmecart_sales_fy26.xlsx::8+acmecart_sales_fy26.xlsx::9+acmecart_sales_fy26.xlsx::10+acmecart_sales_fy26.xlsx::11"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s14",
+      "type": "sheet_notes",
+      "question": "Should returned orders be included in revenue reporting?",
+      "settings_prompt": "grounded",
+      "answer": "No, returned orders must be excluded from revenue reporting [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::30",
+          "score": 5.5911
+        }
+      ],
+      "timings_s": {
+        "routing_s": 0.1537,
+        "embed_s": 0.017,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0009,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.8338,
+        "context_s": 0.0001,
+        "generation_s": 0.1468,
+        "total_s": 1.154
+      },
+      "usage": {
+        "prompt_tokens": 315,
+        "completion_tokens": 14
+      },
+      "context_tokens": 123,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "route": "retrieval",
+      "route_ok": true,
+      "citations": {
+        "cited": [
+          "acmecart_sales_fy26.xlsx::30"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s15",
+      "type": "sheet_notes",
+      "question": "Does revenue in the order register include GST?",
+      "settings_prompt": "grounded",
+      "answer": "No, revenue in the order register excludes GST [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::30",
+          "score": 6.9874
+        }
+      ],
+      "timings_s": {
+        "routing_s": 0.1584,
+        "embed_s": 0.0233,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0005,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.8732,
+        "context_s": 0.0001,
+        "generation_s": 0.1587,
+        "total_s": 1.2153
+      },
+      "usage": {
+        "prompt_tokens": 315,
+        "completion_tokens": 13
+      },
+      "context_tokens": 123,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "route": "retrieval",
+      "route_ok": true,
+      "citations": {
+        "cited": [
+          "acmecart_sales_fy26.xlsx::30"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s16",
+      "type": "sheet_notes",
+      "question": "Why does the North region have no data before January 2026?",
+      "settings_prompt": "grounded",
+      "answer": "The North region has no data before January 2026 because it was onboarded in January 2026 [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::30",
+          "score": 6.3411
+        }
+      ],
+      "timings_s": {
+        "routing_s": 0.0001,
+        "embed_s": 0.0423,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0009,
+        "fusion_s": 0.0002,
+        "rerank_s": 1.1372,
+        "context_s": 0.0001,
+        "generation_s": 0.298,
+        "total_s": 1.4802
+      },
+      "usage": {
+        "prompt_tokens": 322,
+        "completion_tokens": 29
+      },
+      "context_tokens": 123,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "route": "retrieval",
+      "route_ok": true,
+      "citations": {
+        "cited": [
+          "acmecart_sales_fy26.xlsx::30"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "s17",
+      "type": "unanswerable",
+      "question": "What is the profit margin on each order in the FY26 register?",
+      "settings_prompt": "grounded",
+      "answer": "I don't know based on the provided documents.",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::30",
+          "score": 2.4361
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::0",
+          "score": -0.127
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::14",
+          "score": -1.2126
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::3",
+          "score": -1.5028
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::18",
+          "score": -1.5253
+        }
+      ],
+      "timings_s": {
+        "routing_s": 0.0,
+        "embed_s": 0.0189,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.8294,
+        "context_s": 0.0004,
+        "generation_s": 0.3069,
+        "total_s": 1.1577
+      },
+      "usage": {
+        "prompt_tokens": 1091,
+        "completion_tokens": 11
+      },
+      "context_tokens": 778,
+      "route": "retrieval",
+      "route_ok": true,
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": true
+      }
+    }
+  ]
+}

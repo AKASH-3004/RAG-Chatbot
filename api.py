@@ -19,7 +19,8 @@ from pydantic import BaseModel, Field, create_model
 from rag import config
 from rag.chunking import STRATEGIES
 from rag.ingest import build_index
-from rag.llm import list_models
+from rag.llm import APIStatusError, list_models
+from rag.loaders import IMAGE_MODES
 from rag.pipeline import RagResult, RagSettings, answer, warm_up
 from rag.store import index_stats
 
@@ -49,6 +50,8 @@ class ChunkOut(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str | None = Field(..., description="LLM answer; null for /retrieve.")
+    route: str = Field("retrieval", description="'retrieval' (documents) or 'sql' (spreadsheet aggregation).")
+    sql: dict = Field(default_factory=dict, description="SQL route only: {'query': ..., 'rows': [...]}.")
     citations: dict = Field(..., description="{'cited': [chunk_id...], 'invalid': [n...]} parsed from [n] markers.")
     chunks: list[ChunkOut] = Field(..., description="Passages sent to the LLM, best first.")
     timings_s: dict = Field(..., description="Seconds per stage (embed, dense, lexical, rerank, context, generation, total).")
@@ -63,6 +66,8 @@ class IngestRequest(BaseModel):
     headers: bool = Field(config.CHUNK_HEADERS, description="Prepend 'Section: Doc > Heading' to chunks.")
     size: int = Field(config.CHUNK_SIZE_WORDS, description="fixed_words: words per chunk.")
     overlap: int = Field(config.CHUNK_OVERLAP_WORDS, description="fixed_words: overlapping words.")
+    images: str = Field(config.IMAGE_MODE, description=f"Images in PDF/DOCX, one of {list(IMAGE_MODES)}: "
+                        "none = drop, ocr = text in images (Tesseract), vision = + VISION_MODEL description.")
 
 
 # ---------------- App ----------------
@@ -89,12 +94,23 @@ async def bad_setting(_: Request, exc: ValueError):
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
+@app.exception_handler(APIStatusError)
+async def upstream_error(_: Request, exc: APIStatusError):
+    # Pass the LLM provider's status through (429 rate limit, 503 overloaded) instead of a flat 500,
+    # so clients can back off and retry on the right signal.
+    retry_after = exc.response.headers.get("retry-after")
+    return JSONResponse(status_code=exc.status_code, headers={"retry-after": retry_after} if retry_after else None,
+                        content={"detail": f"LLM provider error: {exc.message}"})
+
+
 def _run(req: AskRequest, generate: bool) -> AskResponse:
     # exclude_unset (not exclude_none): an explicit null must reach the pipeline, e.g. {"reranker": null} = off
     overrides = req.settings.model_dump(exclude_unset=True) if req.settings else {}
     result: RagResult = answer(req.question, RagSettings(**overrides), generate_answer=generate)
     return AskResponse(
         answer=result.answer,
+        route=result.route,
+        sql=result.sql,
         citations=result.citations,
         chunks=[ChunkOut(chunk_id=c.chunk_id, source=c.source, score=c.score, ranks=c.ranks, text=c.text)
                 for c in result.chunks],
@@ -124,10 +140,14 @@ def get_index() -> dict:
 
 @app.post("/ingest", tags=["Index"], summary="Rebuild the index from data/raw")
 def ingest(req: IngestRequest) -> dict:
-    """Re-chunk and re-embed every document in `data/raw/`. **Replaces the whole index** for all users."""
+    """Convert (PDF/DOCX/MD/TXT → Markdown), re-chunk and re-embed every document in `data/raw/`.
+    **Replaces the whole index** for all users."""
     if req.chunking not in STRATEGIES:
         raise HTTPException(400, f"chunking must be one of {list(STRATEGIES)}")
-    return build_index(req.chunking, req.size, req.overlap, req.max_tokens, req.headers, req.child_tokens)
+    if req.images not in IMAGE_MODES:
+        raise HTTPException(400, f"images must be one of {list(IMAGE_MODES)}")
+    return build_index(req.chunking, req.size, req.overlap, req.max_tokens, req.headers, req.child_tokens,
+                       req.images)
 
 
 @app.get("/models", tags=["System"], summary="LLM models available to the configured provider")

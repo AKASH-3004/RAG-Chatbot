@@ -66,14 +66,16 @@ def merge_adjacent(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
         merged.append(replace(
             g[0],
             chunk_id="+".join(x.chunk_id for x in g),
-            text="\n\n".join(x.text for x in g),
+            # Keep only the first "Section: ..." breadcrumb: with one per part, the LLM took a merged
+            # passage for several passages and cited numbers that don't exist ([2] for passage [1])
+            text="\n\n".join([g[0].text, *(_SECTION_HEADER.sub("", x.text, count=1).lstrip() for x in g[1:])]),
             score=max(x.score for x in g),
             ranks={"merged": [x.chunk_id for x in g]},
         ))
     return merged
 
 
-_SECTION_HEADER = re.compile(r"^Section: [^\n]*$")
+_SECTION_HEADER = re.compile(r"^Section: [^\n]*")  # first line only (no $: chunk text goes on)
 
 
 def compress(question: str, chunks: list[RetrievedChunk], margin: float) -> list[RetrievedChunk]:

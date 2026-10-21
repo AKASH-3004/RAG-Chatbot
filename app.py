@@ -8,6 +8,7 @@ import streamlit as st
 from rag import config, reranker
 from rag.chunking import STRATEGIES as CHUNK_STRATEGIES
 from rag.ingest import build_index
+from rag.loaders import IMAGE_MODES
 from rag.logger import APP_LOG, fmt_seconds, read_query_log
 from rag.llm import list_models
 from rag.pipeline import RagSettings, answer, warm_up
@@ -41,6 +42,8 @@ DEFAULTS = {
     "chunk_max_tokens": config.CHUNK_MAX_TOKENS,
     "chunk_headers": config.CHUNK_HEADERS,
     "child_tokens": config.CHILD_MAX_TOKENS,
+    "image_mode": config.IMAGE_MODE,
+    "sql_routing": config.SQL_ROUTING,
 }
 for key, value in DEFAULTS.items():
     st.session_state.setdefault(key, value)
@@ -125,6 +128,9 @@ with st.sidebar:
     st.selectbox("Model", available_models(), key="model")
     st.slider("Temperature", 0.0, 1.0, step=0.1, key="temperature")
     st.number_input("Max output tokens", 64, 8192, step=64, key="max_tokens")
+    st.checkbox("Route aggregations to SQL", key="sql_routing",
+                help="Spreadsheet questions that need computing over many rows (totals, rankings) "
+                     "are answered with generated read-only SQL instead of retrieval.")
     st.radio("Prompt style", list(PROMPT_STYLES), key="prompt_style", horizontal=True, on_change=load_style_prompt,
              help="naive = baseline prompt · grounded = only-from-context, [n] citations, fixed 'I don't know'")
     st.text_area("System prompt", key="system_prompt", height=220)
@@ -138,7 +144,7 @@ with st.sidebar:
     meta = stats["meta"]
     if meta:
         built = ", ".join(f"{k}={meta[k]}" for k in ("chunking", "chunk_size", "overlap", "max_tokens",
-                                                       "child_tokens", "headers")
+                                                       "child_tokens", "headers", "image_mode")
                           if k in meta)
         st.caption(f"Current index: {built}")
         if meta.get("chunks_over_512"):
@@ -155,6 +161,8 @@ with st.sidebar:
         if st.session_state.chunking == "parent_child":
             st.number_input("Max tokens per child", 32, 512, step=16, key="child_tokens")
         st.checkbox("Contextual headers ('Section: Doc > Heading')", key="chunk_headers")
+    st.radio("Images in PDF/DOCX", list(IMAGE_MODES), key="image_mode", horizontal=True,
+             help="none = drop · ocr = text written in images (Tesseract) · vision = + VISION_MODEL description")
     if st.button("Re-index with these settings", width="stretch"):
         if st.session_state.chunking == "fixed_words" and st.session_state.overlap >= st.session_state.chunk_size:
             st.error("Overlap must be smaller than chunk size")
@@ -162,7 +170,7 @@ with st.sidebar:
             with st.spinner("Chunking + embedding..."):
                 info = build_index(st.session_state.chunking, st.session_state.chunk_size, st.session_state.overlap,
                                    st.session_state.chunk_max_tokens, st.session_state.chunk_headers,
-                                   st.session_state.child_tokens)
+                                   st.session_state.child_tokens, st.session_state.image_mode)
             st.session_state.reindex_msg = f"Re-indexed: {info['chunks']} chunks in {fmt_seconds(info['seconds'])}"
             st.rerun()
     if msg := st.session_state.pop("reindex_msg", None):
@@ -196,6 +204,7 @@ with tab_ask:
             temperature=st.session_state.temperature,
             max_tokens=st.session_state.max_tokens,
             prompt_style=st.session_state.prompt_style,
+            sql_routing=st.session_state.sql_routing,
             system_prompt=st.session_state.system_prompt,
         )
         try:
@@ -219,6 +228,11 @@ with tab_ask:
         cols[3].metric("Tokens (in / out)",
                        f"{result.usage['prompt_tokens']} / {result.usage['completion_tokens']}" if result.usage else "—")
 
+        if result.route == "sql":
+            st.info("Answered with generated SQL (spreadsheet aggregation), not retrieval.")
+            with st.expander("🗃 SQL query and result rows", expanded=True):
+                st.code(result.sql["query"], language="sql")
+                st.dataframe(result.sql["rows"], width="stretch")
         if result.answer is not None:
             st.subheader("Answer")
             st.markdown(result.answer)

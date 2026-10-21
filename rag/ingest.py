@@ -4,6 +4,7 @@
   python -m rag.ingest --chunking fixed_words --size 300 --overlap 50
   python -m rag.ingest --chunking structure --max-tokens 400 --no-headers
   python -m rag.ingest --chunking parent_child --max-tokens 400 --child-tokens 128
+  python -m rag.ingest --images vision         # PDF/DOCX images: none | ocr | vision
 """
 import argparse
 import time
@@ -13,28 +14,36 @@ from pathlib import Path
 from rag import config
 from rag.chunking import STRATEGIES, chunk_fixed, chunk_parent_child, chunk_structure
 from rag.embedder import count_tokens, embed_passages
+from rag.loaders import IMAGE_MODES, SUPPORTED, to_markdown
 from rag.logger import fmt_seconds, get_logger
 from rag.store import get_store
 
 log = get_logger("ingest")
 
 
-def load_documents(data_dir: Path = config.DATA_DIR) -> list[tuple[str, str]]:
+def load_documents(data_dir: Path = config.DATA_DIR, image_mode: str = config.IMAGE_MODE) -> list[tuple[str, str]]:
+    """Every supported file in data_dir, converted to Markdown (also saved to PROCESSED_DIR for inspection)."""
     docs = []
-    for path in sorted(data_dir.rglob("*")):
-        if path.suffix.lower() in {".md", ".txt"}:
-            docs.append((str(path.relative_to(data_dir)), path.read_text(encoding="utf-8")))
+    for path in sorted(p for p in data_dir.rglob("*") if p.suffix.lower() in SUPPORTED):
+        name = str(path.relative_to(data_dir))
+        t = time.perf_counter()
+        text = to_markdown(path, image_mode)
+        out = config.PROCESSED_DIR / f"{name}.md"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+        log.info("convert | %s | %s chars | %.2f s", name, len(text), time.perf_counter() - t)
+        docs.append((name, text))
     return docs
 
 
 def build_index(chunking: str = config.CHUNKING,
                 size: int = config.CHUNK_SIZE_WORDS, overlap: int = config.CHUNK_OVERLAP_WORDS,
                 max_tokens: int = config.CHUNK_MAX_TOKENS, headers: bool = config.CHUNK_HEADERS,
-                child_tokens: int = config.CHILD_MAX_TOKENS) -> dict:
+                child_tokens: int = config.CHILD_MAX_TOKENS, image_mode: str = config.IMAGE_MODE) -> dict:
     t = time.perf_counter()
-    docs = load_documents()
+    docs = load_documents(image_mode=image_mode)
     if not docs:
-        raise SystemExit(f"No .md/.txt files found in {config.DATA_DIR}")
+        raise SystemExit(f"No {'/'.join(SUPPORTED)} files found in {config.DATA_DIR}")
 
     if chunking == "fixed_words":
         chunks = [c for source, text in docs for c in chunk_fixed(source, text, size, overlap)]
@@ -52,7 +61,7 @@ def build_index(chunking: str = config.CHUNKING,
 
     tokens = [count_tokens(c.text) for c in chunks]
     meta = {
-        "docs": len(docs), "chunks": len(chunks), "vector_store": config.VECTOR_STORE,
+        "docs": len(docs), "chunks": len(chunks), "vector_store": config.VECTOR_STORE, "image_mode": image_mode,
         "chunking": chunking, **params, "embed_model": config.EMBED_MODEL,
         "avg_tokens": round(sum(tokens) / len(tokens)), "max_tokens_seen": max(tokens),
         # Chunks over 512 tokens get silently truncated by the embedder and the rerankers
@@ -81,5 +90,7 @@ if __name__ == "__main__":
                     help="parent_child: token budget per child (parents use --max-tokens)")
     ap.add_argument("--no-headers", dest="headers", action="store_false", default=config.CHUNK_HEADERS,
                     help="structure: don't prepend 'Section: ...' headers")
+    ap.add_argument("--images", choices=IMAGE_MODES, default=config.IMAGE_MODE,
+                    help="images in PDF/DOCX: none | ocr (Tesseract) | vision (+ VISION_MODEL description)")
     a = ap.parse_args()
-    build_index(a.chunking, a.size, a.overlap, a.max_tokens, a.headers, a.child_tokens)
+    build_index(a.chunking, a.size, a.overlap, a.max_tokens, a.headers, a.child_tokens, a.images)

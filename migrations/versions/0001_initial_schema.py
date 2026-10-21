@@ -14,9 +14,13 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
-# Must match the embedding model (bge-small-en-v1.5 = 384). Changing the model's
-# dimension needs a new migration that alters this column (and a re-ingest).
-EMBED_DIM = 384
+# The vector column is sized from the configured embedding model, read from the model itself
+# (rag.embedder.embedding_dim), so a fresh database always matches EMBED_MODEL. Later model changes
+# are handled by ingest (PgVectorStore.resize), not by a migration: whether a resize is needed is a
+# state check against the current model, and a migration only ever runs once.
+from rag.embedder import embedding_dim
+
+EMBED_DIM = embedding_dim()
 
 
 def upgrade() -> None:
