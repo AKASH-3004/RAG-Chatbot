@@ -81,14 +81,24 @@ class TestChunkStructure:
         chunks = chunk_structure("d.md", "# Title Only\n\n## Also Empty\n", headers=False)
         assert chunks == []
 
-    @pytest.mark.xfail(reason="BUG: a single long line cannot be split — _fit() only splits on "
-                              "blank lines and newlines, so one 400-word paragraph becomes a "
-                              "1128-token chunk and the embedder silently truncates it at 512",
-                       strict=True)
     def test_plain_text_without_headings_still_chunks(self):
         text = " ".join(f"word{i}" for i in range(400))
         chunks = chunk_structure("d.md", text, max_tokens=100, headers=False)
         assert len(chunks) > 1
+
+    def test_a_single_long_line_is_split_within_budget(self):
+        """One long paragraph on one line used to become a single oversized chunk, which the
+        embedder and reranker then truncated at 512 tokens without saying so."""
+        for text in (" ".join(f"word{i}" for i in range(400)),   # no sentence boundaries at all
+                     "This is a sentence. " * 100):              # ordinary prose, one line
+            chunks = chunk_structure("d.md", text, max_tokens=100, headers=False)
+            assert len(chunks) > 1
+            assert all(count_tokens(c.text) <= 100 for c in chunks)
+
+    def test_split_text_keeps_every_word(self):
+        text = " ".join(f"word{i}" for i in range(400))
+        chunks = chunk_structure("d.md", text, max_tokens=100, headers=False)
+        assert " ".join(c.text for c in chunks).split() == text.split()
 
 
 class TestChunkParentChild:

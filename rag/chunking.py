@@ -115,13 +115,37 @@ def _pack(pieces: list[str], budget: int, sep: str) -> list[str]:
     return out
 
 
+# Sentence end followed by whitespace. Kept simple on purpose: this only has to break up prose
+# that is already too long, so splitting after "e.g." now and then is harmless.
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def _split_line(line: str, budget: int) -> list[str]:
+    """Break one over-long line into parts that fit: by sentence, then by word.
+
+    Without this, a paragraph written as a single line could not be split at all — it became one
+    oversized chunk that the embedder and reranker silently truncate at their 512-token window,
+    so the tail of the text was indexed as if it did not exist.
+    """
+    if count_tokens(line) <= budget:
+        return [line]
+    sentences = _pack(_SENTENCE_END.split(line), budget, " ")
+    # A single sentence can still be too long (minified code, a run-on paragraph): fall back to words
+    return [part for s in sentences
+            for part in ([s] if count_tokens(s) <= budget else _pack(s.split(" "), budget, " "))]
+
+
 def _fit(body: str, budget: int) -> list[str]:
-    """Split one section into parts that fit the budget: by blocks, then by lines for huge blocks."""
+    """Split one section into parts that fit the budget: by block, then line, then sentence/word."""
     if count_tokens(body) <= budget:
         return [body]
     pieces = []
     for block in split_blocks(body):
-        pieces.extend(_pack(block.splitlines(), budget, "\n") if count_tokens(block) > budget else [block])
+        if count_tokens(block) <= budget:
+            pieces.append(block)
+            continue
+        lines = [part for line in block.splitlines() for part in _split_line(line, budget)]
+        pieces.extend(_pack(lines, budget, "\n"))
     return _pack(pieces, budget, "\n\n")
 
 
