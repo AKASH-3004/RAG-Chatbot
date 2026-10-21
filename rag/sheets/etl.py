@@ -62,7 +62,12 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
             df[col] = df[col].ffill()  # merged cells: value then NaNs — carry it down the group
     for col in df.columns:
         s = df[col]
-        if s.notna().any() and s.dtype == object:
+        # Anything not already numeric/boolean/datetime holds text that may need converting.
+        # Testing `dtype == object` instead missed pandas 3's native "str" columns: it worked only
+        # because openpyxl happens to return object columns.
+        is_text = not (pd.api.types.is_numeric_dtype(s) or pd.api.types.is_bool_dtype(s)
+                       or pd.api.types.is_datetime64_any_dtype(s))
+        if s.notna().any() and is_text:
             s = s.map(lambda v: v.strip() if isinstance(v, str) else v)
             # Numbers exported as text ("120"): convert only if the whole column converts
             num = pd.to_numeric(s, errors="coerce")

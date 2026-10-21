@@ -33,61 +33,61 @@ Sample rows:
 | North    | ORD-1003   | Pine Stores | 27in Monitor        | Displays    |      15 |        18999 | 2026-02-03 00:00:00 | delivered |    284985 |
 
 ### Row 1
-acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1001; customer:  Zeta Retail ; product: Wireless Mouse; category: Accessories; units: 120; unit price: 499; order date: 2026-01-14 00:00:00; status: delivered; revenue: 59880
+acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1001; customer: Zeta Retail; product: Wireless Mouse; category: Accessories; units: 120; unit price: 499; order date: 2026-01-14 00:00:00; status: delivered; revenue: 59880
 
 ### Row 2
-acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1002; customer:  Zeta Retail ; product: Mechanical Keyboard; category: Accessories; units: 40; unit price: 3499; order date: 2026-01-28 00:00:00; status: delivered; revenue: 139960
+acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1002; customer: Zeta Retail; product: Mechanical Keyboard; category: Accessories; units: 40; unit price: 3499; order date: 2026-01-28 00:00:00; status: delivered; revenue: 139960
 
 ### Row 3
-acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1003; customer:  Pine Stores ; product: 27in Monitor; category: Displays; units: 15; unit price: 18999; order date: 2026-02-03 00:00:00; status: delivered; revenue: 284985
+acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1003; customer: Pine Stores; product: 27in Monitor; category: Displays; units: 15; unit price: 18999; order date: 2026-02-03 00:00:00; status: delivered; revenue: 284985
 
 ### Row 4
-acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1004; customer:  Pine Stores ; product: USB-C Hub; category: Accessories; units: 200; unit price: 1299; order date: 2026-02-19 00:00:00; status: returned; revenue: 259800
+acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1004; customer: Pine Stores; product: USB-C Hub; category: Accessories; units: 200; unit price: 1299; order date: 2026-02-19 00:00:00; status: returned; revenue: 259800
 
 ### Row 5
-acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1005; customer:  Orbit Mart ; product: Laptop Stand; category: Accessories; units: 85; unit price: 899; order date: 2026-03-07 00:00:00; status: delivered; revenue: 76415
+acmecart_sales_fy26.xlsx — Orders FY26: region: North; order id: ORD-1005; customer: Orbit Mart; product: Laptop Stand; category: Accessories; units: 85; unit price: 899; order date: 2026-03-07 00:00:00; status: delivered; revenue: 76415
 
 ### Row 6
-acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2001; customer:  Vista Tech ; product: 27in Monitor; category: Displays; units: 30; unit price: 18999; order date: 2026-01-09 00:00:00; status: delivered; revenue: 569970
+acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2001; customer: Vista Tech; product: 27in Monitor; category: Displays; units: 30; unit price: 18999; order date: 2026-01-09 00:00:00; status: delivered; revenue: 569970
 
 ### Row 7
-acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2002; customer:  Vista Tech ; product: 34in Ultrawide; category: Displays; units: 12; unit price: 42999; order date: 2026-02-11 00:00:00; status: delivered; revenue: 515988
+acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2002; customer: Vista Tech; product: 34in Ultrawide; category: Displays; units: 12; unit price: 42999; order date: 2026-02-11 00:00:00; status: delivered; revenue: 515988
 
 ### Row 8
-acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2003; customer:  Nova Office ; product: Mechanical Keyboard; category: Accessories; units: 60; unit price: 3499; order date: 2026-02-25 00:00:00; status: delivered; revenue: 209940
+acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2003; customer: Nova Office; product: Mechanical Keyboard; category: Accessories; units: 60; unit price: 3499; order date: 2026-02-25 00:00:00; status: delivered; revenue: 209940
 
 ### Row 9
-acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2004; customer:  Nova Office ; product: Webcam 4K; category: Peripherals; units: 45; unit price: 5499; order date: 2026-03-18 00:00:00; status: pending; revenue: 247455
+acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2004; customer: Nova Office; product: Webcam 4K; category: Peripherals; units: 45; unit price: 5499; order date: 2026-03-18 00:00:00; status: pending; revenue: 247455
 
 ### Row 10
-acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2005; customer:  Vista Tech ; product: Wireless Mouse; category: Accessories; units: 300; unit price: 499; order date: 2026-03-29 00:00:00; status: delivered; revenue: 149700
+acmecart_sales_fy26.xlsx — Orders FY26: region: South; order id: ORD-2005; customer: Vista Tech; product: Wireless Mouse; category: Accessories; units: 300; unit price: 499; order date: 2026-03-29 00:00:00; status: delivered; revenue: 149700
 
 ### Row 11
-acmecart_sales_fy26.xlsx — Orders FY26: region: East; order id: ORD-3001; customer:  Delta Supplies ; product: Webcam 4K; category: Peripherals; units: 25; unit price: 5499; order date: 2026-01-22 00:00:00; status: delivered; revenue: 137475
+acmecart_sales_fy26.xlsx — Orders FY26: region: East; order id: ORD-3001; customer: Delta Supplies; product: Webcam 4K; category: Peripherals; units: 25; unit price: 5499; order date: 2026-01-22 00:00:00; status: delivered; revenue: 137475
 
 ### Row 12
-acmecart_sales_fy26.xlsx — Orders FY26: region: East; order id: ORD-3002; customer:  Delta Supplies ; product: Laptop Stand; category: Accessories; units: 150; unit price: 899; order date: 2026-02-14 00:00:00; status: delivered; revenue: 134850
+acmecart_sales_fy26.xlsx — Orders FY26: region: East; order id: ORD-3002; customer: Delta Supplies; product: Laptop Stand; category: Accessories; units: 150; unit price: 899; order date: 2026-02-14 00:00:00; status: delivered; revenue: 134850
 
 ### Row 13
-acmecart_sales_fy26.xlsx — Orders FY26: region: East; order id: ORD-3003; customer:  Harbor Goods ; product: 34in Ultrawide; category: Displays; units: 8; unit price: 42999; order date: 2026-03-02 00:00:00; status: cancelled; revenue: 343992
+acmecart_sales_fy26.xlsx — Orders FY26: region: East; order id: ORD-3003; customer: Harbor Goods; product: 34in Ultrawide; category: Displays; units: 8; unit price: 42999; order date: 2026-03-02 00:00:00; status: cancelled; revenue: 343992
 
 ### Row 14
-acmecart_sales_fy26.xlsx — Orders FY26: region: East; order id: ORD-3004; customer:  Harbor Goods ; product: USB-C Hub; category: Accessories; units: 110; unit price: 1299; order date: 2026-03-21 00:00:00; status: delivered; revenue: 142890
+acmecart_sales_fy26.xlsx — Orders FY26: region: East; order id: ORD-3004; customer: Harbor Goods; product: USB-C Hub; category: Accessories; units: 110; unit price: 1299; order date: 2026-03-21 00:00:00; status: delivered; revenue: 142890
 
 ### Row 15
-acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4001; customer:  Summit Co ; product: Laptop Stand; category: Accessories; units: 95; unit price: 899; order date: 2026-01-30 00:00:00; status: delivered; revenue: 85405
+acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4001; customer: Summit Co; product: Laptop Stand; category: Accessories; units: 95; unit price: 899; order date: 2026-01-30 00:00:00; status: delivered; revenue: 85405
 
 ### Row 16
-acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4002; customer:  Summit Co ; product: 27in Monitor; category: Displays; units: 22; unit price: 18999; order date: 2026-02-08 00:00:00; status: delivered; revenue: 417978
+acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4002; customer: Summit Co; product: 27in Monitor; category: Displays; units: 22; unit price: 18999; order date: 2026-02-08 00:00:00; status: delivered; revenue: 417978
 
 ### Row 17
-acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4003; customer:  Lumen Works ; product: Wireless Mouse; category: Accessories; units: 180; unit price: 499; order date: 2026-02-27 00:00:00; status: returned; revenue: 89820
+acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4003; customer: Lumen Works; product: Wireless Mouse; category: Accessories; units: 180; unit price: 499; order date: 2026-02-27 00:00:00; status: returned; revenue: 89820
 
 ### Row 18
-acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4004; customer:  Lumen Works ; product: Mechanical Keyboard; category: Accessories; units: 70; unit price: 3499; order date: 2026-03-12 00:00:00; status: delivered; revenue: 244930
+acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4004; customer: Lumen Works; product: Mechanical Keyboard; category: Accessories; units: 70; unit price: 3499; order date: 2026-03-12 00:00:00; status: delivered; revenue: 244930
 
 ### Row 19
-acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4005; customer:  Summit Co ; product: Webcam 4K; category: Peripherals; units: 35; unit price: 5499; order date: 2026-03-25 00:00:00; status: pending; revenue: 192465
+acmecart_sales_fy26.xlsx — Orders FY26: region: West; order id: ORD-4005; customer: Summit Co; product: Webcam 4K; category: Peripherals; units: 35; unit price: 5499; order date: 2026-03-25 00:00:00; status: pending; revenue: 192465
 
 ## Spreadsheet: acmecart_sales_fy26.xlsx — sheet "Product Catalog"
 

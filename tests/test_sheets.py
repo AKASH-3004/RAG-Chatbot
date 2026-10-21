@@ -42,40 +42,31 @@ class TestFindHeader:
         assert _find_header(raw) is None
 
 
-# pandas 3 gives plain-string columns dtype "str", while openpyxl still hands back "object".
-# _clean() only inspects `dtype == object`, so these tests build frames the way read_excel does.
-# See the xfail below: any other source silently skips the cleanup.
-def as_excel(data: dict) -> pd.DataFrame:
-    return pd.DataFrame({k: pd.Series(v, dtype=object) for k, v in data.items()})
-
-
 class TestClean:
     def test_forward_fills_merged_cells(self):
         df = _clean(pd.DataFrame({"Region": ["North", None, None, "South"], "N": [1, 2, 3, 4]}))
         assert df["region"].tolist() == ["North", "North", "North", "South"]
 
     def test_converts_a_column_of_numbers_stored_as_text(self):
-        df = _clean(as_excel({"Units": ["10", "20", "30"]}))
+        df = _clean(pd.DataFrame({"Units": ["10", "20", "30"]}))
         assert pd.api.types.is_numeric_dtype(df["units"])
 
     def test_leaves_mixed_text_columns_alone(self):
-        df = _clean(as_excel({"Code": ["10", "N/A", "30"]}))
+        df = _clean(pd.DataFrame({"Code": ["10", "N/A", "30"]}))
         assert not pd.api.types.is_numeric_dtype(df["code"])
 
     def test_strips_whitespace_around_values(self):
-        df = _clean(as_excel({"Customer": [" Zeta Retail ", "Pine Stores"]}))
+        df = _clean(pd.DataFrame({"Customer": [" Zeta Retail ", "Pine Stores"]}))
         assert df["customer"].tolist() == ["Zeta Retail", "Pine Stores"]
 
     def test_parses_iso_date_columns(self):
-        df = _clean(as_excel({"Order Date": ["2026-01-14", "2026-02-03", "2026-03-07"]}))
+        df = _clean(pd.DataFrame({"Order Date": ["2026-01-14", "2026-02-03", "2026-03-07"]}))
         assert pd.api.types.is_datetime64_any_dtype(df["order_date"])
 
-    @pytest.mark.xfail(reason="BUG: _clean() tests `dtype == object`, but pandas 3 gives string "
-                              "columns dtype 'str'. It works today only because openpyxl returns "
-                              "object columns; any other source skips the cleanup silently",
-                       strict=True)
-    def test_cleanup_applies_to_native_string_columns_too(self):
-        df = _clean(pd.DataFrame({"Units": ["10", "20", "30"]}))
+    @pytest.mark.parametrize("dtype", [object, "str"], ids=["object (openpyxl)", "str (pandas 3)"])
+    def test_cleanup_is_independent_of_the_string_dtype(self, dtype):
+        """_clean() used to test `dtype == object`, so pandas 3's native str columns skipped it."""
+        df = _clean(pd.DataFrame({"Units": pd.Series(["10", "20", "30"], dtype=dtype)}))
         assert pd.api.types.is_numeric_dtype(df["units"])
 
     def test_keeps_an_all_empty_column(self):
