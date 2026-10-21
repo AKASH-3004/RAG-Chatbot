@@ -8,6 +8,7 @@
 """
 import argparse
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -36,33 +37,55 @@ def load_documents(data_dir: Path = config.DATA_DIR, image_mode: str = config.IM
     return docs
 
 
-def build_index(chunking: str = config.CHUNKING,
-                size: int = config.CHUNK_SIZE_WORDS, overlap: int = config.CHUNK_OVERLAP_WORDS,
-                max_tokens: int = config.CHUNK_MAX_TOKENS, headers: bool = config.CHUNK_HEADERS,
-                child_tokens: int = config.CHILD_MAX_TOKENS, image_mode: str = config.IMAGE_MODE) -> dict:
+@dataclass
+class IngestOptions:
+    """How to build the index. One object instead of seven positional arguments, so callers
+    (CLI, UI, API) name what they set and a new option does not touch every call site."""
+    chunking: str = config.CHUNKING
+    image_mode: str = config.IMAGE_MODE
+    # fixed_words
+    size: int = config.CHUNK_SIZE_WORDS
+    overlap: int = config.CHUNK_OVERLAP_WORDS
+    # structure / parent_child
+    max_tokens: int = config.CHUNK_MAX_TOKENS
+    child_tokens: int = config.CHILD_MAX_TOKENS
+    headers: bool = config.CHUNK_HEADERS
+
+    def chunk(self, source: str, text: str) -> list:
+        """Split one document with the configured strategy."""
+        if self.chunking == "fixed_words":
+            return chunk_fixed(source, text, self.size, self.overlap)
+        if self.chunking == "structure":
+            return chunk_structure(source, text, self.max_tokens, self.headers)
+        if self.chunking == "parent_child":
+            return chunk_parent_child(source, text, self.max_tokens, self.child_tokens, self.headers)
+        raise ValueError(f"Unknown chunking {self.chunking!r}; expected one of {STRATEGIES}")
+
+    def describe(self, chunks: list) -> dict:
+        """The strategy's settings, recorded in the index metadata."""
+        if self.chunking == "fixed_words":
+            return {"chunk_size": self.size, "overlap": self.overlap}
+        if self.chunking == "parent_child":
+            return {"max_tokens": self.max_tokens, "child_tokens": self.child_tokens,
+                    "headers": self.headers, "parents": len({c.parent_id for c in chunks})}
+        return {"max_tokens": self.max_tokens, "headers": self.headers}
+
+
+def build_index(options: IngestOptions | None = None) -> dict:
+    options = options or IngestOptions()
     t = time.perf_counter()
-    docs = load_documents(image_mode=image_mode)
+    docs = load_documents(image_mode=options.image_mode)
     if not docs:
         raise SystemExit(f"No {'/'.join(SUPPORTED)} files found in {config.DATA_DIR}")
 
-    if chunking == "fixed_words":
-        chunks = [c for source, text in docs for c in chunk_fixed(source, text, size, overlap)]
-        params = {"chunk_size": size, "overlap": overlap}
-    elif chunking == "structure":
-        chunks = [c for source, text in docs for c in chunk_structure(source, text, max_tokens, headers)]
-        params = {"max_tokens": max_tokens, "headers": headers}
-    elif chunking == "parent_child":
-        chunks = [c for source, text in docs for c in chunk_parent_child(source, text, max_tokens, child_tokens, headers)]
-        params = {"max_tokens": max_tokens, "child_tokens": child_tokens, "headers": headers,
-                  "parents": len({c.parent_id for c in chunks})}
-    else:
-        raise ValueError(f"Unknown chunking {chunking!r}; expected one of {STRATEGIES}")
+    chunks = [c for source, text in docs for c in options.chunk(source, text)]
     vectors = embed_passages([c.text for c in chunks])
 
     tokens = [count_tokens(c.text) for c in chunks]
     meta = {
-        "docs": len(docs), "chunks": len(chunks), "vector_store": config.VECTOR_STORE, "image_mode": image_mode,
-        "chunking": chunking, **params, "embed_model": config.EMBED_MODEL,
+        "docs": len(docs), "chunks": len(chunks), "vector_store": config.VECTOR_STORE,
+        "image_mode": options.image_mode, "chunking": options.chunking, **options.describe(chunks),
+        "embed_model": config.EMBED_MODEL,
         "avg_tokens": round(sum(tokens) / len(tokens)), "max_tokens_seen": max(tokens),
         # Chunks over 512 tokens get silently truncated by the embedder and the rerankers
         "chunks_over_512": sum(n > 512 for n in tokens),
@@ -74,7 +97,8 @@ def build_index(chunking: str = config.CHUNKING,
     stats = {**{k: v for k, v in meta.items() if k != "built_at"},
              "seconds": round(time.perf_counter() - t, 3)}
     log.info("ingest | %s", stats)
-    print(f"Indexed {stats['docs']} docs -> {stats['chunks']} chunks ({chunking}) into {config.VECTOR_STORE} "
+    print(f"Indexed {stats['docs']} docs -> {stats['chunks']} chunks ({options.chunking}) "
+          f"into {config.VECTOR_STORE} "
           f"in {fmt_seconds(stats['seconds'])} | "
           f"tokens/chunk avg {meta['avg_tokens']}, max {meta['max_tokens_seen']}, over 512: {meta['chunks_over_512']}")
     return stats
@@ -93,4 +117,5 @@ if __name__ == "__main__":
     ap.add_argument("--images", choices=IMAGE_MODES, default=config.IMAGE_MODE,
                     help="images in PDF/DOCX: none | ocr (Tesseract) | vision (+ VISION_MODEL description)")
     a = ap.parse_args()
-    build_index(a.chunking, a.size, a.overlap, a.max_tokens, a.headers, a.child_tokens, a.images)
+    build_index(IngestOptions(chunking=a.chunking, image_mode=a.images, size=a.size, overlap=a.overlap,
+                              max_tokens=a.max_tokens, child_tokens=a.child_tokens, headers=a.headers))

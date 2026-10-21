@@ -7,35 +7,20 @@ import streamlit as st
 
 from rag import config, reranker
 from rag.chunking import STRATEGIES as CHUNK_STRATEGIES
-from rag.ingest import build_index
+from rag.ingest import IngestOptions, build_index
 from rag.loaders import IMAGE_MODES
 from rag.logger import APP_LOG, fmt_seconds, read_query_log
 from rag.llm import list_models
-from rag.pipeline import RagSettings, answer, warm_up
-from rag.prompts import PROMPT_STYLES, SYSTEM_PROMPTS
-from rag.retrieval import LEXICAL_BACKENDS, MODES
+from rag.pipeline import RagSettings, answer, settings_fields, warm_up
+from rag.prompts import SYSTEM_PROMPTS
 from rag.store import index_stats
 
 st.set_page_config(page_title="RAG Playground", page_icon="🔎", layout="wide")
 
-DEFAULTS = {
+# RagSettings defaults come from the dataclass itself; only UI-only state is listed here.
+# "off" stands in for reranker=None because a selectbox cannot hold None.
+UI_ONLY_DEFAULTS = {
     "mode": "Full RAG",
-    "top_k": config.TOP_K,
-    "retrieval": config.RETRIEVAL_MODE,
-    "lexical_backend": config.LEXICAL_BACKEND,
-    "reranker": config.RERANKER or "off",
-    "dynamic_k": config.DYNAMIC_K,
-    "dynamic_k_margin": config.DYNAMIC_K_MARGIN,
-    "expand_parents": config.EXPAND_PARENTS,
-    "dedup": config.DEDUP,
-    "merge_adjacent": config.MERGE_ADJACENT,
-    "compress": config.COMPRESS,
-    "compress_margin": config.COMPRESS_MARGIN,
-    "model": config.LLM_MODEL,
-    "temperature": 0.0,
-    "max_tokens": 1024,
-    "prompt_style": config.PROMPT_STYLE,
-    "system_prompt": SYSTEM_PROMPTS[config.PROMPT_STYLE],
     "chunking": config.CHUNKING,
     "chunk_size": config.CHUNK_SIZE_WORDS,
     "overlap": config.CHUNK_OVERLAP_WORDS,
@@ -43,10 +28,49 @@ DEFAULTS = {
     "chunk_headers": config.CHUNK_HEADERS,
     "child_tokens": config.CHILD_MAX_TOKENS,
     "image_mode": config.IMAGE_MODE,
-    "sql_routing": config.SQL_ROUTING,
 }
+DEFAULTS = {
+    **{f.name: (f.default if f.name != "reranker" else (f.default or "off")) for f in settings_fields()},
+    "system_prompt": SYSTEM_PROMPTS[config.PROMPT_STYLE],
+    **UI_ONLY_DEFAULTS,
+}
+
 for key, value in DEFAULTS.items():
     st.session_state.setdefault(key, value)
+
+
+def render_setting(field, **overrides) -> None:
+    """Draw the widget a RagSettings field describes (see `_opt` in rag/pipeline.py).
+
+    The field's `ui`, `choices`, `range` and `step` metadata pick the widget, so adding a knob to
+    RagSettings puts it in the sidebar automatically instead of needing a hand-written widget.
+    """
+    meta, key = field.metadata, field.name
+    label = key.replace("_", " ").capitalize()
+    kwargs = {"key": key, "help": meta["doc"], **overrides}
+    ui, choices, span = meta.get("ui"), meta.get("choices"), meta.get("range")
+
+    if ui == "radio":
+        st.radio(label, list(choices), horizontal=True, **kwargs)
+    elif ui == "select_or_off":
+        st.selectbox(label, ["off", *choices], **kwargs)
+    elif ui == "model_select":
+        st.selectbox(label, available_models(), **kwargs)
+    elif ui == "slider":
+        st.slider(label, *span, step=meta.get("step"), **kwargs)
+    elif ui == "number":
+        st.number_input(label, *span, step=meta.get("step"), **kwargs)
+    elif ui == "textarea":
+        st.text_area(label, height=220, **kwargs)
+    else:
+        st.checkbox(label, **kwargs)
+
+
+def settings_from_ui() -> RagSettings:
+    """Collect the sidebar widgets back into RagSettings."""
+    values = {f.name: st.session_state[f.name] for f in settings_fields()}
+    values["reranker"] = None if values["reranker"] == "off" else values["reranker"]
+    return RagSettings(**values)
 
 
 def load_style_prompt():
@@ -89,51 +113,28 @@ with st.sidebar:
     st.caption("Per-query overrides. Pipeline code & config.py stay unchanged.")
     st.button("↺ Reset to defaults", on_click=reset_defaults, width="stretch")
 
+    # Widgets are generated from RagSettings metadata; `extras` holds only the rules a dataclass
+    # cannot express — which widgets depend on another widget's value.
+    no_reranker = st.session_state.reranker == "off"
+    extras = {
+        "lexical_backend": {"disabled": st.session_state.retrieval == "dense"},
+        "dynamic_k": {"disabled": no_reranker},
+        "dynamic_k_margin": {"disabled": no_reranker or not st.session_state.dynamic_k},
+        "compress_margin": {"disabled": not st.session_state.compress},
+        "prompt_style": {"on_change": load_style_prompt},
+    }
+
     st.subheader("Query")
     st.radio("Mode", ["Full RAG", "Retrieval only"], key="mode", horizontal=True,
              help="Retrieval only = no LLM call. Check which chunks come back without spending tokens.")
-    st.slider("Top-K chunks", 1, 20, key="top_k")
 
-    st.subheader("Retrieval")
-    st.radio("Strategy", list(MODES), key="retrieval", horizontal=True,
-             help="dense = meaning (vectors) · lexical = keywords · hybrid = both, fused with RRF")
-    st.radio("Lexical backend", list(LEXICAL_BACKENDS), key="lexical_backend", horizontal=True,
-             disabled=st.session_state.retrieval == "dense",
-             help="bm25 keeps symbols like ?? and % as tokens · pg_fts = Postgres full-text search (drops symbols)")
-    st.selectbox("Reranker", ["off", *config.RERANKER_MODELS], key="reranker",
-                 help=f"Cross-encoder re-scores the top {config.RERANK_CANDIDATES} candidates and keeps Top-K. "
-                      "MiniLM: fast, English · bge-v2-m3: best quality, multilingual, ~13 s/query on CPU")
-    if st.session_state.reranker != "off":
-        warm_up_reranker(st.session_state.reranker)
-    st.checkbox("Dynamic top-k", key="dynamic_k", disabled=st.session_state.reranker == "off",
-                help="Keep only chunks whose reranker score is within the margin of the best one "
-                     "(min 1, max Top-K). Needs a reranker.")
-    st.slider("Margin (reranker score units)", 0.0, 15.0, step=0.5, key="dynamic_k_margin",
-              disabled=st.session_state.reranker == "off" or not st.session_state.dynamic_k,
-              help="Tuned for MiniLM: 6.0. Smaller = fewer chunks; re-tune for other rerankers.")
-
-    st.subheader("Context assembly")
-    st.checkbox("Expand to parent sections", key="expand_parents",
-                help="parent_child index only: send the matched child's parent section to the LLM")
-    st.checkbox("Dedup near-duplicates", key="dedup", help="Drop chunks whose words ≥90% overlap a better one")
-    st.checkbox("Merge adjacent chunks", key="merge_adjacent",
-                help="Join neighbouring chunks of the same document into one passage, in reading order")
-    st.checkbox("Compress (extractive)", key="compress",
-                help="Keep only the paragraphs/code blocks most similar to the question. "
-                     "⚠ Can drop the second half of multi-part questions.")
-    st.slider("Compression margin (cosine)", 0.0, 0.5, step=0.05, key="compress_margin",
-              disabled=not st.session_state.compress, help="Higher = keep more blocks")
-
-    st.subheader("Generation")
-    st.selectbox("Model", available_models(), key="model")
-    st.slider("Temperature", 0.0, 1.0, step=0.1, key="temperature")
-    st.number_input("Max output tokens", 64, 8192, step=64, key="max_tokens")
-    st.checkbox("Route aggregations to SQL", key="sql_routing",
-                help="Spreadsheet questions that need computing over many rows (totals, rankings) "
-                     "are answered with generated read-only SQL instead of retrieval.")
-    st.radio("Prompt style", list(PROMPT_STYLES), key="prompt_style", horizontal=True, on_change=load_style_prompt,
-             help="naive = baseline prompt · grounded = only-from-context, [n] citations, fixed 'I don't know'")
-    st.text_area("System prompt", key="system_prompt", height=220)
+    for group in ("Query", "Retrieval", "Context assembly", "Generation"):
+        if group != "Query":
+            st.subheader(group)
+        for f in settings_fields(group=group):
+            render_setting(f, **extras.get(f.name, {}))
+        if group == "Retrieval" and not no_reranker:
+            warm_up_reranker(st.session_state.reranker)
 
     st.subheader("Index")
     stats = index_stats()
@@ -168,9 +169,11 @@ with st.sidebar:
             st.error("Overlap must be smaller than chunk size")
         else:
             with st.spinner("Chunking + embedding..."):
-                info = build_index(st.session_state.chunking, st.session_state.chunk_size, st.session_state.overlap,
-                                   st.session_state.chunk_max_tokens, st.session_state.chunk_headers,
-                                   st.session_state.child_tokens, st.session_state.image_mode)
+                info = build_index(IngestOptions(
+                    chunking=st.session_state.chunking, image_mode=st.session_state.image_mode,
+                    size=st.session_state.chunk_size, overlap=st.session_state.overlap,
+                    max_tokens=st.session_state.chunk_max_tokens, child_tokens=st.session_state.child_tokens,
+                    headers=st.session_state.chunk_headers))
             st.session_state.reindex_msg = f"Re-indexed: {info['chunks']} chunks in {fmt_seconds(info['seconds'])}"
             st.rerun()
     if msg := st.session_state.pop("reindex_msg", None):
@@ -188,25 +191,7 @@ with tab_ask:
         submitted = st.form_submit_button("Ask", type="primary")
 
     if submitted and question.strip():
-        settings = RagSettings(
-            top_k=st.session_state.top_k,
-            retrieval=st.session_state.retrieval,
-            lexical_backend=st.session_state.lexical_backend,
-            reranker=None if st.session_state.reranker == "off" else st.session_state.reranker,
-            dynamic_k=st.session_state.dynamic_k,
-            dynamic_k_margin=st.session_state.dynamic_k_margin,
-            expand_parents=st.session_state.expand_parents,
-            dedup=st.session_state.dedup,
-            merge_adjacent=st.session_state.merge_adjacent,
-            compress=st.session_state.compress,
-            compress_margin=st.session_state.compress_margin,
-            model=st.session_state.model,
-            temperature=st.session_state.temperature,
-            max_tokens=st.session_state.max_tokens,
-            prompt_style=st.session_state.prompt_style,
-            sql_routing=st.session_state.sql_routing,
-            system_prompt=st.session_state.system_prompt,
-        )
+        settings = settings_from_ui()
         try:
             with st.spinner("Thinking..."):
                 st.session_state.last = answer(question.strip(), settings,

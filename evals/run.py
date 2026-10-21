@@ -26,9 +26,10 @@ from rag import config
 from rag.logger import fmt_seconds, get_logger
 from rag.embedder import count_tokens
 from rag.llm import APIConnectionError, APIError, InternalServerError, RateLimitError, set_max_retries
-from rag.pipeline import RagSettings, answer, warm_up
-from rag.prompts import PROMPT_STYLES, is_abstention
-from rag.retrieval import LEXICAL_BACKENDS, MODES
+from rag.pipeline import (
+    RagSettings, _retrieval_label, add_settings_arguments, answer, settings_fields, settings_from_args, warm_up,
+)
+from rag.prompts import is_abstention
 from rag.store import index_stats
 
 log = get_logger("evals")
@@ -285,31 +286,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--label", required=True, help="name for this experiment, e.g. baseline, hybrid, rerank")
     ap.add_argument("--golden", type=Path, default=EVAL_DIR / "golden.jsonl")
-    ap.add_argument("--top-k", type=int, default=config.TOP_K)
-    ap.add_argument("--retrieval", choices=MODES, default=config.RETRIEVAL_MODE)
-    ap.add_argument("--lexical-backend", choices=LEXICAL_BACKENDS, default=config.LEXICAL_BACKEND)
-    ap.add_argument("--reranker", default=config.RERANKER,
-                    help=f"cross-encoder model name, or 'none'. Options: {', '.join(config.RERANKER_MODELS)}")
-    ap.add_argument("--dynamic-k", action=argparse.BooleanOptionalAction, default=config.DYNAMIC_K,
-                    help="with a reranker: keep only chunks within --margin of the best score")
-    ap.add_argument("--margin", type=float, default=config.DYNAMIC_K_MARGIN, help="dynamic-k score margin")
-    ap.add_argument("--expand-parents", action=argparse.BooleanOptionalAction, default=config.EXPAND_PARENTS,
-                    help="parent_child index: send parent sections instead of matched children")
-    ap.add_argument("--dedup", action=argparse.BooleanOptionalAction, default=config.DEDUP)
-    ap.add_argument("--merge-adjacent", action=argparse.BooleanOptionalAction, default=config.MERGE_ADJACENT)
-    ap.add_argument("--compress", action=argparse.BooleanOptionalAction, default=config.COMPRESS)
-    ap.add_argument("--compress-margin", type=float, default=config.COMPRESS_MARGIN)
-    ap.add_argument("--sql-routing", action=argparse.BooleanOptionalAction, default=config.SQL_ROUTING,
-                    help="route spreadsheet aggregation questions to text-to-SQL")
-    ap.add_argument("--prompt-style", choices=PROMPT_STYLES, default=config.PROMPT_STYLE)
-    ap.add_argument("--model", default=config.LLM_MODEL)
+    add_settings_arguments(ap)   # one flag per RagSettings field, from its metadata
     ap.add_argument("--judge-model", default=config.JUDGE_MODEL)
     ap.add_argument("--retrieval-only", action="store_true", help="skip generation + judge (no LLM calls)")
     ap.add_argument("--types", help="comma-separated question types to include")
     ap.add_argument("--limit", type=int, help="only the first N questions (quick smoke run)")
     args = ap.parse_args()
-    if args.reranker in ("none", ""):
-        args.reranker = None
     sys.stdout.reconfigure(line_buffering=True)  # show progress live even when piped
     # The eval retries 429s itself, outside the timed calls, so latency numbers stay honest.
     # But a question can make several LLM calls (router -> SQL -> answer, plus the judge); if an
@@ -323,21 +305,15 @@ def main() -> None:
         items = [it for it in items if it["type"] in wanted]
     items = items[:args.limit] if args.limit else items
 
-    settings = RagSettings(top_k=args.top_k, retrieval=args.retrieval,
-                           lexical_backend=args.lexical_backend, reranker=args.reranker,
-                           dynamic_k=args.dynamic_k, dynamic_k_margin=args.margin,
-                           expand_parents=args.expand_parents, dedup=args.dedup, merge_adjacent=args.merge_adjacent,
-                           compress=args.compress, compress_margin=args.compress_margin,
-                           prompt_style=args.prompt_style, sql_routing=args.sql_routing, model=args.model)
+    settings = settings_from_args(args)
     judge_model = None if args.retrieval_only else args.judge_model
     index = index_stats()
     mode = "retrieval_only" if args.retrieval_only else "full"
-    print(f"Eval '{args.label}' | {len(items)} questions | mode={mode} | retrieval={args.retrieval}"
-          f"{'' if args.retrieval == 'dense' else ':' + args.lexical_backend} | reranker={args.reranker or '-'}"
-          f"{f' dynamic_k(margin={args.margin})' if args.reranker and args.dynamic_k else ''} | "
-          f"context=[{', '.join(k for k in ('dedup', 'merge_adjacent', 'compress') if getattr(args, k)) or '-'}] | "
-          f"prompt={args.prompt_style} | top_k={args.top_k} | "
-          f"model={args.model} | judge={judge_model or '-'} | index={index['meta']}")
+    context_steps = [f.name for f in settings_fields(group="Context assembly") if getattr(settings, f.name)]
+    print(f"Eval '{args.label}' | {len(items)} questions | mode={mode} | "
+          f"retrieval={_retrieval_label(settings)} | context=[{', '.join(context_steps) or '-'}] | "
+          f"prompt={settings.prompt_style} | top_k={settings.top_k} | "
+          f"model={settings.model} | judge={judge_model or '-'} | index={index['meta']}")
 
     warm_up(settings)  # load models first so question #1 isn't charged seconds of cold start (or a download)
     rows, failed = [], []

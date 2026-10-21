@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, create_model
 
 from rag import config
 from rag.chunking import STRATEGIES
-from rag.ingest import build_index
+from rag.ingest import IngestOptions, build_index
 from rag.llm import APIStatusError, list_models
 from rag.loaders import IMAGE_MODES
 from rag.pipeline import RagResult, RagSettings, answer, warm_up
@@ -146,8 +146,9 @@ def ingest(req: IngestRequest) -> dict:
         raise HTTPException(400, f"chunking must be one of {list(STRATEGIES)}")
     if req.images not in IMAGE_MODES:
         raise HTTPException(400, f"images must be one of {list(IMAGE_MODES)}")
-    return build_index(req.chunking, req.size, req.overlap, req.max_tokens, req.headers, req.child_tokens,
-                       req.images)
+    return build_index(IngestOptions(chunking=req.chunking, image_mode=req.images, size=req.size,
+                                     overlap=req.overlap, max_tokens=req.max_tokens,
+                                     child_tokens=req.child_tokens, headers=req.headers))
 
 
 @app.get("/models", tags=["System"], summary="LLM models available to the configured provider")

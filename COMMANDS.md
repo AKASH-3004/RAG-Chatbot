@@ -244,13 +244,16 @@ Golden set: [evals/golden.jsonl](evals/golden.jsonl) (28 questions; ground truth
 | `--retrieval` | `dense` / `lexical` / `hybrid` | `--retrieval hybrid` |
 | `--lexical-backend` | `bm25` / `pg_fts` | `--lexical-backend pg_fts` |
 | `--reranker` | Cross-encoder model, or `none` | `--reranker BAAI/bge-reranker-v2-m3` |
-| `--dynamic-k` / `--no-dynamic-k` | With a reranker: send only chunks within `--margin` of the best score (min 1, max top-k) | `--no-dynamic-k` |
-| `--margin` | Dynamic-k score margin (reranker score units; 6.0 tuned for MiniLM) | `--margin 4` |
+| `--dynamic-k` / `--no-dynamic-k` | With a reranker: send only chunks within `--dynamic-k-margin` of the best score (min 1, max top-k) | `--no-dynamic-k` |
+| `--dynamic-k-margin` | Dynamic-k score margin (reranker score units; 6.0 tuned for MiniLM) | `--dynamic-k-margin 4` |
 | `--expand-parents` / `--no-expand-parents` | parent_child index: send parent sections (default) or the matched children | `--no-expand-parents` |
 | `--dedup` | Drop near-duplicate chunks (word overlap ≥ 0.9) | `--dedup` |
 | `--merge-adjacent` | Join neighbouring chunks of the same document into one passage | `--merge-adjacent` |
 | `--compress` / `--compress-margin` | Keep only blocks similar to the question (cosine margin below the best block) | `--compress --compress-margin 0.15` |
 | `--sql-routing` / `--no-sql-routing` | Route spreadsheet aggregation questions to text-to-SQL | `--no-sql-routing` |
+
+Every `RagSettings` field gets a flag automatically (`--temperature`, `--max-tokens`,
+`--dynamic-k-margin`, …) — see `.venv/bin/python -m evals.run --help` for the current list.
 | `--prompt-style` | `naive` (baseline) / `grounded` (only-from-context + `[n]` citations) | `--prompt-style naive` |
 | `--top-k` | Chunks passed to the LLM | `--top-k 3` |
 | `--model` | Generation model | `--model openai/gpt-oss-20b` |
@@ -275,7 +278,7 @@ Question types: `factual`, `paraphrase`, `exact_term`, `multi_hop`, `hinglish`, 
 
 # Dynamic top-k: fixed 5 chunks vs score-margin cutoff
 .venv/bin/python -m evals.run --label fixed-k5   --no-dynamic-k --retrieval-only
-.venv/bin/python -m evals.run --label dynk-m4    --margin 4     --retrieval-only
+.venv/bin/python -m evals.run --label dynk-m4    --dynamic-k-margin 4     --retrieval-only
 
 # Compare prompts (same retrieval)
 .venv/bin/python -m evals.run --label naive    --prompt-style naive    --judge-model openai/gpt-oss-120b
