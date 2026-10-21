@@ -2,11 +2,13 @@
 import sys
 
 from rag.logger import fmt_seconds
-from rag.pipeline import answer
+from rag.pipeline import answer, warm_up
 
 if len(sys.argv) < 2:
     raise SystemExit('Usage: python ask.py "your question"')
 
+warm = warm_up()  # load models first, so the timings below are the query itself
+print("Warm-up: " + " | ".join(f"{k}={fmt_seconds(v)}" for k, v in warm.items()))
 result = answer(" ".join(sys.argv[1:]))
 
 print("\n=== Retrieved chunks ===")

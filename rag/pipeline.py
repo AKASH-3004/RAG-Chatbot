@@ -1,40 +1,44 @@
-"""RAG pipeline: retrieve (dense / lexical / hybrid) -> rerank -> prompt (naive / grounded) -> Groq LLM."""
+"""RAG pipeline: retrieve (dense / lexical / hybrid) -> rerank -> assemble context -> prompt -> LLM."""
 import time
 from dataclasses import asdict, dataclass, field
-from functools import lru_cache
 
-from groq import Groq
-
-from rag import config
+from rag import config, llm
 from rag.context import compress, dedup, expand_to_parents, merge_adjacent
 from rag.embedder import embed_query
 from rag.logger import fmt_seconds, get_logger, log_query
 from rag.prompts import build_messages, parse_citations
-from rag.reranker import rerank
-from rag.retrieval import MODES, RetrievedChunk, dense_search, lexical_search, rrf_fuse
+from rag.reranker import rerank, warm_up as warm_up_reranker
+from rag.retrieval import MODES, RetrievedChunk, bm25_index, dense_search, lexical_search, rrf_fuse
+from rag.store import get_store
 
 log = get_logger("pipeline")
 
 
+def _opt(default, doc: str):
+    return field(default=default, metadata={"doc": doc})
+
+
 @dataclass
 class RagSettings:
-    """Runtime knobs. Defaults come from config; the UI dev tools override them per query."""
-    top_k: int = config.TOP_K
-    retrieval: str = config.RETRIEVAL_MODE          # dense | lexical | hybrid
-    lexical_backend: str = config.LEXICAL_BACKEND   # bm25 | pg_fts
-    reranker: str | None = config.RERANKER          # cross-encoder model name, or None = off
-    dynamic_k: bool = config.DYNAMIC_K              # with a reranker: send fewer chunks when one clearly wins
-    dynamic_k_margin: float = config.DYNAMIC_K_MARGIN
-    expand_parents: bool = config.EXPAND_PARENTS    # context assembly (see rag/context.py)
-    dedup: bool = config.DEDUP
-    merge_adjacent: bool = config.MERGE_ADJACENT
-    compress: bool = config.COMPRESS
-    compress_margin: float = config.COMPRESS_MARGIN
-    model: str = config.GROQ_MODEL
-    temperature: float = 0.0
-    max_tokens: int = 1024
-    prompt_style: str = config.PROMPT_STYLE         # naive | grounded
-    system_prompt: str | None = None                # None = the prompt style's default
+    """Runtime knobs. Defaults come from config; the UI, the API and evals override them per query.
+    The `doc` on each field is also the API/Swagger description."""
+    top_k: int = _opt(config.TOP_K, "Max chunks sent to the LLM.")
+    retrieval: str = _opt(config.RETRIEVAL_MODE, "Retriever: dense | lexical | hybrid (dense + lexical, RRF).")
+    lexical_backend: str = _opt(config.LEXICAL_BACKEND,
+                                "Keyword search: bm25 (keeps symbols like ?? %) | pg_fts (pgvector store only).")
+    reranker: str | None = _opt(config.RERANKER, "Cross-encoder model name, or null to disable reranking.")
+    dynamic_k: bool = _opt(config.DYNAMIC_K, "With a reranker: send only chunks close to the best score.")
+    dynamic_k_margin: float = _opt(config.DYNAMIC_K_MARGIN, "Dynamic-k margin, in reranker score units.")
+    expand_parents: bool = _opt(config.EXPAND_PARENTS, "parent_child index: send parent sections, not children.")
+    dedup: bool = _opt(config.DEDUP, "Drop near-duplicate chunks.")
+    merge_adjacent: bool = _opt(config.MERGE_ADJACENT, "Join neighbouring chunks into one passage.")
+    compress: bool = _opt(config.COMPRESS, "Keep only paragraphs/code blocks similar to the question.")
+    compress_margin: float = _opt(config.COMPRESS_MARGIN, "Compression cosine margin; higher keeps more.")
+    model: str = _opt(config.LLM_MODEL, "LLM model id (provider set by LLM_PROVIDER).")
+    temperature: float = _opt(0.0, "LLM sampling temperature.")
+    max_tokens: int = _opt(1024, "Max output tokens.")
+    prompt_style: str = _opt(config.PROMPT_STYLE, "naive | grounded (answer only from context, [n] citations).")
+    system_prompt: str | None = _opt(None, "Custom system prompt; null = the prompt style's default.")
 
 
 @dataclass
@@ -47,29 +51,6 @@ class RagResult:
     timings_s: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
     citations: dict = field(default_factory=dict)   # {"cited": [chunk_id...], "invalid": [n...]}
-
-
-_max_retries = 2
-
-
-def set_max_retries(n: int) -> None:
-    """SDK retries on 429 sleep *inside* the timed generation call. Evals set 0 and wait outside instead."""
-    global _max_retries
-    _max_retries = n
-    _groq.cache_clear()
-
-
-@lru_cache(maxsize=1)
-def _groq() -> Groq:
-    if not config.GROQ_API_KEY:
-        raise SystemExit("GROQ_API_KEY missing — copy .env.example to .env and add your key")
-    return Groq(api_key=config.GROQ_API_KEY, max_retries=_max_retries)
-
-
-def list_models() -> list[str]:
-    """Chat models available on this Groq key (speech + guard models filtered out)."""
-    skip = ("whisper", "tts", "playai", "orpheus", "guard")
-    return sorted(m.id for m in _groq().models.list().data if not any(s in m.id for s in skip))
 
 
 def retrieve(question: str, settings: RagSettings, timings: dict) -> list[RetrievedChunk]:
@@ -115,6 +96,28 @@ def retrieve(question: str, settings: RagSettings, timings: dict) -> list[Retrie
     return reranked
 
 
+def warm_up(settings: RagSettings | None = None) -> dict:
+    """Do on startup what the first query would otherwise pay for: connect the vector store, load the
+    embedding model, the reranker and the BM25 index, and build the LLM client. Returns seconds per step."""
+    settings = settings or RagSettings()
+    steps = {
+        "vector_store": get_store().ready,
+        "embedding_model": lambda: embed_query("warm up"),
+        "llm_client": llm.client,  # fails fast on a missing API key; no tokens spent
+    }
+    if settings.reranker:
+        steps["reranker"] = lambda: warm_up_reranker(settings.reranker)
+    if settings.retrieval != "dense" and settings.lexical_backend == "bm25":
+        steps["bm25_index"] = bm25_index
+    timings = {}
+    for name, step in steps.items():
+        t = time.perf_counter()
+        step()
+        timings[name] = round(time.perf_counter() - t, 3)
+    log.info("warm-up | %s", timings)
+    return timings
+
+
 def assemble_context(question: str, chunks: list[RetrievedChunk], settings: RagSettings,
                      timings: dict) -> list[RetrievedChunk]:
     """Turn the selected chunks into the passages the LLM reads (each step optional)."""
@@ -131,17 +134,6 @@ def assemble_context(question: str, chunks: list[RetrievedChunk], settings: RagS
     return chunks
 
 
-def generate(messages: list[dict], settings: RagSettings) -> tuple[str, dict]:
-    resp = _groq().chat.completions.create(
-        model=settings.model,
-        temperature=settings.temperature,
-        max_tokens=settings.max_tokens,
-        messages=messages,
-    )
-    usage = {"prompt_tokens": resp.usage.prompt_tokens, "completion_tokens": resp.usage.completion_tokens}
-    return resp.choices[0].message.content, usage
-
-
 def answer(question: str, settings: RagSettings | None = None, generate_answer: bool = True,
            log_trace: bool = True) -> RagResult:
     """generate_answer=False runs retrieval only (no LLM call) — useful for debugging retrieval.
@@ -156,7 +148,8 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
         if generate_answer:
             result.messages = build_messages(question, chunks, settings.prompt_style, settings.system_prompt)
             t = time.perf_counter()
-            result.answer, result.usage = generate(result.messages, settings)
+            result.answer, result.usage = llm.chat(result.messages, settings.model, settings.temperature,
+                                                   settings.max_tokens)
             timings["generation_s"] = time.perf_counter() - t
             result.citations = parse_citations(result.answer, chunks)
     except Exception as e:

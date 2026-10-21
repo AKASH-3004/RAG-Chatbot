@@ -1,4 +1,4 @@
-"""Retrievers: dense (pgvector), lexical (BM25 or Postgres FTS) and hybrid (RRF fusion)."""
+"""Retrievers: dense (vector store), lexical (BM25 or Postgres FTS) and hybrid (RRF fusion)."""
 import re
 from dataclasses import dataclass, field, replace
 
@@ -6,7 +6,7 @@ import numpy as np
 from rank_bm25 import BM25Okapi
 
 from rag import config
-from rag.store import get_conn, index_meta
+from rag.store import Row, get_store, index_meta
 
 MODES = ("dense", "lexical", "hybrid")
 LEXICAL_BACKENDS = ("bm25", "pg_fts")
@@ -25,45 +25,17 @@ class RetrievedChunk:
     parent_text: str | None = None
 
 
-_COLUMNS = "chunk_id, source, content, parent_id, parent_content"
-
-
-def _chunk(row: tuple, score: float, ranks: dict) -> RetrievedChunk:
+def _chunk(row: Row, score: float, ranks: dict) -> RetrievedChunk:
     chunk_id, source, content, parent_id, parent_content = row
     return RetrievedChunk(chunk_id, source, content, score, ranks, parent_id, parent_content)
 
 
-# ---------------- Dense ----------------
-
 def dense_search(query_vec: np.ndarray, k: int) -> list[RetrievedChunk]:
-    # <=> is pgvector's cosine distance (0 = identical); similarity score = 1 - distance
-    rows = get_conn().execute(
-        f"""SELECT {_COLUMNS}, 1 - (embedding <=> %(q)s) AS score
-            FROM {config.TABLE}
-            ORDER BY embedding <=> %(q)s
-            LIMIT %(k)s""",
-        {"q": query_vec, "k": k},
-    ).fetchall()
-    return [_chunk(row[:5], row[5], {"dense": i}) for i, row in enumerate(rows, 1)]
+    return [_chunk(row, score, {"dense": i}) for i, (row, score) in enumerate(get_store().dense_search(query_vec, k), 1)]
 
-
-# ---------------- Lexical: Postgres full-text search ----------------
 
 def pg_fts_search(question: str, k: int) -> list[RetrievedChunk]:
-    # plainto_tsquery ANDs every word (too strict for natural questions), so OR the terms instead.
-    # Note: the 'english' parser drops symbols like ?? and %, and ts_rank_cd has no IDF.
-    rows = get_conn().execute(
-        f"""WITH q AS (
-                SELECT to_tsquery('english', replace(plainto_tsquery('english', %(q)s)::text, ' & ', ' | ')) AS query
-            )
-            SELECT {_COLUMNS}, ts_rank_cd(tsv, q.query) AS score
-            FROM {config.TABLE}, q
-            WHERE tsv @@ q.query
-            ORDER BY score DESC
-            LIMIT %(k)s""",
-        {"q": question, "k": k},
-    ).fetchall()
-    return [_chunk(row[:5], row[5], {"lexical": i}) for i, row in enumerate(rows, 1)]
+    return [_chunk(row, score, {"lexical": i}) for i, (row, score) in enumerate(get_store().fts_search(question, k), 1)]
 
 
 # ---------------- Lexical: BM25 with a code-aware tokenizer ----------------
@@ -97,11 +69,11 @@ def tokenize(text: str) -> list[str]:
 _bm25_cache: dict = {}
 
 
-def _bm25_index() -> dict:
+def bm25_index() -> dict:
     """In-memory BM25 over all chunks; rebuilt automatically after a re-index."""
     built_at = index_meta().get("built_at")
     if _bm25_cache.get("built_at") != built_at or "rows" not in _bm25_cache:
-        rows = get_conn().execute(f"SELECT {_COLUMNS} FROM {config.TABLE} ORDER BY id").fetchall()
+        rows = get_store().all_rows()
         _bm25_cache.clear()
         _bm25_cache.update(
             built_at=built_at,
@@ -112,7 +84,7 @@ def _bm25_index() -> dict:
 
 
 def bm25_search(question: str, k: int) -> list[RetrievedChunk]:
-    index = _bm25_index()
+    index = bm25_index()
     if index["bm25"] is None:
         return []
     scores = index["bm25"].get_scores(tokenize(question))

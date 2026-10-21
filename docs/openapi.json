@@ -1,0 +1,633 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RAG Learning API",
+    "description": "Hybrid retrieval + reranking + grounded generation with citations. Vector store and LLM provider are chosen in `.env` (`VECTOR_STORE`, `LLM_PROVIDER`).",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/ask": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Answer a question (full RAG)",
+        "description": "Retrieve \u2192 rerank \u2192 assemble context \u2192 grounded LLM answer with `[n]` citations.",
+        "operationId": "ask_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/retrieve": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "summary": "Retrieval only (no LLM call)",
+        "description": "Same pipeline without generation \u2014 see which chunks would be sent, at zero token cost.",
+        "operationId": "retrieve_retrieve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/index": {
+      "get": {
+        "tags": [
+          "Index"
+        ],
+        "summary": "Current index stats",
+        "description": "Doc/chunk counts and how the index was built (chunking, tokens per chunk, built_at\u2026).",
+        "operationId": "get_index_index_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Index Index Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ingest": {
+      "post": {
+        "tags": [
+          "Index"
+        ],
+        "summary": "Rebuild the index from data/raw",
+        "description": "Re-chunk and re-embed every document in `data/raw/`. **Replaces the whole index** for all users.",
+        "operationId": "ingest_ingest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Ingest Ingest Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "LLM models available to the configured provider",
+        "operationId": "models_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Models Models Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Liveness + configuration",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AskRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Question",
+            "description": "The user's question.",
+            "examples": [
+              "Does the spread operator create a deep copy?"
+            ]
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingsOverride"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional per-request overrides."
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "AskRequest"
+      },
+      "AskResponse": {
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer",
+            "description": "LLM answer; null for /retrieve."
+          },
+          "citations": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Citations",
+            "description": "{'cited': [chunk_id...], 'invalid': [n...]} parsed from [n] markers."
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/ChunkOut"
+            },
+            "type": "array",
+            "title": "Chunks",
+            "description": "Passages sent to the LLM, best first."
+          },
+          "timings_s": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Timings S",
+            "description": "Seconds per stage (embed, dense, lexical, rerank, context, generation, total)."
+          },
+          "usage": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Usage",
+            "description": "LLM token usage."
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings",
+            "description": "Effective settings after applying overrides."
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer",
+          "citations",
+          "chunks",
+          "timings_s",
+          "usage",
+          "settings"
+        ],
+        "title": "AskResponse"
+      },
+      "ChunkOut": {
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "title": "Chunk Id",
+            "description": "'<source>::<n>'; merged passages join ids with '+'."
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "Document the chunk came from."
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "Reranker score, RRF score or similarity, depending on settings."
+          },
+          "ranks": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Ranks",
+            "description": "Where each stage ranked it, e.g. {'dense': 2, 'lexical': 1, 'rerank': 1}."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The text the LLM received."
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunk_id",
+          "source",
+          "score",
+          "ranks",
+          "text"
+        ],
+        "title": "ChunkOut"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "IngestRequest": {
+        "properties": {
+          "chunking": {
+            "type": "string",
+            "title": "Chunking",
+            "description": "One of ['fixed_words', 'structure', 'parent_child'].",
+            "default": "structure"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "title": "Max Tokens",
+            "description": "structure/parent_child: tokens per chunk (parent).",
+            "default": 400
+          },
+          "child_tokens": {
+            "type": "integer",
+            "title": "Child Tokens",
+            "description": "parent_child: tokens per child.",
+            "default": 128
+          },
+          "headers": {
+            "type": "boolean",
+            "title": "Headers",
+            "description": "Prepend 'Section: Doc > Heading' to chunks.",
+            "default": true
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "fixed_words: words per chunk.",
+            "default": 300
+          },
+          "overlap": {
+            "type": "integer",
+            "title": "Overlap",
+            "description": "fixed_words: overlapping words.",
+            "default": 50
+          }
+        },
+        "type": "object",
+        "title": "IngestRequest"
+      },
+      "SettingsOverride": {
+        "properties": {
+          "top_k": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top K",
+            "description": "Max chunks sent to the LLM."
+          },
+          "retrieval": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval",
+            "description": "Retriever: dense | lexical | hybrid (dense + lexical, RRF)."
+          },
+          "lexical_backend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lexical Backend",
+            "description": "Keyword search: bm25 (keeps symbols like ?? %) | pg_fts (pgvector store only)."
+          },
+          "reranker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reranker",
+            "description": "Cross-encoder model name, or null to disable reranking."
+          },
+          "dynamic_k": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamic K",
+            "description": "With a reranker: send only chunks close to the best score."
+          },
+          "dynamic_k_margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dynamic K Margin",
+            "description": "Dynamic-k margin, in reranker score units."
+          },
+          "expand_parents": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expand Parents",
+            "description": "parent_child index: send parent sections, not children."
+          },
+          "dedup": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dedup",
+            "description": "Drop near-duplicate chunks."
+          },
+          "merge_adjacent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merge Adjacent",
+            "description": "Join neighbouring chunks into one passage."
+          },
+          "compress": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compress",
+            "description": "Keep only paragraphs/code blocks similar to the question."
+          },
+          "compress_margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compress Margin",
+            "description": "Compression cosine margin; higher keeps more."
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "LLM model id (provider set by LLM_PROVIDER)."
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature",
+            "description": "LLM sampling temperature."
+          },
+          "max_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens",
+            "description": "Max output tokens."
+          },
+          "prompt_style": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Style",
+            "description": "naive | grounded (answer only from context, [n] citations)."
+          },
+          "system_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Prompt",
+            "description": "Custom system prompt; null = the prompt style's default."
+          }
+        },
+        "type": "object",
+        "title": "SettingsOverride"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

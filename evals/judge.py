@@ -1,9 +1,7 @@
 """LLM-as-judge for generation quality: faithfulness, correctness, abstention."""
 import json
 
-from groq import BadRequestError
-
-from rag.pipeline import _groq
+from rag import llm
 
 JUDGE_PROMPT = """You are grading the answer of a retrieval-augmented QA system. Be strict and literal.
 
@@ -32,18 +30,14 @@ def _parse(text: str) -> dict:
 
 
 def judge(question: str, reference: str, answer: str, context: str, model: str) -> dict:
-    kwargs = dict(
-        model=model,
-        temperature=0,
-        messages=[{"role": "user", "content": JUDGE_PROMPT.format(
-            context=context, question=question, reference=reference, answer=answer)}],
-    )
+    messages = [{"role": "user", "content": JUDGE_PROMPT.format(
+        context=context, question=question, reference=reference, answer=answer)}]
     try:
-        resp = _groq().chat.completions.create(response_format={"type": "json_object"}, **kwargs)
-    except BadRequestError:
+        text, _ = llm.chat(messages, model, json_mode=True)
+    except llm.BadRequestError:
         # Some models don't support JSON mode; fall back to plain output + parsing
-        resp = _groq().chat.completions.create(**kwargs)
-    verdict = _parse(resp.choices[0].message.content)
+        text, _ = llm.chat(messages, model)
+    verdict = _parse(text)
     return {
         "faithful": bool(verdict.get("faithful")),
         "unsupported_claims": verdict.get("unsupported_claims") or [],

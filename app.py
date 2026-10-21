@@ -6,11 +6,11 @@ no pipeline code or config.py changes needed to experiment.
 import streamlit as st
 
 from rag import config, reranker
-from rag.embedder import embed_query
 from rag.chunking import STRATEGIES as CHUNK_STRATEGIES
 from rag.ingest import build_index
 from rag.logger import APP_LOG, fmt_seconds, read_query_log
-from rag.pipeline import RagSettings, answer, list_models
+from rag.llm import list_models
+from rag.pipeline import RagSettings, answer, warm_up
 from rag.prompts import PROMPT_STYLES, SYSTEM_PROMPTS
 from rag.retrieval import LEXICAL_BACKENDS, MODES
 from rag.store import index_stats
@@ -25,7 +25,12 @@ DEFAULTS = {
     "reranker": config.RERANKER or "off",
     "dynamic_k": config.DYNAMIC_K,
     "dynamic_k_margin": config.DYNAMIC_K_MARGIN,
-    "model": config.GROQ_MODEL,
+    "expand_parents": config.EXPAND_PARENTS,
+    "dedup": config.DEDUP,
+    "merge_adjacent": config.MERGE_ADJACENT,
+    "compress": config.COMPRESS,
+    "compress_margin": config.COMPRESS_MARGIN,
+    "model": config.LLM_MODEL,
     "temperature": 0.0,
     "max_tokens": 1024,
     "prompt_style": config.PROMPT_STYLE,
@@ -35,6 +40,7 @@ DEFAULTS = {
     "overlap": config.CHUNK_OVERLAP_WORDS,
     "chunk_max_tokens": config.CHUNK_MAX_TOKENS,
     "chunk_headers": config.CHUNK_HEADERS,
+    "child_tokens": config.CHILD_MAX_TOKENS,
 }
 for key, value in DEFAULTS.items():
     st.session_state.setdefault(key, value)
@@ -50,14 +56,13 @@ def reset_defaults():
         st.session_state[key] = value
 
 
-@st.cache_resource(show_spinner="Loading embedding model...")
-def warm_up() -> bool:
-    # First encode loads the model (~4s); do it once at startup so query latency stays honest
-    embed_query("warm up")
-    return True
+@st.cache_resource(show_spinner="Warming up: vector store, embedding model, reranker, BM25 index...")
+def startup() -> dict:
+    # Once per server process, so query latency stays honest (no model loading on the first query)
+    return warm_up()
 
 
-warm_up()
+startup()
 
 
 @st.cache_resource(show_spinner="Loading reranker (first time downloads it)...")
@@ -72,7 +77,7 @@ def available_models() -> list[str]:
         models = list_models()
     except Exception:
         models = []
-    return models if config.GROQ_MODEL in models else [config.GROQ_MODEL, *models]
+    return models if config.LLM_MODEL in models else [config.LLM_MODEL, *models]
 
 
 # ---------------- Sidebar: Dev Tools ----------------
@@ -104,6 +109,18 @@ with st.sidebar:
               disabled=st.session_state.reranker == "off" or not st.session_state.dynamic_k,
               help="Tuned for MiniLM: 6.0. Smaller = fewer chunks; re-tune for other rerankers.")
 
+    st.subheader("Context assembly")
+    st.checkbox("Expand to parent sections", key="expand_parents",
+                help="parent_child index only: send the matched child's parent section to the LLM")
+    st.checkbox("Dedup near-duplicates", key="dedup", help="Drop chunks whose words ≥90% overlap a better one")
+    st.checkbox("Merge adjacent chunks", key="merge_adjacent",
+                help="Join neighbouring chunks of the same document into one passage, in reading order")
+    st.checkbox("Compress (extractive)", key="compress",
+                help="Keep only the paragraphs/code blocks most similar to the question. "
+                     "⚠ Can drop the second half of multi-part questions.")
+    st.slider("Compression margin (cosine)", 0.0, 0.5, step=0.05, key="compress_margin",
+              disabled=not st.session_state.compress, help="Higher = keep more blocks")
+
     st.subheader("Generation")
     st.selectbox("Model", available_models(), key="model")
     st.slider("Temperature", 0.0, 1.0, step=0.1, key="temperature")
@@ -120,7 +137,8 @@ with st.sidebar:
     c3.metric("Avg tokens", stats["meta"].get("avg_tokens", "—"))
     meta = stats["meta"]
     if meta:
-        built = ", ".join(f"{k}={meta[k]}" for k in ("chunking", "chunk_size", "overlap", "max_tokens", "headers")
+        built = ", ".join(f"{k}={meta[k]}" for k in ("chunking", "chunk_size", "overlap", "max_tokens",
+                                                       "child_tokens", "headers")
                           if k in meta)
         st.caption(f"Current index: {built}")
         if meta.get("chunks_over_512"):
@@ -132,7 +150,10 @@ with st.sidebar:
         st.number_input("Chunk size (words)", 50, 2000, step=50, key="chunk_size")
         st.number_input("Overlap (words)", 0, 500, step=10, key="overlap")
     else:
-        st.number_input("Max tokens per chunk", 64, 512, step=16, key="chunk_max_tokens")
+        st.number_input("Max tokens per chunk" if st.session_state.chunking == "structure"
+                        else "Max tokens per parent", 64, 512, step=16, key="chunk_max_tokens")
+        if st.session_state.chunking == "parent_child":
+            st.number_input("Max tokens per child", 32, 512, step=16, key="child_tokens")
         st.checkbox("Contextual headers ('Section: Doc > Heading')", key="chunk_headers")
     if st.button("Re-index with these settings", width="stretch"):
         if st.session_state.chunking == "fixed_words" and st.session_state.overlap >= st.session_state.chunk_size:
@@ -140,7 +161,8 @@ with st.sidebar:
         else:
             with st.spinner("Chunking + embedding..."):
                 info = build_index(st.session_state.chunking, st.session_state.chunk_size, st.session_state.overlap,
-                                   st.session_state.chunk_max_tokens, st.session_state.chunk_headers)
+                                   st.session_state.chunk_max_tokens, st.session_state.chunk_headers,
+                                   st.session_state.child_tokens)
             st.session_state.reindex_msg = f"Re-indexed: {info['chunks']} chunks in {fmt_seconds(info['seconds'])}"
             st.rerun()
     if msg := st.session_state.pop("reindex_msg", None):
@@ -165,6 +187,11 @@ with tab_ask:
             reranker=None if st.session_state.reranker == "off" else st.session_state.reranker,
             dynamic_k=st.session_state.dynamic_k,
             dynamic_k_margin=st.session_state.dynamic_k_margin,
+            expand_parents=st.session_state.expand_parents,
+            dedup=st.session_state.dedup,
+            merge_adjacent=st.session_state.merge_adjacent,
+            compress=st.session_state.compress,
+            compress_margin=st.session_state.compress_margin,
             model=st.session_state.model,
             temperature=st.session_state.temperature,
             max_tokens=st.session_state.max_tokens,
@@ -221,6 +248,10 @@ with tab_ask:
                                if result.settings.retrieval == "hybrid" or name in c.ranks)
             if "rerank" in c.ranks:
                 ranks += f" · moved #{c.ranks['retrieval']} → #{c.ranks['rerank']}"
+            if "matched_child" in c.ranks:
+                ranks += f" · via child {c.ranks['matched_child']}"
+            if "merged" in c.ranks:
+                ranks = f"merged {len(c.ranks['merged'])} adjacent chunks"
             cited = "📌 cited · " if c.chunk_id in (result.citations or {}).get("cited", []) else ""
             with st.expander(f"{cited}#{i} · score {c.score:.3f} · {c.chunk_id} · {ranks}"):
                 st.text(c.text)

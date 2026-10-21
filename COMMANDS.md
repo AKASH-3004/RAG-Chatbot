@@ -24,9 +24,9 @@ sudo -u postgres psql -c "CREATE USER rag_user WITH PASSWORD 'rag_pass';" -c "CR
 sudo -u postgres psql -d rag_learning -c "CREATE EXTENSION IF NOT EXISTS vector;"
 ```
 - Creates a DB user and a database for this project.
-- Enables the `pgvector` extension, which adds the `vector` column type and the `<=>` cosine-distance operator.
+- Enables the `pgvector` extension (needs a superuser, so it's done here rather than in a migration).
 
-### Configure secrets and settings
+### Configure secrets and providers
 ```bash
 cp .env.example .env
 ```
@@ -34,10 +34,41 @@ Then edit `.env`:
 
 | Variable | Purpose |
 |---|---|
-| `GROQ_API_KEY` | Your Groq API key (never put it in `.env.example`) |
-| `GROQ_MODEL` | LLM used to generate answers |
-| `GROQ_JUDGE_MODEL` | Optional: LLM used as the eval judge (e.g. `openai/gpt-oss-120b`); defaults to `GROQ_MODEL` |
-| `DATABASE_URL` | Postgres connection string |
+| `LLM_PROVIDER` | `groq` / `openai` / `custom` (any OpenAI-compatible API: Ollama, vLLM…) |
+| `GROQ_API_KEY` / `OPENAI_API_KEY` | Key for the chosen provider (never put it in `.env.example`) |
+| `LLM_BASE_URL` / `LLM_API_KEY` | Only for `custom` |
+| `LLM_MODEL` | Model that generates answers (ids differ per provider) |
+| `JUDGE_MODEL` | Eval judge model; use a different one than `LLM_MODEL` |
+| `VECTOR_STORE` | `pgvector` (Postgres) or `pinecone` |
+| `DATABASE_URL` | Postgres connection string (pgvector) |
+| `PINECONE_API_KEY` / `PINECONE_INDEX` | Pinecone credentials / index name |
+| `PINECONE_HOST` | Pinecone Local only, e.g. `http://localhost:5080` |
+
+Older names `GROQ_MODEL` / `GROQ_JUDGE_MODEL` are still read as fallbacks.
+
+**Switching provider = editing `.env` only.** Examples:
+```bash
+# OpenAI instead of Groq
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+LLM_MODEL=gpt-4o-mini
+
+# Pinecone instead of Postgres (then re-ingest; pg_fts is unavailable, use bm25)
+VECTOR_STORE=pinecone
+PINECONE_API_KEY=...
+```
+
+### Create / update the DB schema (migrations, pgvector only)
+```bash
+.venv/bin/alembic upgrade head          # apply all migrations (safe to re-run)
+.venv/bin/alembic current               # which migration the DB is at
+.venv/bin/alembic history               # list migrations
+.venv/bin/alembic revision -m "add xyz" # new migration file in migrations/versions/
+.venv/bin/alembic downgrade -1          # undo the last migration
+```
+- The schema (tables, HNSW + GIN indexes) lives in `migrations/versions/`; code never creates tables.
+- Ingest only replaces the *data*; if the table is missing it tells you to run `alembic upgrade head`.
+- The vector column dimension (384) must match the embedding model — changing the model needs a new migration.
 
 Other knobs (chunk size, top-k, retrieval mode, reranker…) live in [rag/config.py](rag/config.py).
 
@@ -61,15 +92,23 @@ Other knobs (chunk size, top-k, retrieval mode, reranker…) live in [rag/config
 .venv/bin/python -m rag.ingest --chunking structure --max-tokens 400            # default
 .venv/bin/python -m rag.ingest --chunking structure --max-tokens 400 --no-headers
 .venv/bin/python -m rag.ingest --chunking fixed_words --size 300 --overlap 50    # old baseline
+.venv/bin/python -m rag.ingest --chunking parent_child --max-tokens 400 --child-tokens 128
 ```
 | Flag | Meaning |
 |---|---|
-| `--chunking` | `structure`: one chunk per markdown section; code blocks and paragraphs never cut; sized in tokens. `fixed_words`: N words with overlap, ignores structure |
-| `--max-tokens` | structure: token budget per chunk (keep well under 512) |
+| `--chunking` | `structure`: one chunk per markdown section; code blocks and paragraphs never cut; sized in tokens. `fixed_words`: N words with overlap, ignores structure. `parent_child`: small children are embedded/searched, each linked to its structure-chunk parent |
+| `--max-tokens` | structure: token budget per chunk (keep well under 512); parent_child: per parent |
+| `--child-tokens` | parent_child: token budget per child (children are searched, parents are sent to the LLM) |
 | `--no-headers` | structure: don't prepend `Section: Doc > Heading` to each chunk |
 | `--size` / `--overlap` | fixed_words: words per chunk / overlapping words |
 
 You can also re-index from the UI sidebar (Index → Chunking).
+
+### Sample PDF/DOCX test documents
+```bash
+.venv/bin/python data/make_sample_docs.py   # (re)creates data/raw/acmecart_api_handbook.pdf + acmecart_deployment_playbook.docx
+```
+Fictional "AcmeCart" docs that mix text, emoji headings, tables, a two-column page, a repeated header/footer, a scanned (image-only) page, and facts that exist **only inside images** (diagram, chart, flowchart, terminal screenshot). `FACTS` in the script lists where each fact lives. Needs Google Chrome (HTML → PDF).
 
 **Note:** evals run against whatever index is currently built — re-ingest before comparing chunking strategies.
 
@@ -81,6 +120,7 @@ You can also re-index from the UI sidebar (Index → Chunking).
 ```bash
 .venv/bin/python ask.py "What is a closure in JavaScript?"
 ```
+- Warms up the models first (prints the warm-up seconds), so the timings shown are the query itself.
 - Runs the full pipeline with the defaults from `config.py` (currently hybrid retrieval + MiniLM reranker + grounded prompt).
 - Prints the retrieved chunks with scores, the answer, per-stage timings (seconds) and token usage.
 - The query is logged to `logs/rag.log` and `logs/queries.jsonl`.
@@ -93,12 +133,40 @@ You can also re-index from the UI sidebar (Index → Chunking).
 - **Sidebar → Dev Tools** overrides settings per query without touching code:
   - **Mode:** Full RAG, or Retrieval only (no LLM call, no tokens spent).
   - **Top-K, Retrieval strategy** (dense / lexical / hybrid), **lexical backend** (bm25 / pg_fts), **Reranker** (off / MiniLM / bge-v2-m3), **Dynamic top-k** + margin (shows "sent N of up to K chunks").
+  - **Context assembly:** expand to parents, dedup, merge adjacent, compress (+ margin).
   - **Prompt style** (naive / grounded — switching loads that style's system prompt into the editor), **model, temperature, max tokens, system prompt.**
   - **Index:** stats, plus re-index with a new chunk size/overlap (replaces the index for everyone).
   - **Reset to defaults.**
 - Each answer shows timings, tokens, its **sources** (cited passages, 📌 on the chunk list), retrieved chunks (with dense/lexical ranks and reranker movement), the exact prompt sent to the LLM, and the settings used.
 - **Query log** tab: the last 100 queries from `logs/queries.jsonl`.
 - Stop with `Ctrl+C`.
+
+### HTTP API (FastAPI + Swagger)
+```bash
+.venv/bin/uvicorn api:app --reload        # dev server on http://localhost:8000
+```
+- **Swagger UI:** http://localhost:8000/docs · **ReDoc:** http://localhost:8000/redoc
+- On startup it warms up the vector store, embedding model, reranker and BM25 index (see `/health` for the seconds).
+
+| Endpoint | What it does |
+|---|---|
+| `POST /ask` | Full RAG answer with `[n]` citations, chunks, timings, token usage |
+| `POST /retrieve` | Same pipeline without the LLM call (zero tokens) |
+| `GET /index` | Doc/chunk counts and how the index was built |
+| `POST /ingest` | Rebuild the index from `data/raw/` (replaces it for everyone) |
+| `GET /models` | Models available to the configured LLM provider |
+| `GET /health` | Status, providers, warm-up timings |
+
+Any pipeline setting can be overridden per request (omitted = server default, `null` = off):
+```bash
+curl -s -X POST localhost:8000/ask -H 'Content-Type: application/json' \
+  -d '{"question": "Does the spread operator create a deep copy?", "settings": {"top_k": 3, "reranker": null}}'
+```
+
+Keep the Swagger docs in sync: field/endpoint descriptions live in `api.py` (settings docs come from `RagSettings` in `rag/pipeline.py`). After any API change, re-export the spec:
+```bash
+.venv/bin/python api.py --export-openapi docs/openapi.json
+```
 
 ---
 
@@ -132,6 +200,10 @@ Golden set: [evals/golden.jsonl](evals/golden.jsonl) (28 questions; ground truth
 | `--reranker` | Cross-encoder model, or `none` | `--reranker BAAI/bge-reranker-v2-m3` |
 | `--dynamic-k` / `--no-dynamic-k` | With a reranker: send only chunks within `--margin` of the best score (min 1, max top-k) | `--no-dynamic-k` |
 | `--margin` | Dynamic-k score margin (reranker score units; 6.0 tuned for MiniLM) | `--margin 4` |
+| `--expand-parents` / `--no-expand-parents` | parent_child index: send parent sections (default) or the matched children | `--no-expand-parents` |
+| `--dedup` | Drop near-duplicate chunks (word overlap ≥ 0.9) | `--dedup` |
+| `--merge-adjacent` | Join neighbouring chunks of the same document into one passage | `--merge-adjacent` |
+| `--compress` / `--compress-margin` | Keep only blocks similar to the question (cosine margin below the best block) | `--compress --compress-margin 0.15` |
 | `--prompt-style` | `naive` (baseline) / `grounded` (only-from-context + `[n]` citations) | `--prompt-style naive` |
 | `--top-k` | Chunks passed to the LLM | `--top-k 3` |
 | `--model` | Generation model | `--model openai/gpt-oss-20b` |
@@ -193,14 +265,36 @@ grep ERROR logs/rag.log                       # find failures
 
 ---
 
-## 6. Troubleshooting
+## 6. Pinecone Local (test Pinecone without an account)
+
+```bash
+# start (first run pulls the image)
+docker run -d --name pinecone-local -e PORT=5080 -e PINECONE_HOST=localhost -p 5080-5090:5080-5090 ghcr.io/pinecone-io/pinecone-local:latest
+docker start pinecone-local     # later runs
+docker stop pinecone-local
+```
+Then in `.env` (or just for one command, as env vars):
+```bash
+VECTOR_STORE=pinecone
+PINECONE_API_KEY=pclocal
+PINECONE_HOST=http://localhost:5080
+```
+and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in memory only — re-ingest after a restart.
+
+---
+
+## 7. Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | `GROQ_API_KEY missing` / `DATABASE_URL missing` | Create `.env` from `.env.example` and fill it in |
 | `ModuleNotFoundError: rag` | Run from the project root with `-m`: `python -m rag.ingest` |
-| `relation "chunks" does not exist` | Run ingest first |
-| First query is slow (~4 s) | Model loading (cold start); the UI and evals warm up the models at start |
+| `Table 'chunks' missing — run migrations` | `.venv/bin/alembic upgrade head`, then ingest |
+| `Pinecone index ... missing` | Run ingest with `VECTOR_STORE=pinecone` |
+| `pg_fts lexical backend needs VECTOR_STORE=pgvector` | Use `bm25` (Pinecone has no full-text search) |
+| `docker-credential-desktop: executable file not found` | Leftover from Docker Desktop: remove `"credsStore": "desktop"` from `~/.docker/config.json` |
+| Slow startup (tens of seconds) | First run downloads models; afterwards they load from the local cache (~0.7 s) |
+| First query is slow | Model loading (cold start); UI, API, CLI and evals warm up models at start |
 | Eval prints `rate-limited, waiting…` | Normal on the free tier; it waits and continues |
 | `No space left on device` | Free disk space; use `pip install --no-cache-dir` |
-| List models available on your Groq key | `.venv/bin/python -c "from rag.pipeline import list_models; print(list_models())"` |
+| List models available to your LLM provider | `.venv/bin/python -c "from rag.llm import list_models; print(list_models())"` or `GET /models` |

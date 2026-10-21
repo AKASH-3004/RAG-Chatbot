@@ -7,13 +7,31 @@ load_dotenv()
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data" / "raw"
+# ---- Vector store: "pgvector" (Postgres) or "pinecone" — switch in .env ----
+VECTOR_STORE = os.getenv("VECTOR_STORE", "pgvector")
 DATABASE_URL = os.getenv("DATABASE_URL")
 TABLE = "chunks"
+PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
+PINECONE_INDEX = os.getenv("PINECONE_INDEX", "rag-learning")
+PINECONE_HOST = os.getenv("PINECONE_HOST")  # only for Pinecone Local (e.g. http://localhost:5080)
+PINECONE_CLOUD = os.getenv("PINECONE_CLOUD", "aws")
+PINECONE_REGION = os.getenv("PINECONE_REGION", "us-east-1")
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
-# LLM-as-judge for evals; a different model than GROQ_MODEL reduces self-grading bias
-GROQ_JUDGE_MODEL = os.getenv("GROQ_JUDGE_MODEL", GROQ_MODEL)
+# ---- LLM: any OpenAI-compatible API — switch with LLM_PROVIDER in .env ----
+LLM_PROVIDERS = {  # name: (base URL, env var that holds the API key)
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
+    "openai": (None, "OPENAI_API_KEY"),
+    "custom": (os.getenv("LLM_BASE_URL"), "LLM_API_KEY"),  # Ollama, vLLM, Azure-compatible gateways...
+}
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq")
+if LLM_PROVIDER not in LLM_PROVIDERS:
+    raise SystemExit(f"LLM_PROVIDER={LLM_PROVIDER!r} — expected one of {list(LLM_PROVIDERS)}")
+LLM_BASE_URL, LLM_KEY_ENV = LLM_PROVIDERS[LLM_PROVIDER]
+LLM_API_KEY = os.getenv(LLM_KEY_ENV)
+# GROQ_* names are still read so older .env files keep working
+LLM_MODEL = os.getenv("LLM_MODEL") or os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+# LLM-as-judge for evals; a different model than LLM_MODEL reduces self-grading bias
+JUDGE_MODEL = os.getenv("JUDGE_MODEL") or os.getenv("GROQ_JUDGE_MODEL") or LLM_MODEL
 
 # Local CPU embedding model (384-dim, max 512 tokens)
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
@@ -63,7 +81,7 @@ DYNAMIC_K_MARGIN = 6.0
 
 # Context assembly (after rerank / dynamic-k, before the prompt)
 EXPAND_PARENTS = True     # parent_child index: send the parent section instead of the matched child
-DEDUP = False             # drop near-duplicate chunks (word-set overlap >= 0.9)
-MERGE_ADJACENT = False    # join neighbouring chunks of the same document into one passage
+DEDUP = True              # drop near-duplicate chunks (word-set overlap >= 0.9)
+MERGE_ADJACENT = True     # join neighbouring chunks of the same document into one passage
 COMPRESS = False          # keep only the blocks of each chunk that are similar to the question
 COMPRESS_MARGIN = 0.15    # cosine-similarity margin below the best block

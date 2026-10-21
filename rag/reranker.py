@@ -9,13 +9,14 @@ from functools import lru_cache
 from sentence_transformers import CrossEncoder
 
 from rag import config
+from rag.embedder import load_cached_first
 from rag.retrieval import RetrievedChunk
 
 
 @lru_cache(maxsize=2)
 def _model(name: str) -> CrossEncoder:
     # 512 tokens covers question + one chunk; longer inputs only slow the CPU down
-    return CrossEncoder(name, device="cpu", max_length=512)
+    return load_cached_first(CrossEncoder, name, device="cpu", max_length=512)
 
 
 def warm_up(name: str) -> None:

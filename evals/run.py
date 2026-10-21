@@ -19,16 +19,14 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from groq import APIConnectionError, APIError, InternalServerError, RateLimitError
-
 from evals.judge import judge
 from evals.metrics import mean, normalize, percentile, retrieval_scores
 from rag import config
 from rag.logger import fmt_seconds, get_logger
-from rag.embedder import count_tokens, embed_query
-from rag.pipeline import RagSettings, answer, set_max_retries
+from rag.embedder import count_tokens
+from rag.llm import APIConnectionError, APIError, InternalServerError, RateLimitError, set_max_retries
+from rag.pipeline import RagSettings, answer, warm_up
 from rag.prompts import PROMPT_STYLES, is_abstention
-from rag.reranker import warm_up as warm_up_reranker
 from rag.retrieval import LEXICAL_BACKENDS, MODES
 from rag.store import index_stats
 
@@ -268,8 +266,8 @@ def main() -> None:
     ap.add_argument("--compress", action=argparse.BooleanOptionalAction, default=config.COMPRESS)
     ap.add_argument("--compress-margin", type=float, default=config.COMPRESS_MARGIN)
     ap.add_argument("--prompt-style", choices=PROMPT_STYLES, default=config.PROMPT_STYLE)
-    ap.add_argument("--model", default=config.GROQ_MODEL)
-    ap.add_argument("--judge-model", default=config.GROQ_JUDGE_MODEL)
+    ap.add_argument("--model", default=config.LLM_MODEL)
+    ap.add_argument("--judge-model", default=config.JUDGE_MODEL)
     ap.add_argument("--retrieval-only", action="store_true", help="skip generation + judge (no LLM calls)")
     ap.add_argument("--types", help="comma-separated question types to include")
     ap.add_argument("--limit", type=int, help="only the first N questions (quick smoke run)")
@@ -301,10 +299,7 @@ def main() -> None:
           f"prompt={args.prompt_style} | top_k={args.top_k} | "
           f"model={args.model} | judge={judge_model or '-'} | index={index['meta']}")
 
-    # Load models first so question #1 isn't charged seconds of cold start (or a download)
-    embed_query("warm up")
-    if args.reranker:
-        warm_up_reranker(args.reranker)
+    warm_up(settings)  # load models first so question #1 isn't charged seconds of cold start (or a download)
     rows, failed = [], []
     for i, item in enumerate(items, 1):
         try:

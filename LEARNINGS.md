@@ -46,8 +46,8 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 
 ## TODO
 - [x] **Dynamic top-k** — done (Session 7): keep chunks within a reranker-score margin of the best one.
-- [ ] **Document ingestion for PDF/DOCX with images, using production practices** — converter (`docling`/`markitdown`) → Markdown, OCR for scanned pages, vision-LLM descriptions for diagrams, page-number + image metadata for citations, and eval questions on the converted documents. **(Next.)**
-- [ ] Context optimization: parent-child retrieval, compression (if still needed).
+- [ ] **Document ingestion for PDF/DOCX with images, using production practices** — converter (`docling`/`markitdown`) → Markdown, OCR for scanned pages, vision-LLM descriptions for diagrams, page-number + image metadata for citations, and eval questions on the converted documents. **(Next.)** Test documents ready: `data/make_sample_docs.py` → `data/raw/acmecart_*.pdf/.docx`.
+- [x] Context optimization: dedup, merge adjacent, parent-child, compression — tried (Session 8).
 - [ ] Latency & cost: caching, parallel retrieval.
 - [ ] Generation: answer verification, confidence routing.
 
@@ -71,6 +71,9 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
 | + **structure chunking** (retrieval only, no headers) | **0.92** | **1.00** | **0.943** | — | — | — | 1.36 s | ctx 758 | 31 chunks of ~144 tokens, none over 512 |
 | + structure chunking + headers (full) | **0.92** | **1.00** | **0.943** | **0.929** | 0.96 | **1.00** | 6.62 s ⚠ | **1005 in** / 52 out | citation support 1.00, false abstention 0; P95 = Groq variance |
 | + **dynamic top-k** (margin 6, full) | **0.92** | **1.00** | **0.943** | **0.964** | **0.98** | **1.00** | 1.72 s | **605 in** / 49 out | avg 2.43 chunks sent; best run so far |
+| + dedup + merge adjacent (full) | 0.96† | 1.00 | 0.973† | 0.964 | 0.98 | 1.00 | 2.74 s | 603 in / 46 out | no token saving; †merged passages, not a real ranking gain |
+| + compression, margin 0.15 (retrieval only) | 0.92 | 0.97 ❌ | — | — | — | — | — | ctx 322 (−24%) | lost evidence on both multi-hop questions |
+| parent-child, 128-token children (retrieval only) | 0.92 | 0.95 ❌ | — | — | — | — | — | ctx 368 (−13%) | children-only: Hit@1 0.80 |
 | hybrid + rerank bge-reranker-v2-m3 (retrieval only) | **0.84** | **1.00** | **0.898** | — | — | — | 14.64 s ⚠ | — | best quality, far too slow on CPU |
 
 ---
@@ -164,6 +167,35 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
   - **Fewer chunks, better answers:** prompt tokens 1005 → 605 (−40%), faithfulness 0.929 → **0.964** (best so far), correctness 0.96 → 0.98, citation support stays 1.00, no false abstentions. Less irrelevant text = less material for the LLM to extrapolate from.
   - **Caveat — tuned on the test set:** the margin was chosen on the same 28 questions it was evaluated on, and it is in MiniLM's score units. Re-tune on new data and for any other reranker (ideally on a separate dev set).
 - **Overall since the naive baseline:** Hit@1 0.56 → 0.92, faithfulness 0.929 → 0.964, prompt tokens 2480 → 605 (−76%), output tokens 155 → 49.
+- **Key takeaway (1 line):**
+
+
+### Session 8 — Context optimization, step 3: dedup, merge adjacent, parent-child, compression
+- **What I did:** Added a *context assembly* stage between retrieval and the prompt (`rag/context.py`), each step switchable in the UI and evals: **expand to parents** (parent-child index: search small children, send their parent section), **dedup** (drop chunks whose word sets overlap ≥ 90%), **merge adjacent** (neighbouring chunks of a document become one passage in reading order), **compress** (keep only the paragraphs/code blocks whose embedding similarity to the question is within a margin of the best block; mark gaps with `[...]`).
+- **Findings:**
+  - **Dedup + merge saved nothing here** (421 → 421 context tokens) — structure chunks have no overlap and the single document has no duplicate text. Faithfulness/correctness unchanged (0.964 / 0.98). These techniques pay off with overlapping fixed-size chunks or many documents repeating the same text. The Hit@1 bump (0.92 → 0.96) is an artifact: a merged passage contains its neighbour's evidence.
+  - **Compression trades evidence for tokens, and multi-hop questions pay:** margin 0.05 → 0.15 saved 57% → 24% of tokens but lost evidence (recall 0.77 → 0.97). At 0.15 both losses were multi-hop questions — similarity keeps the half that looks like the question ("for...of") and drops the other half ("for...in"). Extractive compression is risky for comparison questions.
+  - **Parent-child didn't help with already-small sections:** recall 1.00 → 0.95 for −13% tokens. It shines when parents are long (thousands of tokens) so small children give precise matches. Also, the dynamic-k margin was tuned on structure-chunk scores; children score differently and would need re-tuning.
+  - **Children-only is clearly worse (Hit@1 0.80):** small chunks are good for *matching* but too little *context* — that's exactly why parent-child sends the parent.
+  - Ops lesson: a bug made the eval skip *every* error (including a DB schema mismatch), producing 7 empty runs. Now only API/network errors are skipped; anything else stops the run, and an all-failed run saves nothing.
+- **Decision:** structure chunking + dynamic top-k remains the sweet spot. Dedup + merge are on by default (cheap, neutral here, protective for multi-document corpora); compression and parent-child stay off but available for larger/longer documents (e.g. after PDF ingestion).
+- **Key takeaway (1 line):**
+
+
+### Session 9 — Production engineering: providers, migrations, warm-up, API
+- **What I did:**
+  - **Swappable LLM provider:** one OpenAI-compatible client (`rag/llm.py`) for Groq / OpenAI / Ollama / vLLM; switch with `LLM_PROVIDER` in `.env`. Removed the Groq SDK.
+  - **Swappable vector store:** `rag/store.py` has one interface with two backends, `PgVectorStore` and `PineconeStore`; switch with `VECTOR_STORE`. Retrieval and ingest only talk to the interface. Tested Pinecone with **Pinecone Local** (docker), no account needed — same metrics as pgvector.
+  - **Alembic migrations** for the pgvector schema; ingest now only replaces data (`TRUNCATE` + insert in one transaction) instead of dropping/creating tables.
+  - **One `warm_up()`** used by the UI, the API, the CLI and the evals (vector store, embedding model, reranker, BM25 index, LLM client).
+  - **FastAPI + Swagger** (`api.py`): `/ask`, `/retrieve`, `/index`, `/ingest`, `/models`, `/health`. The request-settings schema is generated from `RagSettings`, so the API, UI and evals share one definition and its docs.
+- **Findings:**
+  - **Model loading time was mostly network, not compute:** loading cached Hugging Face models still pinged the Hub for updates — 8 s per model normally, **~62 s** on a slow network. Loading from the local cache first (download only if missing) cut warm-up from ~69 s to **~0.7 s**. Production rule: pin and pre-cache models; no network calls at startup.
+  - **`null` vs "not sent" matters in APIs:** `exclude_none` silently ignored `{"reranker": null}` (meant "turn reranking off"). `exclude_unset` keeps explicit nulls and still drops omitted fields.
+  - **SDK versions vs emulators:** Pinecone SDK 10 sends a newer index-creation payload that Pinecone Local rejects (`missing field dimension`); pinned `pinecone>=7,<8`. Test tooling can lag behind cloud APIs.
+  - **Backends differ in features, not just speed:** Pinecone has no full-text search, so `pg_fts` raises a clear error there and BM25 (in-memory) is the lexical option.
+  - **Writing migrations for an existing DB:** `IF NOT EXISTS` + matching index names let the first migration adopt the tables created before migrations existed; then downgrade/upgrade was tested from scratch.
+- **Framework decision — LangChain / LlamaIndex:** not adopted for the core pipeline. Every stage here was tuned against evals (tokenizer, RRF, reranker, dynamic-k margin, context assembly), and that needs full control and visibility; a framework would hide exactly what this project is for. Industry picture (2026): LangChain/LangGraph leads for agent orchestration and has the larger ecosystem; LlamaIndex is preferred for retrieval-heavy/document pipelines; many teams combine them. Revisit LlamaIndex/LlamaParse-style readers for the PDF/DOCX ingestion step, and LangGraph if this grows into an agent.
 - **Key takeaway (1 line):**
 
 ---

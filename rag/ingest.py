@@ -1,4 +1,4 @@
-"""Load documents -> chunks -> embed -> store in Postgres (pgvector).
+"""Load documents -> chunks -> embed -> store in the vector store (pgvector or Pinecone, see .env).
 
   python -m rag.ingest                                  # defaults from config.py
   python -m rag.ingest --chunking fixed_words --size 300 --overlap 50
@@ -14,7 +14,7 @@ from rag import config
 from rag.chunking import STRATEGIES, chunk_fixed, chunk_parent_child, chunk_structure
 from rag.embedder import count_tokens, embed_passages
 from rag.logger import fmt_seconds, get_logger
-from rag.store import get_conn, reset_schema
+from rag.store import get_store
 
 log = get_logger("ingest")
 
@@ -52,24 +52,21 @@ def build_index(chunking: str = config.CHUNKING,
 
     tokens = [count_tokens(c.text) for c in chunks]
     meta = {
+        "docs": len(docs), "chunks": len(chunks), "vector_store": config.VECTOR_STORE,
         "chunking": chunking, **params, "embed_model": config.EMBED_MODEL,
         "avg_tokens": round(sum(tokens) / len(tokens)), "max_tokens_seen": max(tokens),
         # Chunks over 512 tokens get silently truncated by the embedder and the rerankers
         "chunks_over_512": sum(n > 512 for n in tokens),
         "built_at": datetime.now().isoformat(),  # lets in-memory indexes (BM25) detect a re-index
     }
-    reset_schema(dim=vectors.shape[1], meta=meta)
-    with get_conn().cursor() as cur:
-        cur.executemany(
-            f"""INSERT INTO {config.TABLE} (chunk_id, source, content, embedding, parent_id, parent_content)
-                VALUES (%s, %s, %s, %s, %s, %s)""",
-            [(c.chunk_id, c.source, c.text, vec, c.parent_id, c.parent_text) for c, vec in zip(chunks, vectors)],
-        )
+    get_store().replace_all([(c.chunk_id, c.source, c.text, c.parent_id, c.parent_text) for c in chunks],
+                            vectors, meta)
 
-    stats = {"docs": len(docs), "chunks": len(chunks), **{k: v for k, v in meta.items() if k != "built_at"},
+    stats = {**{k: v for k, v in meta.items() if k != "built_at"},
              "seconds": round(time.perf_counter() - t, 3)}
     log.info("ingest | %s", stats)
-    print(f"Indexed {stats['docs']} docs -> {stats['chunks']} chunks ({chunking}) in {fmt_seconds(stats['seconds'])} | "
+    print(f"Indexed {stats['docs']} docs -> {stats['chunks']} chunks ({chunking}) into {config.VECTOR_STORE} "
+          f"in {fmt_seconds(stats['seconds'])} | "
           f"tokens/chunk avg {meta['avg_tokens']}, max {meta['max_tokens_seen']}, over 512: {meta['chunks_over_512']}")
     return stats
 
