@@ -51,17 +51,18 @@ Figure 2: P95 latency per endpoint.
 - ⚠ Webhooks are signed with HMAC-SHA256; reject any request whose signature does not match.
 
 <!-- page 3 -->
-### 📰 **Release notes** 
+## 📰 Release notes
 
-#### **v2.4 (June)** 
+**v2.3 (March)**
 
-#### **v2.3 (March)** 
+Added cursor-based pagination to all list endpoints and deprecated offset pagination. Offset pagination will be removed in v3.0.
 
-Added cursor-based pagination to all list endpoints and deprecated offset pagination. Offset pagination will be removed in v3.0. 
+Introduced the `order.updated` webhook so clients no longer need to poll.
 
-Introduced the `order.updated` webhook so clients no longer need to poll. 
 
-Payments moved to a dedicated service, which explains the higher latency of `POST /payments` . Added partial refunds through `POST /refunds` with an `amount` field. 
+**v2.4 (June)**
+
+Payments moved to a dedicated service, which explains the higher latency of `POST` `/payments` . Added partial refunds through `POST /refunds` with an `amount` field.
 
 🎉 The sandbox environment now resets every Sunday at 00:00 UTC.
 

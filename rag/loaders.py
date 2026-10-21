@@ -93,14 +93,68 @@ def _strip_repeated_lines(pages: list[str], min_share: float = 0.6) -> list[str]
     return ["\n".join(line for line in p.splitlines() if norm(line) not in repeated) for p in pages]
 
 
+def is_multi_column(page, min_blocks: int = 2) -> bool:
+    """True when a page's text sits in two side-by-side columns.
+
+    Detected from the text blocks themselves: a single-column page has everything starting near the
+    left margin, while a two-column page also has blocks starting past the middle, overlapping the
+    first column vertically. (Headers and footers span the full width, so they never trigger this.)
+    """
+    blocks = [b for b in page.get_text("blocks") if b[6] == 0 and b[4].strip()]
+    middle = page.rect.width / 2
+    left = [b for b in blocks if b[2] <= middle * 1.1]     # ends before the middle
+    right = [b for b in blocks if b[0] >= middle * 0.9]    # starts after it
+    if len(left) < min_blocks or len(right) < min_blocks:
+        return False
+    # Columns must sit beside each other, not merely above and below
+    return any(a[1] < b[3] and b[1] < a[3] for a in left for b in right)
+
+
+_UNDERLINE_RE = re.compile(r"</?u>")
+
+
+def _normalise_column_page(text: str) -> str:
+    """Make a column-ordered page match the layout path's formatting.
+
+    The older path marks headers/footers with <u>…</u> and keeps the PDF's hard line breaks inside
+    a paragraph, so narrow columns arrive as many short lines. Both would otherwise survive into
+    the chunks: the tags as noise, the breaks as text that no longer matches the source wording.
+    """
+    text = _UNDERLINE_RE.sub("", text)
+    out = []
+    for para in text.split("\n\n"):
+        lines = [line.strip() for line in para.splitlines() if line.strip()]
+        if not lines:
+            continue
+        # Headings and list items keep their own lines; prose is re-joined into one paragraph
+        joined = lines[0] if len(lines) == 1 or lines[0].startswith(("#", "-", "*", "|")) \
+            else " ".join(lines)
+        out.append(joined if len(lines) == 1 or not joined.startswith(("#", "-", "*", "|"))
+                   else "\n".join(lines))
+    return "\n\n".join(out)
+
+
 def load_pdf(path: Path, image_mode: str) -> str:
     import pymupdf
     import pymupdf4llm
 
     doc = pymupdf.open(path)
+    # The layout path handles OCR and tables, but reads multi-column pages across the columns:
+    # both headings first, then both bodies, which silently attaches text to the wrong heading.
+    # The older "rag" path follows the columns, so use it for the pages that need it.
+    multi_column = {i for i, page in enumerate(doc) if is_multi_column(page)}
+    column_pages = (pymupdf4llm.helpers.pymupdf_rag.to_markdown(
+        doc, pages=sorted(multi_column), page_chunks=True, show_progress=False) if multi_column else [])
+    by_number = dict(zip(sorted(multi_column), column_pages, strict=True))
+    if multi_column:
+        log.info("pdf | %s | column-ordered pages: %s", path.name, sorted(n + 1 for n in multi_column))
+
     pages = []
-    for page_md, page in zip(pymupdf4llm.to_markdown(doc, page_chunks=True, show_progress=False), doc, strict=False):
-        text = page_md["text"]
+    for number, (page_md, page) in enumerate(
+            zip(pymupdf4llm.to_markdown(doc, page_chunks=True, show_progress=False), doc, strict=False)):
+        text = by_number.get(number, page_md)["text"]
+        if number in multi_column:
+            text = _normalise_column_page(text)
         # Pictures, top to bottom, line up with pymupdf4llm's picture-text blocks (also top to bottom)
         images = sorted((i for i in page.get_image_info(xrefs=True) if i["xref"]), key=lambda i: i["bbox"][1])
         def replace(m: re.Match, blocks=iter(images)) -> str:

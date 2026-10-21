@@ -78,7 +78,7 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 ## TODO
 - [x] **Dynamic top-k** — done (Session 7): keep chunks within a reranker-score margin of the best one.
 - [x] **Document ingestion for PDF/DOCX with images** — done (Session 10).
-- [ ] **PDF two-column reading order** — pymupdf4llm put v2.4's content under the v2.3 heading. Options: a layout model (docling), PyMuPDF column detection, or a vision pass over pages that look multi-column.
+- [x] **PDF two-column reading order** — fixed (Session 13): multi-column pages are detected from their text blocks and routed through pymupdf4llm's column-following path.
 - [x] **Excel / spreadsheets** — done (Session 11): pandas ETL → Postgres `sheets` schema + sheet cards in the index, with a router to read-only text-to-SQL.
 - [x] Context optimization: dedup, merge adjacent, parent-child, compression — tried (Session 8).
 - [x] **Refactoring pass** — done (Session 12); see "Refactoring plan" below for the audit.

@@ -8,8 +8,8 @@ golden_docs   recall@5               1.000
 golden_docs   hit@1                  0.947
 golden_docs   hit@3                  1.000
 golden_docs   mrr                    0.974
-golden_docs   avg_chunks_sent        1.286
-golden_docs   avg_context_tokens     217.667
+golden_docs   avg_chunks_sent        1.190
+golden_docs   avg_context_tokens     205.000
 golden_sheets   recall@5               1.000
 golden_sheets   hit@1                  1.000
 golden_sheets   hit@3                  1.000
