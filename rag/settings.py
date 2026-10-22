@@ -67,6 +67,12 @@ class RagSettings:
     sql_routing: bool = _opt(config.SQL_ROUTING,
                              "Route aggregation questions about spreadsheets to text-to-SQL instead of retrieval.",
                              group="Generation")
+    verify_answers: bool = _opt(config.VERIFY_ANSWERS,
+                                "Check each cited sentence against the passage it cites (local, no extra LLM call).",
+                                group="Generation")
+    use_cache: bool = _opt(config.CACHE_ENABLED,
+                           "Reuse a cached answer for an identical question and settings.",
+                           group="Query")
     # Free-form text: a CLI flag would be unusable, and the UI needs a text area
     system_prompt: str | None = _opt(None, "Custom system prompt; null = the prompt style's default.",
                                      group="Generation", ui="textarea", cli=False)

@@ -14,7 +14,7 @@ import argparse
 import json
 import sys
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from evals.judge import judge
@@ -97,6 +97,9 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
         missing = [v for v in item["must_contain"] if _normalize_number(v) not in _normalize_number(res.answer)]
         row["values_ok"] = not missing
         row["missing_values"] = missing
+    if res.verification:
+        row["verified"] = res.verification["verified"]
+        row["unsupported"] = res.verification["unsupported"]
     if res.answer is not None:
         row["citations"] = res.citations
         row["abstained_rule"] = is_abstention(res.answer)  # exact "I don't know" sentence (grounded prompt)
@@ -142,6 +145,11 @@ def main() -> None:
     items = items[:args.limit] if args.limit else items
 
     settings = settings_from_args(args)
+    if settings.use_cache:
+        # An eval must measure the pipeline, not the cache: a second run would otherwise report
+        # 0 ms and the previous run's answers, hiding whatever change is being evaluated.
+        settings = replace(settings, use_cache=False)
+        print("Cache disabled for this run (evals measure the pipeline, not cache hits).")
     judge_model = None if args.retrieval_only else args.judge_model
     index = index_stats()
     mode = "retrieval_only" if args.retrieval_only else "full"

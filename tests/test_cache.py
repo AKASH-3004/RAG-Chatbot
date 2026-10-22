@@ -1,0 +1,63 @@
+"""Characterization tests for the shared query cache.
+
+The risk a cache adds is serving a stale or wrong answer, so the key — what counts as "the same
+question" — matters more than the speed. These pin that.
+"""
+from dataclasses import dataclass
+
+import pytest
+
+from rag import cache
+from rag.settings import RagSettings
+
+
+@dataclass
+class _Settings:
+    top_k: int = 5
+    model: str = "m"
+
+
+class TestMakeKey:
+    def test_same_inputs_give_the_same_key(self):
+        a = cache.make_key("answer", "q?", _Settings())
+        b = cache.make_key("answer", "q?", _Settings())
+        assert a == b
+
+    def test_surrounding_whitespace_is_ignored(self):
+        assert cache.make_key("answer", "  q?  ", _Settings()) == cache.make_key("answer", "q?", _Settings())
+
+    def test_different_question(self):
+        assert cache.make_key("answer", "a?", _Settings()) != cache.make_key("answer", "b?", _Settings())
+
+    def test_different_settings_are_a_different_question(self):
+        """Same words, different top_k, different answer — so it must not share a cache entry."""
+        assert cache.make_key("answer", "q?", _Settings(top_k=5)) != \
+               cache.make_key("answer", "q?", _Settings(top_k=3))
+
+    def test_a_re_ingest_invalidates_entries(self):
+        """The index build time is part of the key, so new content never returns an old answer."""
+        assert cache.make_key("answer", "q?", _Settings(), "2026-01-01") != \
+               cache.make_key("answer", "q?", _Settings(), "2026-01-02")
+
+    def test_retrieval_and_answer_are_separate_namespaces(self):
+        assert cache.make_key("retrieval", "q?", _Settings()) != cache.make_key("answer", "q?", _Settings())
+
+    def test_works_with_the_real_settings_dataclass(self):
+        assert cache.make_key("answer", "q?", RagSettings()).startswith(f"rag:{cache.SCHEMA_VERSION}:answer:")
+
+
+@pytest.mark.skipif(not cache.available(), reason="Redis not reachable")
+class TestRoundTrip:
+    def test_stores_and_returns_a_value(self):
+        key = cache.make_key("answer", "round trip test", _Settings())
+        cache.set(key, {"answer": "cached"}, ttl_s=30)
+        assert cache.get(key) == {"answer": "cached"}
+
+    def test_missing_key_is_a_miss(self):
+        assert cache.get("rag:v1:answer:definitely-not-stored") is None
+
+    def test_corrupt_entry_is_dropped_rather_than_raised(self):
+        key = "rag:v1:answer:corrupt-test"
+        cache._client().setex(key, 30, "{not json")
+        assert cache.get(key) is None
+        assert cache._client().get(key) is None  # removed, so the next call recomputes

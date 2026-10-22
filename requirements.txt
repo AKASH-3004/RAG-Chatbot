@@ -11,6 +11,8 @@ python-docx>=1.1
 pandas>=2.2
 openpyxl>=3.1
 tabulate>=0.9
+# Shared query cache (optional at runtime: the app falls back to no caching)
+redis>=5.0
 # Vector stores
 psycopg[binary]>=3.2
 pgvector>=0.3

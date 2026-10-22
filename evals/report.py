@@ -34,6 +34,9 @@ def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
             problems.append(f"wrong route: took {r['route']}")
         if r.get("values_ok") is False:
             problems.append(f"answer missing expected value(s): {r['missing_values']}")
+        if r.get("verified") is False:
+            problems.append(f"verifier flagged {len(r['unsupported'])} unsupported sentence(s): "
+                            f"{[u['sentence'][:60] for u in r['unsupported']]}")
         j = r.get("judge", {})
         if "error" in j:
             problems.append(f"judge error: {j['error']}")

@@ -158,6 +158,30 @@
         }
       }
     },
+    "/cache": {
+      "delete": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Clear the shared query cache",
+        "description": "Drop every cached answer. Rarely needed \u2014 a re-ingest invalidates entries on its own,\nbecause the index build time is part of the cache key.",
+        "operationId": "clear_cache_cache_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Clear Cache Cache Delete"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/models": {
       "get": {
         "tags": [
@@ -613,6 +637,30 @@
             ],
             "title": "Sql Routing",
             "description": "Route aggregation questions about spreadsheets to text-to-SQL instead of retrieval."
+          },
+          "verify_answers": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verify Answers",
+            "description": "Check each cited sentence against the passage it cites (local, no extra LLM call)."
+          },
+          "use_cache": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Cache",
+            "description": "Reuse a cached answer for an identical question and settings."
           },
           "system_prompt": {
             "anyOf": [

@@ -3,16 +3,16 @@ import json
 import time
 from dataclasses import asdict, dataclass, field
 
-from rag import config, llm
+from rag import cache, config, llm
 from rag.context import compress, dedup, expand_to_parents, merge_adjacent
 from rag.embedder import embed_query
 from rag.logger import fmt_seconds, get_logger, log_query
-from rag.prompts import build_messages, parse_citations
+from rag.prompts import build_messages, is_abstention, parse_citations, verify_answer
 from rag.reranker import rerank
 from rag.reranker import warm_up as warm_up_reranker
 from rag.retrieval import MODES, RetrievedChunk, bm25_index, dense_search, lexical_search, rrf_fuse
 from rag.settings import RagSettings
-from rag.store import get_store
+from rag.store import get_store, index_meta
 
 log = get_logger("pipeline")
 
@@ -27,6 +27,8 @@ class RagResult:
     timings_s: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)
     citations: dict = field(default_factory=dict)   # {"cited": [chunk_id...], "invalid": [n...]}
+    # {"verified": bool, "unsupported": [...]} — empty when verification is off or not applicable
+    verification: dict = field(default_factory=dict)
     route: str = "retrieval"                        # "retrieval" or "sql"
     sql: dict = field(default_factory=dict)         # text-to-SQL route: {"query": ..., "rows": [...]}
 
@@ -165,6 +167,15 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
     settings = settings or RagSettings()
     timings = {}
 
+    cache_key = cache.make_key("answer" if generate_answer else "retrieval", question, settings,
+                               index_meta().get("built_at")) if settings.use_cache else None
+    if cache_key and (hit := cache.get(cache_key)):
+        result = _result_from_cache(question, settings, hit)
+        log.info("cache hit | q=%r", question)
+        if log_trace:
+            _log(result, generate_answer, None)
+        return result
+
     if generate_answer and settings.sql_routing:
         from rag.sheets import should_use_sql
 
@@ -180,6 +191,8 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
             else:
                 timings["total_s"] = sum(timings.values())
                 result.timings_s = {k: round(v, 4) for k, v in timings.items()}
+                if cache_key:
+                    cache.set(cache_key, _result_to_cache(result))
                 if log_trace:
                     _log(result, True, error)
                 return result
@@ -195,6 +208,13 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
                                                    settings.max_tokens)
             timings["generation_s"] = time.perf_counter() - t
             result.citations = parse_citations(result.answer, chunks)
+            if settings.verify_answers and not is_abstention(result.answer):
+                t = time.perf_counter()
+                result.verification = verify_answer(result.answer, chunks)
+                timings["verify_s"] = time.perf_counter() - t
+                if not result.verification["verified"]:
+                    log.warning("unsupported claims | q=%r | %s", question,
+                                [u["sentence"][:80] for u in result.verification["unsupported"]])
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
         log.exception("Generation failed for question=%r", question)
@@ -202,8 +222,34 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
     finally:
         timings["total_s"] = sum(timings.values())
         result.timings_s = {k: round(v, 4) for k, v in timings.items()}
+        if cache_key and not error:
+            cache.set(cache_key, _result_to_cache(result))
         if log_trace:
             _log(result, generate_answer, error)
+    return result
+
+
+def _result_to_cache(result: RagResult) -> dict:
+    """The parts of a result worth storing. `messages` is left out: it is large, reconstructable,
+    and only useful for debugging the request that produced it."""
+    return {
+        "answer": result.answer,
+        "chunks": [asdict(c) for c in result.chunks],
+        "citations": result.citations,
+        "verification": result.verification,
+        "usage": result.usage,
+        "route": result.route,
+        "sql": result.sql,
+        "timings_s": result.timings_s,
+    }
+
+
+def _result_from_cache(question: str, settings: RagSettings, data: dict) -> RagResult:
+    result = RagResult(question, data["answer"], [RetrievedChunk(**c) for c in data["chunks"]], settings)
+    result.citations, result.verification = data["citations"], data["verification"]
+    result.usage, result.route, result.sql = data["usage"], data["route"], data["sql"]
+    # Keep what the work originally cost, and record that this time it cost a cache lookup
+    result.timings_s = {**data["timings_s"], "cached": True, "total_s": 0.0}
     return result
 
 
@@ -224,6 +270,7 @@ def _log(result: RagResult, generated: bool, error: str | None) -> None:
         "timings_s": result.timings_s,
         "usage": result.usage,
         "citations": result.citations,
+        "verification": result.verification,
         "route": result.route,
         "sql": result.sql.get("query"),
     })

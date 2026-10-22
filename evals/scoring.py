@@ -47,6 +47,13 @@ def summarize(rows: list[dict], k: int) -> dict:
         # Answerable questions where the system wrongly refused
         s["false_abstention"] = mean([float(r["judge"]["abstained"]) for r in ans_j])
         s["judge_errors"] = len(rows) - len(judged)
+        # Does the local verifier agree with the judge? A flag on a correct answer is a false
+        # alarm; a correct answer the verifier passed is the normal case.
+        checked = [r for r in judged if "verified" in r]
+        if checked:
+            s["verification_flag_rate"] = mean([float(not r["verified"]) for r in checked])
+            correct = [r for r in checked if r["judge"]["correctness"] == "correct"]
+            s["verification_false_alarms"] = mean([float(not r["verified"]) for r in correct]) if correct else None
     # Citations: only answerable questions where the model actually answered (didn't say "I don't know")
     answered = [r for r in rows if "recall" in r and "citations" in r and not r["abstained_rule"]]
     if answered:

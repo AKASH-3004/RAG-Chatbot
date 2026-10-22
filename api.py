@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, create_model
 
-from rag import config
+from rag import cache, config
 from rag.chunking import STRATEGIES
 from rag.embedder import embed_cache_info
 from rag.ingest import IngestOptions, build_index
@@ -154,6 +154,13 @@ def ingest(req: IngestRequest) -> dict:
                                      child_tokens=req.child_tokens, headers=req.headers))
 
 
+@app.delete("/cache", tags=["System"], summary="Clear the shared query cache")
+def clear_cache() -> dict:
+    """Drop every cached answer. Rarely needed — a re-ingest invalidates entries on its own,
+    because the index build time is part of the cache key."""
+    return {"cleared": cache.clear()}
+
+
 @app.get("/models", tags=["System"], summary="LLM models available to the configured provider")
 def models() -> list[str]:
     return list_models()
@@ -168,6 +175,7 @@ def health(request: Request) -> dict:
         "llm_model": config.LLM_MODEL,
         "warm_up_s": request.app.state.warm_up_s,
         "embed_cache": embed_cache_info()._asdict(),
+        "query_cache": cache.stats(),
     }
 
 

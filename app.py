@@ -240,6 +240,8 @@ with tab_ask:
         if result.timings_s.get("rerank_s") == 0.0 and result.settings.reranker:
             st.caption("Reranker skipped: dense and lexical retrieval agreed on the leading chunks.")
         st.caption(f"Query-embedding cache: {cache.hits} hits / {cache.hits + cache.misses} lookups.")
+        if result.timings_s.get("cached"):
+            st.success("Served from the shared cache — the timings below are the original run's.")
         if result.settings.reranker and result.settings.dynamic_k:
             st.caption(f"Dynamic top-k: sent {len(result.chunks)} of up to {result.settings.top_k} chunks "
                        f"(score within {result.settings.dynamic_k_margin} of the best).")

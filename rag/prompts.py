@@ -58,5 +58,46 @@ def parse_citations(answer: str, chunks: list[RetrievedChunk]) -> dict:
     }
 
 
+# A sentence the model wrote: splitting on ".!?" is crude, but verification only needs to know
+# roughly which span a citation belongs to, not to parse grammar.
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+# Words that carry meaning; everything shorter is noise for an overlap check
+_CONTENT_WORD = re.compile(r"[a-z0-9_.?%/-]{3,}")
+
+
+def _content_words(text: str) -> set[str]:
+    return set(_CONTENT_WORD.findall(_CODE_RE.sub(" ", text.lower())))
+
+
+def verify_answer(answer: str, chunks: list[RetrievedChunk], min_overlap: float = 0.5) -> dict:
+    """Check each cited sentence against the passage it cites.
+
+    A cheap, local check — no second LLM call — that catches the failure grounded prompting does
+    not: a sentence that cites [2] but says something [2] does not contain. It compares content
+    words, so it flags claims built from the model's own knowledge while tolerating paraphrase.
+
+    Returns the unsupported sentences and a `verified` flag. Deliberately conservative: sentences
+    without a citation are not judged here (the model often writes a linking sentence), and the
+    threshold is overlap, not entailment, so this is a smoke alarm, not a judge.
+    """
+    numbered = dict(enumerate(chunks, 1))
+    unsupported = []
+    for sentence in _SENTENCE_SPLIT.split(answer or ""):
+        cited = [int(n) for n in _CITATION_RE.findall(sentence)]
+        if not cited:
+            continue
+        claim = _content_words(sentence) - {str(n) for n in cited}
+        if not claim:
+            continue
+        supported = set()
+        for n in cited:
+            if n in numbered:
+                supported |= _content_words(numbered[n].text)
+        overlap = len(claim & supported) / len(claim)
+        if overlap < min_overlap:
+            unsupported.append({"sentence": sentence.strip(), "cited": cited, "overlap": round(overlap, 2)})
+    return {"verified": not unsupported, "unsupported": unsupported}
+
+
 def is_abstention(answer: str | None) -> bool:
     return bool(answer) and ABSTAIN_SENTENCE.lower().rstrip(".") in answer.lower()

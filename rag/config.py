@@ -11,9 +11,18 @@ DATA_DIR = ROOT / "data" / "raw"
 PROCESSED_DIR = ROOT / "data" / "processed"
 IMAGE_CACHE_DIR = ROOT / "data" / ".cache" / "images"
 
+# ---- Shared query cache (Redis; falls back to no caching when unreachable) ----
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CACHE_ENABLED = os.getenv("CACHE_ENABLED", "1") not in ("0", "false", "False")
+CACHE_TTL_S = int(os.getenv("CACHE_TTL_S", "3600"))   # answers go stale after a re-ingest anyway
+CACHE_TIMEOUT_S = 1.0                                 # never let a slow cache delay a query
+
 # ---- Latency & cost ----
 # Query-embedding cache: the same question is embedded once (see rag/embedder.embed_query)
 EMBED_CACHE_SIZE = 512
+# Verify cited sentences against their passages after generation (local word-overlap check)
+VERIFY_ANSWERS = True
+
 # Skip the reranker when dense and lexical retrieval already agree on the best chunk
 SELECTIVE_RERANK = True
 

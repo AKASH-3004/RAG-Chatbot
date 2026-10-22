@@ -46,8 +46,8 @@ Do this first, every time — it is not optional:
 ## Layout
 - `rag/` — pipeline: `config`, `settings` (RagSettings: one declaration the API, CLI and UI
   generate themselves from), `llm` (provider-agnostic chat), `store` (vector-store backends),
-  `loaders` (any format → Markdown), `chunking`, `embedder`, `retrieval`, `reranker`, `context`,
-  `prompts`, `ingest`, `pipeline`, `logger`.
+  `cache` (shared Redis query cache), `loaders` (any format → Markdown), `chunking`, `embedder`,
+  `retrieval`, `reranker`, `context`, `prompts`, `ingest`, `pipeline`, `logger`.
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),
   `markdown` (→ sheet cards for the index), `sql` (text-to-SQL + routing).
 - `app.py` — Streamlit testing UI · `api.py` — FastAPI (Swagger at `/docs`) · `ask.py` — CLI.

@@ -301,7 +301,36 @@ column -s, -t < evals/results/history.csv | less -S     # view history as a tabl
 
 ---
 
-## 6. Logs
+## 6. Caching (Redis)
+
+Answers and retrieved chunks are cached in Redis, keyed by the question, **the settings** and the
+index build time — so a different `top_k` or a re-ingest never returns a stale answer.
+
+```bash
+redis-server                      # or: sudo systemctl start redis
+```
+```bash
+# .env
+REDIS_URL=redis://localhost:6379/0
+# CACHE_ENABLED=0     # turn it off entirely
+# CACHE_TTL_S=3600
+```
+**Redis is optional.** If it is unreachable the app logs one warning and runs uncached — nothing
+fails. Evals always run with the cache off, so they measure the pipeline rather than cache hits.
+
+```bash
+curl -s localhost:8000/health | python3 -m json.tool   # query_cache stats
+curl -X DELETE localhost:8000/cache                    # clear it (rarely needed)
+```
+
+Not cached, on purpose: models and the BM25 index (per-process by nature), and **similar**
+questions. Semantic caching can serve a confidently wrong answer when the similarity threshold is
+off — "var vs let scope" and "var vs let hoisting" embed almost identically but need different
+answers — so it would need its own eval before becoming a default.
+
+---
+
+## 7. Logs
 
 | File | Content |
 |---|---|
@@ -316,7 +345,7 @@ grep ERROR logs/rag.log                       # find failures
 
 ---
 
-## 7. Spreadsheets (text-to-SQL)
+## 8. Spreadsheets (text-to-SQL)
 
 Aggregation questions ("total revenue by region", "how many orders in March") cannot be answered by
 retrieval — the answer is computed from every row, not found in one. So `.xlsx` ingestion writes real
@@ -345,7 +374,7 @@ pipeline falls back to normal retrieval.
 
 ---
 
-## 8. Pinecone Local (test Pinecone without an account)
+## 9. Pinecone Local (test Pinecone without an account)
 
 ```bash
 # start (first run pulls the image)
@@ -363,7 +392,7 @@ and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in me
 
 ---
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Problem | Fix |
 |---|---|

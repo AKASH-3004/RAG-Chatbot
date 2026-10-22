@@ -5,7 +5,7 @@ in code (`numbers[0]`) look exactly like citation markers.
 """
 import pytest
 
-from rag.prompts import ABSTAIN_SENTENCE, build_messages, is_abstention, parse_citations
+from rag.prompts import ABSTAIN_SENTENCE, build_messages, is_abstention, parse_citations, verify_answer
 from rag.retrieval import RetrievedChunk
 
 CHUNKS = [RetrievedChunk(f"doc::{i}", "doc", f"body {i}", 1.0) for i in range(1, 4)]
@@ -74,3 +74,40 @@ class TestBuildMessages:
     def test_unknown_style_is_rejected(self):
         with pytest.raises(ValueError, match="Unknown prompt style"):
             build_messages("q?", CHUNKS, "freeform")
+
+
+class TestVerifyAnswer:
+    CHUNKS = [
+        RetrievedChunk("d::1", "d", "The API Gateway rate limit is 100 requests per minute.", 1.0),
+        RetrievedChunk("d::2", "d", "Tokens are issued by the Auth Service on login.", 1.0),
+    ]
+
+    def test_supported_sentence_passes(self):
+        result = verify_answer("The rate limit is 100 requests per minute [1].", self.CHUNKS)
+        assert result == {"verified": True, "unsupported": []}
+
+    def test_claim_absent_from_the_cited_passage_is_flagged(self):
+        """The failure grounded prompting does not catch: a real citation on an invented claim."""
+        result = verify_answer("Redis caches responses for five minutes [2].", self.CHUNKS)
+        assert not result["verified"]
+        assert result["unsupported"][0]["cited"] == [2]
+
+    def test_only_the_offending_sentence_is_reported(self):
+        answer = "The rate limit is 100 requests per minute [1]. JWTs expire after 15 minutes [2]."
+        result = verify_answer(answer, self.CHUNKS)
+        assert len(result["unsupported"]) == 1
+        assert "JWTs expire" in result["unsupported"][0]["sentence"]
+
+    def test_paraphrase_is_tolerated(self):
+        """Word overlap, not entailment — rewording must not trip the alarm."""
+        assert verify_answer("Requests are limited to 100 per minute [1].", self.CHUNKS)["verified"]
+
+    def test_sentences_without_a_citation_are_not_judged(self):
+        """The model often writes a linking sentence; grounded prompting already requires citations."""
+        assert verify_answer("Here is a summary. The rate limit is 100 per minute [1].", self.CHUNKS)["verified"]
+
+    def test_answer_with_no_citations_at_all(self):
+        assert verify_answer("The rate limit is 100 per minute.", self.CHUNKS)["verified"]
+
+    def test_empty_answer(self):
+        assert verify_answer("", self.CHUNKS)["verified"]

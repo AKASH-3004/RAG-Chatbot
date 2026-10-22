@@ -83,7 +83,9 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 - [x] Context optimization: dedup, merge adjacent, parent-child, compression — tried (Session 8).
 - [x] **Refactoring pass** — done (Session 12); see "Refactoring plan" below for the audit.
 - [x] **Latency & cost** — done (Session 14): query-embedding cache + selective reranking. Parallel retrieval measured and rejected (dense + lexical together are 3 ms).
-- [ ] Generation: answer verification, confidence routing.
+- [x] **Generation: answer verification** — done (Session 15): local cited-sentence check, no extra LLM call.
+- [ ] Confidence routing — measured and **not** implemented: retrieval score does not predict answer quality here (correct answers median 4.04, wrong ones 5.34, ranges overlapping).
+- [ ] Semantic caching — needs its own eval to tune a similarity threshold before it can be safe.
 
 
 ---
@@ -377,6 +379,35 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
   - **A heuristic needs a reason to stop, not just a reason to start.** "They agree on #1" was the
     attractive rule; "they agree up to position N" is the correct one, and only the eval failure
     list showed the difference.
+- **Key takeaway (1 line):**
+
+
+### Session 15 — Shared cache and answer verification
+- **Redis for the cache that needs to be shared, `lru_cache` for the rest.** The deciding argument
+  is not speed (a Redis round trip ≈ 1 ms, about what re-embedding a query costs) but **scope**:
+  `functools.lru_cache` lives in one process, so four uvicorn workers keep four caches and a
+  repeated question usually misses. Models and the BM25 index stay in-process — they are
+  unserialisable or per-worker by nature.
+- **The cache key is the interesting part.** It covers the question, **the full settings** and the
+  index build time. Without the settings, the same words with a different `top_k` would return the
+  wrong answer; without the build time, a re-ingest would keep serving answers about content that
+  no longer exists. Both are tested.
+- **Degrading beats failing:** every cache operation falls back to a miss, so an unreachable Redis
+  logs one warning and the pipeline runs exactly as before.
+- **Evals force the cache off.** Otherwise a second run reports 0 ms and the previous run's
+  answers — the measurement would hide the change being measured.
+- **Semantic caching deliberately left out.** It is the attractive version (reuse a *similar*
+  question's answer) and the vendor numbers are good, but a mis-tuned threshold serves a
+  confidently wrong answer. In this corpus "var vs let scope" and "var vs let hoisting" embed
+  almost identically and need different answers, so it needs an eval of its own first.
+- **Answer verification without a second LLM call:** each cited sentence is compared, by content
+  words, against the passage it cites. It catches the failure grounded prompting does not — a real
+  citation attached to an invented claim — in ~0 ms, and tolerates paraphrase because it measures
+  overlap rather than entailment. A smoke alarm, not a judge.
+- **Confidence routing measured, then dropped.** The plan was to escalate when retrieval looked
+  weak. Across 42 judged answers the top retrieval score was *higher* for wrong answers (median
+  5.34) than for correct ones (4.04), with overlapping ranges — the signal does not exist here, so
+  building the router would have been building on noise.
 - **Key takeaway (1 line):**
 
 ---
