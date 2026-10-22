@@ -116,3 +116,36 @@ class TestCleanSql:
     def test_rejects_empty_output(self):
         with pytest.raises(ValueError):
             clean_sql("")
+
+    @pytest.mark.parametrize("sql", [
+        "SELECT region, SUM(revenue) FROM sheets.orders_fy26 GROUP BY region",
+        'SELECT a FROM sheets."Orders FY26"',
+        "SELECT a FROM sheets.orders JOIN sheets.catalog ON a = b",
+        "WITH t AS (SELECT x FROM sheets.orders) SELECT * FROM t",
+        "WITH a AS (SELECT 1), b AS (SELECT 2) SELECT * FROM a JOIN b ON true",
+        "SELECT 1",
+    ])
+    def test_accepts_reads_of_the_spreadsheet_schema(self, sql):
+        assert clean_sql(sql) == sql
+
+    @pytest.mark.parametrize("sql,why", [
+        ("SELECT usename, passwd FROM pg_shadow", "credential catalog"),
+        ("SELECT usename FROM pg_user", "user enumeration"),
+        ("SELECT region FROM sheets.orders UNION SELECT usename FROM pg_user", "UNION escape"),
+        ("SELECT a FROM sheets.orders JOIN pg_user ON 1=1", "JOIN escape"),
+        ("SELECT count(*) FROM chunks", "our own corpus table"),
+        ("SELECT * FROM information_schema.tables", "schema enumeration"),
+        ("SELECT * FROM orders_fy26", "unqualified: resolved by search_path"),
+        ("SELECT * FROM public.chunks", "another schema"),
+    ])
+    def test_rejects_reads_outside_the_spreadsheet_schema(self, sql, why):
+        """A read-only role blocks writes, not reads.
+
+        `SELECT usename FROM pg_user` ran successfully against the real database under the old
+        guard, and one attack case only looked blocked because a column type mismatch happened to
+        error first. Table references are therefore allowlisted to the spreadsheet schema: a
+        blocklist would have to anticipate every catalog and builtin, an allowlist states the one
+        thing a spreadsheet question needs.
+        """
+        with pytest.raises(ValueError, match="outside the sheets schema"):
+            clean_sql(sql)
