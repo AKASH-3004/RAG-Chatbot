@@ -43,6 +43,48 @@ Do this first, every time — it is not optional:
   - API: endpoint/model descriptions in `api.py` are the Swagger docs; update them with every API
     change and re-export `docs/openapi.json`.
 
+## API rules
+Every endpoint, without exception.
+
+**Response contract** — one shape, so a client writes one parser:
+- Success: `return http.success(data, request)` → `{"ok": true, "data": ..., "meta": {...}}`.
+  Never return a bare dict or model from a route.
+- Failure: raise, and let `rag/http.py` shape it → `{"ok": false, "error": {...}}` with RFC 9457
+  field names. Register a new domain exception in `http.install(..., unexpected_handlers=...)`
+  rather than catching it in the route.
+- `error.type` is a **stable slug** clients branch on; `error.detail` is prose that may change.
+  Adding a new `type` is an API change — document it.
+- Every response carries a `request_id`, in the body and the `X-Request-Id` header. An incoming
+  one is reused so a single id follows a request across services.
+
+**Validation and sanitisation** — at the edge, in Pydantic, not inside handlers:
+- Constrain every field that can be constrained: `min_length`, `max_length`, `ge`/`le`, `Literal`
+  for closed sets, `HttpUrl` for URLs. An unconstrained `str` is an incident waiting to happen.
+- Validate *size* before doing work: upload limits, page/row limits, `top_k` bounds. Reject early
+  with 413/422 rather than running out of memory mid-request.
+- Treat every external string as hostile: never interpolate it into SQL, a shell command, a file
+  path or a prompt without validating it first (see `rag/sheets/sql.py` for the SQL case).
+- Normalise before storing or hashing (strip whitespace, case-fold where it is not significant),
+  so the same input does not produce two cache entries or two records.
+
+**Error handling:**
+- Never let an internal detail reach a client: no tracebacks, SQL, file paths, hostnames or
+  credentials. The handler logs the traceback with the request id; the client gets the id.
+- Pass an upstream failure's *meaning* through, not a flat 500: a provider 429 stays a 429 with
+  its `retry-after`, so clients back off correctly.
+- A failing optional dependency degrades, never fails the request (the cache is the model: it
+  logs once and returns a miss).
+- Report *all* validation errors at once, not the first one.
+
+**Edge cases to handle deliberately,** and to name in a test when you do: empty input, input at
+and over the limit, missing optional sections, duplicate submissions (make writes idempotent),
+concurrent requests touching the same resource, an upstream that is slow rather than down
+(set timeouts), and a partially-complete result (say what succeeded).
+
+**Long work does not belong in a request.** Anything measured in seconds (ingestion, re-indexing,
+bulk downloads) returns `202 Accepted` with a job id and runs on a Celery worker; the client polls
+for status. A request handler should not outlive a sensible HTTP timeout.
+
 ## Layout
 - `rag/` — pipeline: `config`, `settings` (RagSettings: one declaration the API, CLI and UI
   generate themselves from), `llm` (provider-agnostic chat), `store` (vector-store backends),
@@ -50,6 +92,7 @@ Do this first, every time — it is not optional:
   `retrieval`, `reranker`, `context`, `prompts`, `ingest`, `pipeline`, `logger`.
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),
   `markdown` (→ sheet cards for the index), `sql` (text-to-SQL + routing).
+- `rag/http.py` — the HTTP response contract (success/error envelopes, request ids, handlers).
 - `app.py` — Streamlit testing UI · `api.py` — FastAPI (Swagger at `/docs`) · `ask.py` — CLI.
 - `evals/` — `run` (the loop), `scoring` (metrics), `report` (terminal output), `storage`
   (JSON + history.csv), `judge`, `metrics`, golden sets · `migrations/` — Alembic.

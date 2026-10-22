@@ -12702,3 +12702,601 @@ openai.RateLimitError: Error code: 429 - {'error': {'message': 'Rate limit reach
 2026-10-22 15:15:05,103 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
 2026-10-22 15:15:09,901 | INFO    | rag.cache | cache | semantic hit 0.961 | 'What base URL do AcmeCart API requests go to?' ~ 'What is the base URL of the AcmeCart API?'
 2026-10-22 15:15:09,963 | INFO    | rag.cache | cache | semantic hit 0.914 | 'Explain closures in JavaScript.' ~ 'What is a closure in JavaScript?'
+2026-10-22 15:22:55,369 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.163, 'embedding_model': 0.014, 'llm_client': 0.011, 'reranker': 0.067, 'bm25_index': 0.006}
+2026-10-22 15:22:55,691 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:23:02,366 | INFO    | rag.http | domain error | ValueError | Unknown retrieval mode 'magic'; expected one of ('dense', 'lexical', 'hybrid')
+2026-10-22 15:23:02,418 | INFO    | rag.pipeline | query | mode=retrieval_only | route=retrieval | retrieval=hybrid:bm25+rerank:ms-marco-MiniLM-L-6-v2+dynk:6.0 | prompt=grounded | model=qwen/qwen3.8-27b | top_k=5 | total=0.023 s | tokens=- | q='What is the API Gateway rate limit?'
+2026-10-22 15:23:22,478 | INFO    | rag.http | domain error | ValueError | pick one of: a, b, c
+2026-10-22 15:23:22,490 | ERROR   | rag.http | unhandled | request_id=958574db12cc477a | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:23:22,499 | ERROR   | rag.http | unhandled | request_id=5dfb22d009dd4059 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:23:22,504 | ERROR   | rag.http | unhandled | request_id=b1a67e9b6dad4f6f | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:23:28,785 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:23:34,103 | INFO    | rag.cache | cache | semantic hit 0.961 | 'What base URL do AcmeCart API requests go to?' ~ 'What is the base URL of the AcmeCart API?'
+2026-10-22 15:23:34,179 | INFO    | rag.cache | cache | semantic hit 0.914 | 'Explain closures in JavaScript.' ~ 'What is a closure in JavaScript?'
+2026-10-22 15:23:34,413 | INFO    | rag.http | domain error | ValueError | pick one of: a, b, c
+2026-10-22 15:23:34,424 | ERROR   | rag.http | unhandled | request_id=fb649bf432bf40c0 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:23:34,431 | ERROR   | rag.http | unhandled | request_id=a77c85c7dbe64867 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:23:34,436 | ERROR   | rag.http | unhandled | request_id=da2a454a5fc34028 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:24:41,509 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:24:46,400 | INFO    | rag.cache | cache | semantic hit 0.961 | 'What base URL do AcmeCart API requests go to?' ~ 'What is the base URL of the AcmeCart API?'
+2026-10-22 15:24:46,463 | INFO    | rag.cache | cache | semantic hit 0.914 | 'Explain closures in JavaScript.' ~ 'What is a closure in JavaScript?'
+2026-10-22 15:24:46,697 | INFO    | rag.http | domain error | ValueError | pick one of: a, b, c
+2026-10-22 15:24:46,708 | ERROR   | rag.http | unhandled | request_id=a82af8f9da004710 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:24:46,715 | ERROR   | rag.http | unhandled | request_id=6bf4cf726d454bb3 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:24:46,720 | ERROR   | rag.http | unhandled | request_id=ee877aad6d7e4174 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5

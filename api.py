@@ -12,13 +12,13 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict, fields
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
 from pydantic import BaseModel, Field, create_model
 
-from rag import cache, config
+from rag import cache, config, http
 from rag.chunking import STRATEGIES
 from rag.embedder import embed_cache_info
+from rag.http import ErrorResponse, Meta
 from rag.ingest import IngestOptions, build_index
 from rag.llm import APIStatusError, list_models
 from rag.loaders import IMAGE_MODES
@@ -34,6 +34,14 @@ SettingsOverride = create_model(
     "SettingsOverride",
     **{f.name: (f.type | None, Field(None, description=f.metadata.get("doc"))) for f in fields(RagSettings)},
 )
+
+
+class Envelope[DataT](BaseModel):
+    """Every successful response. Failures use the same `ok` flag with an `error` object instead
+    (see `rag/http.py`), so a client parses one shape either way."""
+    ok: bool = Field(True, description="Always true here; failures set it to false.")
+    data: DataT
+    meta: Meta
 
 
 class AskRequest(BaseModel):
@@ -85,28 +93,39 @@ async def lifespan(app: FastAPI):
     yield
 
 
+# Documented once and attached to every route, so the error contract appears in Swagger next to
+# each endpoint rather than only in prose.
+ERROR_RESPONSES = {
+    400: {"model": ErrorResponse, "description": "Invalid setting or unsupported value."},
+    422: {"model": ErrorResponse, "description": "Request body failed validation; `errors` lists each field."},
+    429: {"model": ErrorResponse, "description": "The LLM provider rate-limited this request; see `retry-after`."},
+    500: {"model": ErrorResponse, "description": "Unexpected failure; quote `request_id` when reporting it."},
+    503: {"model": ErrorResponse, "description": "A dependency (vector store, LLM provider) is unavailable."},
+}
+
 app = FastAPI(
     title="RAG Learning API",
     version="1.0.0",
     description="Hybrid retrieval + reranking + grounded generation with citations. "
                 "Vector store and LLM provider are chosen in `.env` (`VECTOR_STORE`, `LLM_PROVIDER`).",
     lifespan=lifespan,
+    responses=ERROR_RESPONSES,
 )
 
 
-@app.exception_handler(ValueError)
-async def bad_setting(_: Request, exc: ValueError):
-    # The pipeline raises ValueError for unknown modes/backends/styles → client error, not 500
-    return JSONResponse(status_code=400, content={"detail": str(exc)})
+# Request ids, timing, and every failure in the shared envelope (see rag/http.py).
+# ValueError is a client error here: the pipeline raises it for unknown modes/backends/styles.
+http.install(app, unexpected_handlers={ValueError: 400})
 
 
 @app.exception_handler(APIStatusError)
-async def upstream_error(_: Request, exc: APIStatusError):
-    # Pass the LLM provider's status through (429 rate limit, 503 overloaded) instead of a flat 500,
-    # so clients can back off and retry on the right signal.
+async def upstream_error(request: Request, exc: APIStatusError):
+    """Pass the LLM provider's status through (429 rate limit, 503 overloaded) rather than a flat
+    500, so clients back off on the right signal instead of retrying immediately."""
     retry_after = exc.response.headers.get("retry-after")
-    return JSONResponse(status_code=exc.status_code, headers={"retry-after": retry_after} if retry_after else None,
-                        content={"detail": f"LLM provider error: {exc.message}"})
+    return http.error(request, exc.status_code, f"The language model provider returned an error: {exc.message}",
+                      title="Upstream provider error",
+                      headers={"retry-after": retry_after} if retry_after else None)
 
 
 def _run(req: AskRequest, generate: bool) -> AskResponse:
@@ -127,52 +146,50 @@ def _run(req: AskRequest, generate: bool) -> AskResponse:
     )
 
 
-@app.post("/ask", response_model=AskResponse, tags=["RAG"], summary="Answer a question (full RAG)")
-def ask(req: AskRequest) -> AskResponse:
+@app.post("/ask", response_model=Envelope[AskResponse], tags=["RAG"], summary="Answer a question (full RAG)")
+def ask(req: AskRequest, request: Request):
     """Retrieve → rerank → assemble context → grounded LLM answer with `[n]` citations."""
-    return _run(req, generate=True)
+    return http.success(_run(req, generate=True), request)
 
 
-@app.post("/retrieve", response_model=AskResponse, tags=["RAG"], summary="Retrieval only (no LLM call)")
-def retrieve(req: AskRequest) -> AskResponse:
+@app.post("/retrieve", response_model=Envelope[AskResponse], tags=["RAG"],
+          summary="Retrieval only (no LLM call)")
+def retrieve(req: AskRequest, request: Request):
     """Same pipeline without generation — see which chunks would be sent, at zero token cost."""
-    return _run(req, generate=False)
+    return http.success(_run(req, generate=False), request)
 
 
 @app.get("/index", tags=["Index"], summary="Current index stats")
-def get_index() -> dict:
+def get_index(request: Request):
     """Doc/chunk counts and how the index was built (chunking, tokens per chunk, built_at…)."""
-    return index_stats()
+    return http.success(index_stats(), request)
 
 
 @app.post("/ingest", tags=["Index"], summary="Rebuild the index from data/raw")
-def ingest(req: IngestRequest) -> dict:
+def ingest(req: IngestRequest, request: Request):
     """Convert (PDF/DOCX/MD/TXT → Markdown), re-chunk and re-embed every document in `data/raw/`.
     **Replaces the whole index** for all users."""
-    if req.chunking not in STRATEGIES:
-        raise HTTPException(400, f"chunking must be one of {list(STRATEGIES)}")
-    if req.images not in IMAGE_MODES:
-        raise HTTPException(400, f"images must be one of {list(IMAGE_MODES)}")
-    return build_index(IngestOptions(chunking=req.chunking, image_mode=req.images, size=req.size,
-                                     overlap=req.overlap, max_tokens=req.max_tokens,
-                                     child_tokens=req.child_tokens, headers=req.headers))
+    stats = build_index(IngestOptions(chunking=req.chunking, image_mode=req.images, size=req.size,
+                                      overlap=req.overlap, max_tokens=req.max_tokens,
+                                      child_tokens=req.child_tokens, headers=req.headers))
+    return http.success(stats, request)
 
 
 @app.delete("/cache", tags=["System"], summary="Clear the shared query cache")
-def clear_cache() -> dict:
+def clear_cache(request: Request):
     """Drop every cached answer. Rarely needed — a re-ingest invalidates entries on its own,
     because the index build time is part of the cache key."""
-    return {"cleared": cache.clear()}
+    return http.success({"cleared": cache.clear()}, request)
 
 
 @app.get("/models", tags=["System"], summary="LLM models available to the configured provider")
-def models() -> list[str]:
-    return list_models()
+def models(request: Request):
+    return http.success(list_models(), request)
 
 
 @app.get("/health", tags=["System"], summary="Liveness + configuration")
-def health(request: Request) -> dict:
-    return {
+def health(request: Request):
+    return http.success({
         "status": "ok",
         "vector_store": config.VECTOR_STORE,
         "llm_provider": config.LLM_PROVIDER,
@@ -180,7 +197,7 @@ def health(request: Request) -> dict:
         "warm_up_s": request.app.state.warm_up_s,
         "embed_cache": embed_cache_info()._asdict(),
         "query_cache": cache.stats(),
-    }
+    }, request)
 
 
 if __name__ == "__main__":

@@ -177,6 +177,21 @@ Pinecone indexes cannot be resized: delete the index or set a new `PINECONE_INDE
 - **Swagger UI:** http://localhost:8000/docs · **ReDoc:** http://localhost:8000/redoc
 - On startup it warms up the vector store, embedding model, reranker and BM25 index (see `/health` for the seconds).
 
+**Every response uses the same envelope**, so a client writes one parser:
+```jsonc
+// success
+{"ok": true,  "data": { ... }, "meta": {"request_id": "cd4e9a8c01af4cd6", "duration_ms": 24}}
+// failure (RFC 9457 field names)
+{"ok": false, "error": {"type": "validation_error", "title": "Request validation failed",
+                        "status": 422, "detail": "1 field(s) failed validation.",
+                        "request_id": "7f26999b70dd4470",
+                        "errors": [{"field": "question", "message": "...", "type": "..."}]}}
+```
+- Branch on `error.type` (a stable slug), show `error.detail` (prose that may change).
+- `request_id` is in the body **and** the `X-Request-Id` header; send your own to trace a request
+  across services. Quote it when reporting a problem — it finds the log line.
+- A 500 never contains internals: the traceback is logged against that id.
+
 | Endpoint | What it does |
 |---|---|
 | `POST /ask` | Full RAG answer with `[n]` citations, chunks, timings, token usage |
