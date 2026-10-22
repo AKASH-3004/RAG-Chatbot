@@ -22,19 +22,22 @@ from rag.store import get_store
 log = get_logger("ingest")
 
 
+def convert_document(path: Path, name: str, image_mode: str = config.IMAGE_MODE) -> str:
+    """One file → Markdown, also saved to PROCESSED_DIR so a bad conversion can be inspected
+    after the source file is gone."""
+    t = time.perf_counter()
+    text = to_markdown(path, image_mode)
+    out = config.PROCESSED_DIR / f"{name}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    log.info("convert | %s | %s chars | %.2f s", name, len(text), time.perf_counter() - t)
+    return text
+
+
 def load_documents(data_dir: Path = config.DATA_DIR, image_mode: str = config.IMAGE_MODE) -> list[tuple[str, str]]:
-    """Every supported file in data_dir, converted to Markdown (also saved to PROCESSED_DIR for inspection)."""
-    docs = []
-    for path in sorted(p for p in data_dir.rglob("*") if p.suffix.lower() in SUPPORTED):
-        name = str(path.relative_to(data_dir))
-        t = time.perf_counter()
-        text = to_markdown(path, image_mode)
-        out = config.PROCESSED_DIR / f"{name}.md"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(text, encoding="utf-8")
-        log.info("convert | %s | %s chars | %.2f s", name, len(text), time.perf_counter() - t)
-        docs.append((name, text))
-    return docs
+    """Every supported file in data_dir, converted to Markdown."""
+    return [(str(path.relative_to(data_dir)), convert_document(path, str(path.relative_to(data_dir)), image_mode))
+            for path in sorted(p for p in data_dir.rglob("*") if p.suffix.lower() in SUPPORTED)]
 
 
 @dataclass
@@ -71,6 +74,95 @@ class IngestOptions:
         return {"max_tokens": self.max_tokens, "headers": self.headers}
 
 
+def _index_meta(chunks: list, options: IngestOptions, docs: int) -> dict:
+    """How this index was built. The same shape whether it was rebuilt or added to, so `/index`
+    and the cache key (which uses `built_at`) do not depend on which path wrote it."""
+    tokens = [count_tokens(c.text) for c in chunks]
+    return {
+        "docs": docs, "chunks": len(chunks), "vector_store": config.VECTOR_STORE,
+        "image_mode": options.image_mode, "chunking": options.chunking, **options.describe(chunks),
+        "embed_model": config.EMBED_MODEL,
+        "avg_tokens": round(sum(tokens) / len(tokens)) if tokens else 0,
+        "max_tokens_seen": max(tokens, default=0),
+        # Chunks over 512 tokens get silently truncated by the embedder and the rerankers
+        "chunks_over_512": sum(n > 512 for n in tokens),
+        # Changes on every write, which is what invalidates the query cache and the BM25 index
+        "built_at": datetime.now().isoformat(),
+    }
+
+
+def add_documents(paths: list[Path], options: IngestOptions | None = None,
+                  delete_after: bool = config.DELETE_AFTER_INGEST,
+                  names: list[str] | None = None) -> dict:
+    """Add or replace specific documents in the index, leaving the rest of the corpus alone.
+
+    `delete_after` removes each source file once its chunks are committed — the point of an upload
+    API, where the file is a transfer artefact rather than the system of record. The converted
+    Markdown stays in PROCESSED_DIR, so a conversion can still be inspected afterwards.
+
+    Deletion happens only after the store write succeeds: a failed ingest must leave the file for
+    a retry, never consume it silently.
+
+    `names` overrides the document names, because a staged upload is stored under a collision-proof
+    filename that the user never chose and should never see in search results.
+    """
+    options = options or IngestOptions()
+    t = time.perf_counter()
+    if not paths:
+        raise ValueError("No documents to add")
+    unsupported = [p.name for p in paths if p.suffix.lower() not in SUPPORTED]
+    if unsupported:
+        raise ValueError(f"Unsupported file type(s): {', '.join(unsupported)}. Supported: {', '.join(SUPPORTED)}")
+    missing = [str(p) for p in paths if not p.is_file()]
+    if missing:
+        raise ValueError(f"File(s) not found: {', '.join(missing)}")
+
+    if names and len(names) != len(paths):
+        raise ValueError("names must have one entry per path")
+
+    chunks, converted = [], []
+    for path, name in zip(paths, names or [p.name for p in paths], strict=True):
+        chunks.extend(options.chunk(name, convert_document(path, name, options.image_mode)))
+        converted.append((name, path))
+    if not chunks:
+        raise ValueError(f"No text could be extracted from: {', '.join(p.name for p in paths)}")
+
+    vectors = embed_passages([c.text for c in chunks])
+    store = get_store()
+    # Document count after this write, not just the number added
+    total_docs = len(set(store.sources()) | {name for name, _ in converted})
+    store.add_documents([(c.chunk_id, c.source, c.text, c.parent_id, c.parent_text) for c in chunks],
+                        vectors, _index_meta(chunks, options, docs=total_docs))
+
+    deleted = []
+    if delete_after:
+        for name, path in converted:
+            try:
+                path.unlink()
+                deleted.append(name)
+            except OSError as e:
+                # The chunks are committed; a file left behind is untidy, not a failure
+                log.warning("could not delete %s after ingest (%s)", path, e)
+
+    stats = {"documents": [name for name, _ in converted], "chunks": len(chunks),
+             "deleted_source_files": deleted, "seconds": round(time.perf_counter() - t, 3)}
+    log.info("ingest | added | %s", stats)
+    return stats
+
+
+def remove_documents(sources: list[str]) -> dict:
+    """Drop documents from the index by name."""
+    if not sources:
+        raise ValueError("No documents to remove")
+    store = get_store()
+    known = store.sources()
+    unknown = [s for s in sources if s not in known]
+    if unknown:
+        raise ValueError(f"Not indexed: {', '.join(unknown)}")
+    removed = store.delete_documents(sources)
+    return {"documents": sources, "chunks_removed": removed}
+
+
 def build_index(options: IngestOptions | None = None) -> dict:
     options = options or IngestOptions()
     t = time.perf_counter()
@@ -81,16 +173,7 @@ def build_index(options: IngestOptions | None = None) -> dict:
     chunks = [c for source, text in docs for c in options.chunk(source, text)]
     vectors = embed_passages([c.text for c in chunks])
 
-    tokens = [count_tokens(c.text) for c in chunks]
-    meta = {
-        "docs": len(docs), "chunks": len(chunks), "vector_store": config.VECTOR_STORE,
-        "image_mode": options.image_mode, "chunking": options.chunking, **options.describe(chunks),
-        "embed_model": config.EMBED_MODEL,
-        "avg_tokens": round(sum(tokens) / len(tokens)), "max_tokens_seen": max(tokens),
-        # Chunks over 512 tokens get silently truncated by the embedder and the rerankers
-        "chunks_over_512": sum(n > 512 for n in tokens),
-        "built_at": datetime.now().isoformat(),  # lets in-memory indexes (BM25) detect a re-index
-    }
+    meta = _index_meta(chunks, options, docs=len(docs))
     get_store().replace_all([(c.chunk_id, c.source, c.text, c.parent_id, c.parent_text) for c in chunks],
                             vectors, meta)
 

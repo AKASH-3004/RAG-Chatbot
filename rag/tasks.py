@@ -1,0 +1,133 @@
+"""Background ingestion: Celery tasks that take documents out of the request path.
+
+Ingesting is seconds of work — converting, OCR or a vision call per image, embedding — far longer
+than an HTTP request should live. The API accepts the upload, returns `202` with a job id, and one
+of these tasks does the work; the client polls `/jobs/{id}`.
+
+Running the pipeline in a worker also keeps the API process free of the models: the worker loads
+the embedder once at startup (see `warm_worker`) and reuses it for every job.
+"""
+import tempfile
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+from celery import Celery
+from celery.signals import worker_ready
+
+from rag import config
+from rag.ingest import IngestOptions, add_documents
+from rag.loaders import SUPPORTED
+from rag.logger import get_logger
+
+log = get_logger("tasks")
+
+celery_app = Celery("rag", broker=config.CELERY_BROKER_URL, backend=config.CELERY_RESULT_BACKEND)
+celery_app.conf.update(
+    task_serializer="json",
+    result_serializer="json",
+    accept_content=["json"],          # never unpickle: a broker message is untrusted input
+    result_expires=config.JOB_RESULT_TTL_S,
+    task_track_started=True,          # so a client can tell "queued" from "running"
+    task_acks_late=True,              # a crashed worker returns the job to the queue
+    worker_prefetch_multiplier=1,     # long tasks: don't let one worker hoard the queue
+    task_time_limit=config.JOB_TIME_LIMIT_S,
+    task_soft_time_limit=config.JOB_TIME_LIMIT_S - 30,
+)
+
+
+@worker_ready.connect
+def warm_worker(**_):
+    """Load the models once per worker, not once per job."""
+    from rag.pipeline import warm_up
+
+    log.info("worker | warm-up | %s", warm_up())
+
+
+@celery_app.task(bind=True, name="rag.ingest_paths")
+def ingest_paths(self, paths: list[str], options: dict | None = None, delete_after: bool | None = None,
+                 names: list[str] | None = None) -> dict:
+    """Ingest files already on disk (an upload the API has saved).
+
+    `names` are the filenames the user uploaded; the paths are staged under collision-proof names
+    that should not leak into search results.
+    """
+    self.update_state(state="PROGRESS", meta={"stage": "ingesting", "documents": len(paths)})
+    return add_documents([Path(p) for p in paths], _options(options),
+                         config.DELETE_AFTER_INGEST if delete_after is None else delete_after, names)
+
+
+@celery_app.task(bind=True, name="rag.ingest_urls")
+def ingest_urls(self, urls: list[str], options: dict | None = None) -> dict:
+    """Download documents, then ingest them.
+
+    Downloads land in a temporary directory that is removed whichever way the task ends, so a
+    failed download never leaves files behind — the "delete after ingest" rule applies to a bulk
+    URL job by construction.
+    """
+    import httpx
+
+    results = {"downloaded": [], "failed": []}
+    with tempfile.TemporaryDirectory(prefix="rag-urls-") as tmp:
+        with httpx.Client(follow_redirects=True, timeout=config.DOWNLOAD_TIMEOUT_S) as client:
+            for i, url in enumerate(urls, 1):
+                self.update_state(state="PROGRESS", meta={"stage": "downloading", "done": i - 1, "total": len(urls)})
+                try:
+                    results["downloaded"].append(str(_download(client, url, Path(tmp))))
+                except Exception as e:
+                    # One bad URL must not lose a whole batch: record it and keep going
+                    log.warning("download failed | %s | %s: %s", url, type(e).__name__, e)
+                    results["failed"].append({"url": url, "error": f"{type(e).__name__}: {e}"})
+
+        if not results["downloaded"]:
+            raise ValueError(f"No document could be downloaded ({len(results['failed'])} failed)")
+        self.update_state(state="PROGRESS", meta={"stage": "ingesting", "documents": len(results["downloaded"])})
+        # delete_after is irrelevant here: the temporary directory goes either way
+        stats = add_documents([Path(p) for p in results["downloaded"]], _options(options), delete_after=False)
+        stats = {k: v for k, v in stats.items() if k != "deleted_source_files"}
+
+    return {**stats, "failed_urls": results["failed"]}
+
+
+def _options(options: dict | None) -> IngestOptions:
+    """Rebuild IngestOptions from the JSON a task was given, ignoring unknown keys."""
+    fields = IngestOptions.__dataclass_fields__
+    return IngestOptions(**{k: v for k, v in (options or {}).items() if k in fields})
+
+
+def _download(client, url: str, into: Path) -> Path:
+    """Fetch one URL into `into`, refusing anything the pipeline could not ingest anyway.
+
+    Checks the size twice — the advertised Content-Length, then the bytes actually arriving —
+    because the header is a claim, not a guarantee.
+    """
+    with client.stream("GET", url) as response:
+        response.raise_for_status()
+        declared = int(response.headers.get("content-length") or 0)
+        if declared > config.MAX_UPLOAD_BYTES:
+            raise ValueError(f"{declared / 1e6:.1f} MB exceeds the {config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit")
+
+        path = into / safe_filename(url)
+        if path.suffix.lower() not in SUPPORTED:
+            raise ValueError(f"Unsupported file type {path.suffix or '(none)'}; supported: {', '.join(SUPPORTED)}")
+
+        written = 0
+        with path.open("wb") as f:
+            for block in response.iter_bytes(chunk_size=64 * 1024):
+                written += len(block)
+                if written > config.MAX_UPLOAD_BYTES:
+                    raise ValueError(f"Download exceeded the {config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit")
+                f.write(block)
+    if not written:
+        raise ValueError("Downloaded file is empty")
+    return path
+
+
+def safe_filename(url: str) -> str:
+    """A filename derived from a URL that cannot escape its directory.
+
+    The name becomes the document's `source`, so it is user-visible and must stay harmless:
+    path separators, parent references and leading dots are all removed rather than escaped.
+    """
+    name = Path(unquote(urlparse(url).path)).name
+    name = name.replace("\\", "_").replace("/", "_").lstrip(".").strip() or "document"
+    return name[:120]

@@ -439,6 +439,39 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
 - **Default stays off.** A miss costs a second; a wrong reuse costs a user's trust.
 - **Key takeaway (1 line):**
 
+
+### Session 17 — Response contract, incremental ingestion, background jobs
+- **One response envelope before any new endpoints.** Every route had returned its own shape and
+  errors were a bare `{"detail": ...}`, so a client needed a parser per route and had nothing to
+  quote when something broke. `rag/http.py` now gives success `{"ok", "data", "meta"}` and failure
+  `{"ok", "error"}` using RFC 9457 field names, with `type` as a stable slug to branch on and
+  `detail` as prose that may change.
+- **A request id in every response**, in the body and `X-Request-Id`, reusing an incoming one so a
+  single id follows a request across services. It is what makes the 500 path usable: the client
+  gets a generic message plus the id, the traceback goes only to the log. Tested explicitly —
+  no hostname, credential or exception type reaches the client.
+- **Incremental ingestion, not rebuild.** `add_documents` replaces only the named documents'
+  chunks (`DELETE ... WHERE source = ANY(...)` then insert), so uploading one file no longer
+  re-embeds the corpus. Replace rather than append, because chunk ids are only unique within a
+  document — appending would leave an edited document's old chunks behind.
+- **Uploads are transfer artefacts.** The source file is deleted once its chunks are committed,
+  never before: a failed ingest must leave the file for a retry rather than consuming it silently.
+  The converted Markdown stays in `data/processed/`, so a bad conversion is still inspectable
+  after the original is gone.
+- **A bug the first end-to-end test caught:** uploads are staged under a collision-proof name
+  (`c8311570_widget_policy.md`), and that name became the document's identity — it showed up in
+  `/documents` and would have appeared in citations. The staged name is an implementation detail;
+  the user's filename is the identity. Fixed by passing the names through to the task.
+- **Size limits are checked twice for a download** — the declared `Content-Length` and the bytes
+  actually arriving — because the header is a claim. A stub transport tests this without a server.
+- **One bad URL must not lose a batch:** a failed download is recorded in the job result and the
+  rest proceed; the job only fails if *nothing* downloaded.
+- **Test infrastructure lied to me twice:** Python's one-line `http.server` dropped connections
+  under concurrent requests and made a working download path look broken, and a careless `pkill`
+  pattern killed both servers at once. The fix was to stop testing through a server at all and
+  drive `_download` with a mock transport — faster, deterministic, and now a permanent test.
+- **Key takeaway (1 line):**
+
 ---
 
 ## Day 2

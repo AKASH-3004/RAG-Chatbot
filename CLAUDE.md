@@ -82,8 +82,18 @@ concurrent requests touching the same resource, an upstream that is slow rather 
 (set timeouts), and a partially-complete result (say what succeeded).
 
 **Long work does not belong in a request.** Anything measured in seconds (ingestion, re-indexing,
-bulk downloads) returns `202 Accepted` with a job id and runs on a Celery worker; the client polls
-for status. A request handler should not outlive a sensible HTTP timeout.
+bulk downloads) returns `202 Accepted` with a job id and runs on a Celery worker (`rag/tasks.py`);
+the client polls `/jobs/{id}`. A request handler should not outlive a sensible HTTP timeout.
+
+**Handling uploads and fetched files:**
+- Stream to disk with a size cap; never `await upload.read()` a whole file a caller controls.
+- Sanitise any filename that comes from outside (`safe_filename`): it becomes a document's
+  `source`, so it must be a plain name that cannot escape its directory.
+- Check size twice for a download: the declared `Content-Length` *and* the bytes arriving.
+- Stage uploads under a collision-proof name, but keep the **user's** name as the document's
+  identity — the staged name is an implementation detail and must not appear in results.
+- Delete a source file only after the write it feeds has committed; a failed ingest must leave it
+  for a retry. Clean up staged files when a request is rejected.
 
 ## Layout
 - `rag/` — pipeline: `config`, `settings` (RagSettings: one declaration the API, CLI and UI
@@ -93,6 +103,7 @@ for status. A request handler should not outlive a sensible HTTP timeout.
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),
   `markdown` (→ sheet cards for the index), `sql` (text-to-SQL + routing).
 - `rag/http.py` — the HTTP response contract (success/error envelopes, request ids, handlers).
+- `rag/tasks.py` — Celery tasks for ingestion (upload and bulk-URL jobs).
 - `app.py` — Streamlit testing UI · `api.py` — FastAPI (Swagger at `/docs`) · `ask.py` — CLI.
 - `evals/` — `run` (the loop), `scoring` (metrics), `report` (terminal output), `storage`
   (JSON + history.csv), `judge`, `metrics`, golden sets · `migrations/` — Alembic.

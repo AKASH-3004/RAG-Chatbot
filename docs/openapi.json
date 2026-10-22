@@ -320,6 +320,399 @@
         }
       }
     },
+    "/documents": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Indexed documents",
+        "description": "Every document in the index with its chunk count \u2014 the names `DELETE /documents` expects.",
+        "operationId": "list_documents_documents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Upload documents (queued)",
+        "description": "Upload one or more documents; they are **added to** the index, not replacing it.\n\nReturns `202` with a job id: converting, OCR and embedding take seconds to minutes, which is\nlonger than an HTTP request should live. Poll `/jobs/{job_id}`.\n\nEach file is streamed to disk with a size cap, and the worker deletes it once its chunks are\ncommitted \u2014 the upload is a transfer artefact, not the system of record.",
+        "operationId": "upload_documents_documents_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_documents_documents_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_JobAccepted_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Remove documents from the index",
+        "description": "Drop the named documents' chunks. Fast enough to do inline \u2014 no job needed.",
+        "operationId": "delete_documents_documents_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteDocumentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/urls": {
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Ingest documents from URLs (queued)",
+        "description": "Download documents and add them to the index. Returns `202` with a job id.\n\nA URL that fails to download is reported in the job result rather than failing the batch, so\none dead link does not lose the rest. Downloads are size-capped and removed after ingestion.",
+        "operationId": "ingest_from_urls_documents_urls_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngestUrlsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_JobAccepted_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Progress and result of a queued job",
+        "description": "Poll this after a `202`. Results stay available for 24 hours.",
+        "operationId": "job_status_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_JobStatus_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/cache": {
       "delete": {
         "tags": [
@@ -636,6 +1029,33 @@
         ],
         "title": "AskResponse"
       },
+      "Body_upload_documents_documents_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "chunking": {
+            "type": "string",
+            "title": "Chunking",
+            "default": "structure"
+          },
+          "images": {
+            "type": "string",
+            "title": "Images",
+            "default": "ocr"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "title": "Body_upload_documents_documents_post"
+      },
       "ChunkOut": {
         "properties": {
           "chunk_id": {
@@ -675,6 +1095,25 @@
         ],
         "title": "ChunkOut"
       },
+      "DeleteDocumentsRequest": {
+        "properties": {
+          "documents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Documents",
+            "description": "Document names as reported by GET /documents."
+          }
+        },
+        "type": "object",
+        "required": [
+          "documents"
+        ],
+        "title": "DeleteDocumentsRequest"
+      },
       "Envelope_AskResponse_": {
         "properties": {
           "ok": {
@@ -696,6 +1135,50 @@
           "meta"
         ],
         "title": "Envelope[AskResponse]"
+      },
+      "Envelope_JobAccepted_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Always true here; failures set it to false.",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/JobAccepted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[JobAccepted]"
+      },
+      "Envelope_JobStatus_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Always true here; failures set it to false.",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[JobStatus]"
       },
       "Error": {
         "properties": {
@@ -777,18 +1260,38 @@
         "properties": {
           "chunking": {
             "type": "string",
+            "enum": [
+              "fixed_words",
+              "structure",
+              "parent_child"
+            ],
             "title": "Chunking",
-            "description": "One of ['fixed_words', 'structure', 'parent_child'].",
+            "description": "structure: markdown sections \u00b7 parent_child: small children, parent sections sent to the LLM \u00b7 fixed_words: N words with overlap.",
             "default": "structure"
+          },
+          "images": {
+            "type": "string",
+            "enum": [
+              "none",
+              "ocr",
+              "vision"
+            ],
+            "title": "Images",
+            "description": "Images in PDF/DOCX: none = drop, ocr = text inside them (Tesseract), vision = + a VISION_MODEL description (charts, diagrams).",
+            "default": "ocr"
           },
           "max_tokens": {
             "type": "integer",
+            "maximum": 512.0,
+            "minimum": 64.0,
             "title": "Max Tokens",
             "description": "structure/parent_child: tokens per chunk (parent).",
             "default": 400
           },
           "child_tokens": {
             "type": "integer",
+            "maximum": 512.0,
+            "minimum": 32.0,
             "title": "Child Tokens",
             "description": "parent_child: tokens per child.",
             "default": 128
@@ -801,25 +1304,209 @@
           },
           "size": {
             "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 20.0,
             "title": "Size",
             "description": "fixed_words: words per chunk.",
             "default": 300
           },
           "overlap": {
             "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Overlap",
+            "description": "fixed_words: overlapping words.",
+            "default": 50
+          }
+        },
+        "type": "object",
+        "title": "IngestRequest",
+        "description": "Options for a full rebuild from `data/raw/`."
+      },
+      "IngestUrlsRequest": {
+        "properties": {
+          "chunking": {
+            "type": "string",
+            "enum": [
+              "fixed_words",
+              "structure",
+              "parent_child"
+            ],
+            "title": "Chunking",
+            "description": "structure: markdown sections \u00b7 parent_child: small children, parent sections sent to the LLM \u00b7 fixed_words: N words with overlap.",
+            "default": "structure"
+          },
+          "images": {
+            "type": "string",
+            "enum": [
+              "none",
+              "ocr",
+              "vision"
+            ],
+            "title": "Images",
+            "description": "Images in PDF/DOCX: none = drop, ocr = text inside them (Tesseract), vision = + a VISION_MODEL description (charts, diagrams).",
+            "default": "ocr"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "maximum": 512.0,
+            "minimum": 64.0,
+            "title": "Max Tokens",
+            "description": "structure/parent_child: tokens per chunk (parent).",
+            "default": 400
+          },
+          "child_tokens": {
+            "type": "integer",
+            "maximum": 512.0,
+            "minimum": 32.0,
+            "title": "Child Tokens",
+            "description": "parent_child: tokens per child.",
+            "default": 128
+          },
+          "headers": {
+            "type": "boolean",
+            "title": "Headers",
+            "description": "Prepend 'Section: Doc > Heading' to chunks.",
+            "default": true
+          },
+          "size": {
+            "type": "integer",
+            "maximum": 2000.0,
+            "minimum": 20.0,
+            "title": "Size",
+            "description": "fixed_words: words per chunk.",
+            "default": 300
+          },
+          "overlap": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
             "title": "Overlap",
             "description": "fixed_words: overlapping words.",
             "default": 50
           },
-          "images": {
-            "type": "string",
-            "title": "Images",
-            "description": "Images in PDF/DOCX, one of ['none', 'ocr', 'vision']: none = drop, ocr = text in images (Tesseract), vision = + VISION_MODEL description.",
-            "default": "ocr"
+          "urls": {
+            "items": {
+              "type": "string",
+              "maxLength": 2083,
+              "minLength": 1,
+              "format": "uri"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Urls",
+            "description": "Documents to download and ingest (max 50). Each must end in a supported extension.",
+            "examples": [
+              [
+                "https://example.com/handbook.pdf"
+              ]
+            ]
           }
         },
         "type": "object",
-        "title": "IngestRequest"
+        "required": [
+          "urls"
+        ],
+        "title": "IngestUrlsRequest"
+      },
+      "JobAccepted": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id",
+            "description": "Poll /jobs/{job_id} for progress and the result."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Always 'queued' here.",
+            "default": "queued"
+          },
+          "documents": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documents",
+            "description": "What the job will process."
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id"
+        ],
+        "title": "JobAccepted"
+      },
+      "JobStatus": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "'running' carries `progress`; 'succeeded' carries `result`; 'failed' carries `error`."
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress",
+            "description": "Stage and counts while running."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result",
+            "description": "Documents ingested, chunks added, URLs that failed."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the job failed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "title": "JobStatus"
       },
       "Meta": {
         "properties": {

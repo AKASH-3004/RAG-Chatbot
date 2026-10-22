@@ -78,6 +78,49 @@ class PgVectorStore:
             cur.execute("""INSERT INTO index_meta (id, meta) VALUES (1, %s)
                            ON CONFLICT (id) DO UPDATE SET meta = EXCLUDED.meta""", (self.Jsonb(meta),))
 
+    def add_documents(self, rows: list[Row], vectors: np.ndarray, meta: dict) -> None:
+        """Add or replace the chunks of the documents in `rows`, leaving every other document alone.
+
+        Replace, not append: re-ingesting a changed document must not leave its old chunks behind,
+        and a document's chunk ids are only unique within that document.
+        """
+        self.ready()
+        dim = int(vectors.shape[1])
+        if (existing := self.dim()) is not None and existing != dim:
+            raise SystemExit(
+                f"Vector store is {existing}-dimensional but EMBED_MODEL={config.EMBED_MODEL} produces {dim}.\n"
+                f"  Changing the embedding model invalidates every stored vector — rebuild the index:\n"
+                f"    .venv/bin/python -m rag.ingest")
+        sources = sorted({row[1] for row in rows})
+        with self.conn.transaction(), self.conn.cursor() as cur:
+            cur.execute(f"DELETE FROM {config.TABLE} WHERE source = ANY(%s)", (sources,))
+            cur.executemany(
+                f"INSERT INTO {config.TABLE} ({self.COLUMNS}, embedding) VALUES (%s, %s, %s, %s, %s, %s)",
+                [(*row, vec) for row, vec in zip(rows, vectors, strict=True)],
+            )
+            cur.execute("""INSERT INTO index_meta (id, meta) VALUES (1, %s)
+                           ON CONFLICT (id) DO UPDATE SET meta = EXCLUDED.meta""", (self.Jsonb(meta),))
+        log.info("store | added %d chunks for %s", len(rows), sources)
+
+    def delete_documents(self, sources: list[str]) -> int:
+        """Remove every chunk of the named documents. Returns how many chunks went."""
+        self.ready()
+        with self.conn.transaction():
+            removed = self.conn.execute(
+                f"DELETE FROM {config.TABLE} WHERE source = ANY(%s)", (sources,)).rowcount
+            self.conn.execute("""UPDATE index_meta SET meta = jsonb_set(
+                                     jsonb_set(meta, '{built_at}', to_jsonb(now()::text)),
+                                     '{chunks}', to_jsonb((SELECT count(*) FROM chunks)))
+                                 WHERE id = 1""")
+        log.info("store | removed %d chunks for %s", removed, sources)
+        return removed
+
+    def sources(self) -> dict[str, int]:
+        """Indexed documents and their chunk counts."""
+        self.ready()
+        return dict(self.conn.execute(
+            f"SELECT source, count(*) FROM {config.TABLE} GROUP BY source ORDER BY source").fetchall())
+
     def dense_search(self, query_vec: np.ndarray, k: int) -> list[tuple[Row, float]]:
         # <=> is pgvector's cosine distance (0 = identical); similarity = 1 - distance
         rows = self.conn.execute(
@@ -165,6 +208,10 @@ class PineconeStore:
                 self.index.delete(delete_all=True, namespace=ns)
             except Exception:  # namespace doesn't exist yet
                 pass
+        self._upsert(rows, vectors)
+        self._write_meta(meta, dim)
+
+    def _upsert(self, rows: list[Row], vectors: np.ndarray) -> None:
         records = [{"id": r[0], "values": v.tolist(),
                     # Pinecone metadata can't hold None
                     "metadata": {k: val for k, val in
@@ -173,9 +220,41 @@ class PineconeStore:
                    for r, v in zip(rows, vectors, strict=True)]
         for i in range(0, len(records), self.BATCH):
             self.index.upsert(vectors=records[i:i + self.BATCH])
+
+    def _write_meta(self, meta: dict, dim: int) -> None:
         # Pinecone has no side tables: keep index metadata as one record in its own namespace
         self.index.upsert(vectors=[{"id": self.META_ID, "values": [1.0] + [0.0] * (dim - 1),
                                     "metadata": {"json": json.dumps(meta)}}], namespace=self.META_NAMESPACE)
+
+    def add_documents(self, rows: list[Row], vectors: np.ndarray, meta: dict) -> None:
+        self.ready()
+        sources = sorted({row[1] for row in rows})
+        # Pinecone has no "delete where metadata matches" on serverless, so remove by id:
+        # a document's chunk ids are derived from its name, which is how we find them again.
+        existing = [cid for cid in self._all_ids() if cid.split("::")[0] in sources]
+        for i in range(0, len(existing), self.BATCH):
+            self.index.delete(ids=existing[i:i + self.BATCH])
+        self._upsert(rows, vectors)
+        self._write_meta(meta, int(vectors.shape[1]))
+        log.info("store | added %d chunks for %s", len(rows), sources)
+
+    def delete_documents(self, sources: list[str]) -> int:
+        self.ready()
+        ids = [cid for cid in self._all_ids() if cid.split("::")[0] in sources]
+        for i in range(0, len(ids), self.BATCH):
+            self.index.delete(ids=ids[i:i + self.BATCH])
+        log.info("store | removed %d chunks for %s", len(ids), sources)
+        return len(ids)
+
+    def sources(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for cid in self._all_ids():
+            source = cid.split("::")[0]
+            counts[source] = counts.get(source, 0) + 1
+        return dict(sorted(counts.items()))
+
+    def _all_ids(self) -> list[str]:
+        return [i for page in self.index.list() for i in page]
 
     @staticmethod
     def _row(chunk_id: str, md: dict) -> Row:

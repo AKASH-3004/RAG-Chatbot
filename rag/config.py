@@ -11,6 +11,24 @@ DATA_DIR = ROOT / "data" / "raw"
 PROCESSED_DIR = ROOT / "data" / "processed"
 IMAGE_CACHE_DIR = ROOT / "data" / ".cache" / "images"
 
+# Delete an uploaded file once its chunks are committed. The converted Markdown is kept in
+# PROCESSED_DIR, so the upload is a transfer artefact rather than the system of record.
+DELETE_AFTER_INGEST = True
+
+# ---- Background jobs (Celery) ----
+# Reuses the Redis that backs the cache, on a different database so a cache flush cannot drop jobs
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/1")
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/2")
+JOB_RESULT_TTL_S = 24 * 3600          # how long a finished job's result stays pollable
+JOB_TIME_LIMIT_S = 1800               # a stuck ingest is killed rather than holding a worker
+# Upload limits, enforced on both the declared size and the bytes that actually arrive
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024)))
+MAX_UPLOAD_FILES = 20
+MAX_URLS_PER_JOB = 50
+DOWNLOAD_TIMEOUT_S = 60
+# Uploads are staged here until a worker has ingested them
+UPLOAD_DIR = ROOT / "data" / ".uploads"
+
 # ---- Shared query cache (Redis; falls back to no caching when unreachable) ----
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CACHE_ENABLED = os.getenv("CACHE_ENABLED", "1") not in ("0", "false", "False")

@@ -7,24 +7,28 @@ Request settings are generated from RagSettings, so the API, the UI and the eval
 definition (and its field docs become the Swagger descriptions).
 """
 import json
+import re
 import sys
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict, fields
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, Request
-from pydantic import BaseModel, Field, create_model
+from celery.result import AsyncResult
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from pydantic import BaseModel, Field, HttpUrl, create_model, model_validator
 
 from rag import cache, config, http
-from rag.chunking import STRATEGIES
 from rag.embedder import embed_cache_info
 from rag.http import ErrorResponse, Meta
-from rag.ingest import IngestOptions, build_index
+from rag.ingest import IngestOptions, build_index, remove_documents
 from rag.llm import APIStatusError, list_models
-from rag.loaders import IMAGE_MODES
+from rag.loaders import SUPPORTED
 from rag.pipeline import RagResult, answer, warm_up
 from rag.settings import RagSettings
-from rag.store import index_stats
+from rag.store import get_store, index_stats
+from rag.tasks import celery_app, ingest_paths, ingest_urls, safe_filename
 
 # ---------------- Models (these are the Swagger schemas) ----------------
 
@@ -73,15 +77,72 @@ class AskResponse(BaseModel):
     settings: dict = Field(..., description="Effective settings after applying overrides.")
 
 
-class IngestRequest(BaseModel):
-    chunking: str = Field(config.CHUNKING, description=f"One of {list(STRATEGIES)}.")
-    max_tokens: int = Field(config.CHUNK_MAX_TOKENS, description="structure/parent_child: tokens per chunk (parent).")
-    child_tokens: int = Field(config.CHILD_MAX_TOKENS, description="parent_child: tokens per child.")
+class ChunkingOptions(BaseModel):
+    """How to split documents. Bounds are enforced here so a bad value is a 422 at the edge
+    rather than a failure three stages into a background job."""
+    chunking: Literal["fixed_words", "structure", "parent_child"] = Field(
+        config.CHUNKING, description="structure: markdown sections · parent_child: small children, "
+                                     "parent sections sent to the LLM · fixed_words: N words with overlap.")
+    images: Literal["none", "ocr", "vision"] = Field(
+        config.IMAGE_MODE, description="Images in PDF/DOCX: none = drop, ocr = text inside them (Tesseract), "
+                                       "vision = + a VISION_MODEL description (charts, diagrams).")
+    # The embedder and rerankers truncate at 512 tokens, so a larger chunk silently loses its tail
+    max_tokens: int = Field(config.CHUNK_MAX_TOKENS, ge=64, le=512,
+                            description="structure/parent_child: tokens per chunk (parent).")
+    child_tokens: int = Field(config.CHILD_MAX_TOKENS, ge=32, le=512, description="parent_child: tokens per child.")
     headers: bool = Field(config.CHUNK_HEADERS, description="Prepend 'Section: Doc > Heading' to chunks.")
-    size: int = Field(config.CHUNK_SIZE_WORDS, description="fixed_words: words per chunk.")
-    overlap: int = Field(config.CHUNK_OVERLAP_WORDS, description="fixed_words: overlapping words.")
-    images: str = Field(config.IMAGE_MODE, description=f"Images in PDF/DOCX, one of {list(IMAGE_MODES)}: "
-                        "none = drop, ocr = text in images (Tesseract), vision = + VISION_MODEL description.")
+    size: int = Field(config.CHUNK_SIZE_WORDS, ge=20, le=2000, description="fixed_words: words per chunk.")
+    overlap: int = Field(config.CHUNK_OVERLAP_WORDS, ge=0, le=500, description="fixed_words: overlapping words.")
+
+    @model_validator(mode="after")
+    def _overlap_fits_in_a_chunk(self) -> "ChunkingOptions":
+        if self.chunking == "fixed_words" and self.overlap >= self.size:
+            raise ValueError("overlap must be smaller than size, otherwise chunking never advances")
+        return self
+
+    def to_ingest_options(self) -> IngestOptions:
+        return IngestOptions(chunking=self.chunking, image_mode=self.images, size=self.size,
+                             overlap=self.overlap, max_tokens=self.max_tokens,
+                             child_tokens=self.child_tokens, headers=self.headers)
+
+
+class IngestRequest(ChunkingOptions):
+    """Options for a full rebuild from `data/raw/`."""
+
+
+class IngestUrlsRequest(ChunkingOptions):
+    urls: list[HttpUrl] = Field(..., min_length=1, max_length=config.MAX_URLS_PER_JOB,
+                                description=f"Documents to download and ingest (max {config.MAX_URLS_PER_JOB}). "
+                                            "Each must end in a supported extension.",
+                                examples=[["https://example.com/handbook.pdf"]])
+
+    @model_validator(mode="after")
+    def _urls_are_unique(self) -> "IngestUrlsRequest":
+        seen = [str(u) for u in self.urls]
+        if len(set(seen)) != len(seen):
+            raise ValueError("urls contains duplicates")
+        return self
+
+
+class JobAccepted(BaseModel):
+    job_id: str = Field(..., description="Poll /jobs/{job_id} for progress and the result.")
+    status: str = Field("queued", description="Always 'queued' here.")
+    documents: list[str] | None = Field(None, description="What the job will process.")
+
+
+class JobStatus(BaseModel):
+    job_id: str
+    status: Literal["queued", "running", "succeeded", "failed"] = Field(
+        ..., description="'running' carries `progress`; 'succeeded' carries `result`; "
+                         "'failed' carries `error`.")
+    progress: dict | None = Field(None, description="Stage and counts while running.")
+    result: dict | None = Field(None, description="Documents ingested, chunks added, URLs that failed.")
+    error: str | None = Field(None, description="Why the job failed.")
+
+
+class DeleteDocumentsRequest(BaseModel):
+    documents: list[str] = Field(..., min_length=1, max_length=100,
+                                 description="Document names as reported by GET /documents.")
 
 
 # ---------------- App ----------------
@@ -175,6 +236,79 @@ def ingest(req: IngestRequest, request: Request):
     return http.success(stats, request)
 
 
+@app.get("/documents", tags=["Documents"], summary="Indexed documents")
+def list_documents(request: Request):
+    """Every document in the index with its chunk count — the names `DELETE /documents` expects."""
+    sources = get_store().sources()
+    return http.success({"documents": [{"name": n, "chunks": c} for n, c in sources.items()],
+                         "total": len(sources)}, request)
+
+
+@app.post("/documents", status_code=202, response_model=Envelope[JobAccepted], tags=["Documents"],
+          summary="Upload documents (queued)")
+async def upload_documents(request: Request, files: list[UploadFile] = File(...),
+                           chunking: str = Form(config.CHUNKING), images: str = Form(config.IMAGE_MODE)):
+    """Upload one or more documents; they are **added to** the index, not replacing it.
+
+    Returns `202` with a job id: converting, OCR and embedding take seconds to minutes, which is
+    longer than an HTTP request should live. Poll `/jobs/{job_id}`.
+
+    Each file is streamed to disk with a size cap, and the worker deletes it once its chunks are
+    committed — the upload is a transfer artefact, not the system of record.
+    """
+    options = ChunkingOptions(chunking=chunking, images=images)
+    if len(files) > config.MAX_UPLOAD_FILES:
+        raise HTTPException(413, f"At most {config.MAX_UPLOAD_FILES} files per request, got {len(files)}.")
+
+    saved, names = [], []
+    try:
+        for upload in files:
+            name = safe_filename(upload.filename or "")
+            if Path(name).suffix.lower() not in SUPPORTED:
+                raise HTTPException(415, f"{upload.filename!r}: unsupported type. "
+                                         f"Supported: {', '.join(SUPPORTED)}")
+            if name in names:
+                raise HTTPException(409, f"{name!r} appears twice in this request.")
+            saved.append(await _stage_upload(upload, name))
+            names.append(name)
+    except Exception:
+        # Never leave half an upload behind for a job that will not run
+        for path in saved:
+            path.unlink(missing_ok=True)
+        raise
+
+    job = ingest_paths.delay([str(p) for p in saved], asdict(options.to_ingest_options()), names=names)
+    return http.success(JobAccepted(job_id=job.id, documents=names), request, status_code=202)
+
+
+@app.post("/documents/urls", status_code=202, response_model=Envelope[JobAccepted], tags=["Documents"],
+          summary="Ingest documents from URLs (queued)")
+def ingest_from_urls(req: IngestUrlsRequest, request: Request):
+    """Download documents and add them to the index. Returns `202` with a job id.
+
+    A URL that fails to download is reported in the job result rather than failing the batch, so
+    one dead link does not lose the rest. Downloads are size-capped and removed after ingestion.
+    """
+    job = ingest_urls.delay([str(u) for u in req.urls], asdict(req.to_ingest_options()))
+    return http.success(JobAccepted(job_id=job.id, documents=[safe_filename(str(u)) for u in req.urls]),
+                        request, status_code=202)
+
+
+@app.delete("/documents", tags=["Documents"], summary="Remove documents from the index")
+def delete_documents(req: DeleteDocumentsRequest, request: Request):
+    """Drop the named documents' chunks. Fast enough to do inline — no job needed."""
+    return http.success(remove_documents(req.documents), request)
+
+
+@app.get("/jobs/{job_id}", response_model=Envelope[JobStatus], tags=["Documents"],
+         summary="Progress and result of a queued job")
+def job_status(job_id: str, request: Request):
+    """Poll this after a `202`. Results stay available for 24 hours."""
+    if not re.fullmatch(r"[0-9a-fA-F-]{8,64}", job_id):
+        raise HTTPException(422, "job_id is not a valid job identifier.")
+    return http.success(_job_status(job_id), request)
+
+
 @app.delete("/cache", tags=["System"], summary="Clear the shared query cache")
 def clear_cache(request: Request):
     """Drop every cached answer. Rarely needed — a re-ingest invalidates entries on its own,
@@ -198,6 +332,45 @@ def health(request: Request):
         "embed_cache": embed_cache_info()._asdict(),
         "query_cache": cache.stats(),
     }, request)
+
+
+async def _stage_upload(upload: UploadFile, name: str) -> Path:
+    """Stream one upload to disk, refusing anything over the size limit.
+
+    Streamed rather than read whole: `await upload.read()` on a large file is a memory spike a
+    caller controls. The staged name is prefixed so two jobs uploading "report.pdf" cannot collide.
+    """
+    config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    path = config.UPLOAD_DIR / f"{uuid.uuid4().hex[:8]}_{name}"
+    written = 0
+    with path.open("wb") as f:
+        while block := await upload.read(64 * 1024):
+            written += len(block)
+            if written > config.MAX_UPLOAD_BYTES:
+                path.unlink(missing_ok=True)
+                raise HTTPException(413, f"{name!r} exceeds the "
+                                         f"{config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit.")
+            f.write(block)
+    if not written:
+        path.unlink(missing_ok=True)
+        raise HTTPException(422, f"{name!r} is empty.")
+    return path
+
+
+def _job_status(job_id: str) -> JobStatus:
+    """Celery's states mapped to the four a client needs to act on."""
+    result = AsyncResult(job_id, app=celery_app)
+    state = result.state
+    if state == "SUCCESS":
+        return JobStatus(job_id=job_id, status="succeeded", result=result.result)
+    if state == "FAILURE":
+        # str(exception), never the traceback: the worker logged that against the job id
+        return JobStatus(job_id=job_id, status="failed", error=str(result.result))
+    if state in ("STARTED", "PROGRESS", "RETRY"):
+        progress = result.info if isinstance(result.info, dict) else None
+        return JobStatus(job_id=job_id, status="running", progress=progress)
+    # PENDING also covers an unknown id: Celery cannot tell "queued" from "never existed"
+    return JobStatus(job_id=job_id, status="queued")
 
 
 if __name__ == "__main__":

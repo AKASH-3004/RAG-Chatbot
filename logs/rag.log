@@ -13300,3 +13300,541 @@ Traceback (most recent call last):
   File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
     raise RuntimeError("DB password is hunter2 at 10.0.0.5")
 RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:33:36,746 | INFO    | rag.ingest | convert | Javascript.md | 14350 chars | 0.00 s
+2026-10-22 15:33:36,746 | INFO    | rag.ingest | convert | _smoke_test.md | 472 chars | 0.00 s
+2026-10-22 15:33:37,253 | INFO    | rag.loaders | pdf | acmecart_api_handbook.pdf | column-ordered pages: [3]
+2026-10-22 15:33:39,262 | INFO    | rag.ingest | convert | acmecart_api_handbook.pdf | 3058 chars | 2.52 s
+2026-10-22 15:33:39,726 | INFO    | rag.ingest | convert | acmecart_deployment_playbook.docx | 1761 chars | 0.46 s
+2026-10-22 15:33:39,959 | INFO    | rag.sheets.etl | recomputed empty formula column 'revenue' in Orders FY26
+2026-10-22 15:33:40,027 | INFO    | rag.sheets.store | sheet | acmecart_sales_fy26.xlsx.Orders FY26 | 19 rows | 10 cols
+2026-10-22 15:33:40,031 | INFO    | rag.sheets.store | sheet | acmecart_sales_fy26.xlsx.Product Catalog | 7 rows | 6 cols
+2026-10-22 15:33:40,044 | INFO    | rag.ingest | convert | acmecart_sales_fy26.xlsx | 8853 chars | 0.32 s
+2026-10-22 15:34:22,491 | INFO    | rag.ingest | convert | _incremental_test.md | 81 chars | 0.00 s
+2026-10-22 15:34:22,514 | INFO    | rag.store | store | added 1 chunks for ['_incremental_test.md']
+2026-10-22 15:34:22,514 | INFO    | rag.ingest | ingest | added | {'documents': ['_incremental_test.md'], 'chunks': 1, 'deleted_source_files': ['_incremental_test.md'], 'seconds': 0.023}
+2026-10-22 15:34:35,642 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.152, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.064, 'bm25_index': 0.005}
+2026-10-22 15:34:35,923 | WARNING | rag.pipeline | unsupported claims | q='How long do I have to return a widget?' | ['You have 45 days from the date of purchase to return a widget [1].']
+2026-10-22 15:34:35,929 | INFO    | rag.store | store | removed 1 chunks for ['_incremental_test.md']
+2026-10-22 15:35:04,331 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:35:04,353 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,353 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.022}
+2026-10-22 15:35:04,357 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,358 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:35:04,373 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,373 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': ['_test_widget_policy.md'], 'seconds': 0.015}
+2026-10-22 15:35:04,376 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,377 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:35:04,392 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,393 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.015}
+2026-10-22 15:35:04,395 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,397 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:35:04,413 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,413 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.016}
+2026-10-22 15:35:04,414 | INFO    | rag.ingest | convert | _test_widget_policy.md | 118 chars | 0.00 s
+2026-10-22 15:35:04,442 | INFO    | rag.store | store | added 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,442 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 2, 'deleted_source_files': [], 'seconds': 0.028}
+2026-10-22 15:35:04,445 | INFO    | rag.store | store | removed 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,447 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:35:04,466 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,466 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.019}
+2026-10-22 15:35:04,469 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,474 | INFO    | rag.ingest | convert | empty.md | 0 chars | 0.00 s
+2026-10-22 15:35:04,476 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:35:04,493 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,494 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.018}
+2026-10-22 15:35:04,495 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,500 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:35:04,523 | INFO    | rag.store | store | added 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:35:04,523 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 2, 'deleted_source_files': [], 'seconds': 0.023}
+2026-10-22 15:35:04,525 | INFO    | rag.store | store | removed 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:37:40,047 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.307, 'embedding_model': 0.019, 'llm_client': 0.012, 'reranker': 0.078, 'bm25_index': 0.008}
+2026-10-22 15:37:44,041 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:37:44,093 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.207, 'embedding_model': 0.016, 'llm_client': 0.016, 'reranker': 0.088, 'bm25_index': 0.005}
+2026-10-22 15:37:44,093 | INFO    | rag.tasks | worker | warm-up | {'vector_store': 0.207, 'embedding_model': 0.016, 'llm_client': 0.016, 'reranker': 0.088, 'bm25_index': 0.005}
+2026-10-22 15:37:44,103 | INFO    | rag.ingest | convert | c8311570_widget_policy.md | 132 chars | 0.00 s
+2026-10-22 15:37:44,352 | INFO    | rag.store | store | added 2 chunks for ['c8311570_widget_policy.md']
+2026-10-22 15:37:44,352 | INFO    | rag.ingest | ingest | added | {'documents': ['c8311570_widget_policy.md'], 'chunks': 2, 'deleted_source_files': ['c8311570_widget_policy.md'], 'seconds': 0.25}
+2026-10-22 15:38:17,114 | INFO    | rag.store | store | removed 2 chunks for ['c8311570_widget_policy.md']
+2026-10-22 15:38:29,403 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.166, 'embedding_model': 0.016, 'llm_client': 0.016, 'reranker': 0.071, 'bm25_index': 0.005}
+2026-10-22 15:38:29,403 | INFO    | rag.tasks | worker | warm-up | {'vector_store': 0.166, 'embedding_model': 0.016, 'llm_client': 0.016, 'reranker': 0.071, 'bm25_index': 0.005}
+2026-10-22 15:38:31,135 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.265, 'embedding_model': 0.014, 'llm_client': 0.01, 'reranker': 0.067, 'bm25_index': 0.007}
+2026-10-22 15:38:36,082 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:38:36,119 | INFO    | rag.ingest | convert | widget_policy.md | 132 chars | 0.00 s
+2026-10-22 15:38:36,373 | INFO    | rag.store | store | added 2 chunks for ['widget_policy.md']
+2026-10-22 15:38:36,374 | INFO    | rag.ingest | ingest | added | {'documents': ['widget_policy.md'], 'chunks': 2, 'deleted_source_files': ['widget_policy.md'], 'seconds': 0.255}
+2026-10-22 15:38:57,598 | INFO    | rag.pipeline | query | mode=rag | route=retrieval | retrieval=hybrid:bm25+rerank:ms-marco-MiniLM-L-6-v2+dynk:6.0 | prompt=grounded | model=qwen/qwen3.8-27b | top_k=5 | total=0.366 s | tokens={'prompt_tokens': 233, 'completion_tokens': 11} | q='How long is the widget warranty?'
+2026-10-22 15:39:11,986 | WARNING | rag.tasks | download failed | http://127.0.0.1:8099/shipping_policy.md | RemoteProtocolError: Server disconnected without sending a response.
+2026-10-22 15:39:11,987 | WARNING | rag.tasks | download failed | http://127.0.0.1:8099/missing.md | RemoteProtocolError: Server disconnected without sending a response.
+2026-10-22 15:39:14,381 | INFO    | rag.pipeline | query | mode=rag | route=retrieval | retrieval=hybrid:bm25+rerank:ms-marco-MiniLM-L-6-v2+dynk:6.0 | prompt=grounded | model=qwen/qwen3.8-27b | top_k=5 | total=0.329 s | tokens={'prompt_tokens': 254, 'completion_tokens': 13} | q='How long does standard delivery take?'
+2026-10-22 15:40:05,040 | WARNING | rag.tasks | download failed | http://127.0.0.1:8099/shipping_policy.md | ConnectError: [Errno 111] Connection refused
+2026-10-22 15:40:05,040 | WARNING | rag.tasks | download failed | http://127.0.0.1:8099/missing.md | ConnectError: [Errno 111] Connection refused
+2026-10-22 15:40:07,735 | INFO    | rag.pipeline | query | mode=rag | route=retrieval | retrieval=hybrid:bm25+rerank:ms-marco-MiniLM-L-6-v2+dynk:6.0 | prompt=grounded | model=qwen/qwen3.8-27b | top_k=5 | total=0.637 s | tokens={'prompt_tokens': 256, 'completion_tokens': 13} | q='How many working days does standard delivery take?'
+2026-10-22 15:41:04,174 | INFO    | rag.store | store | removed 2 chunks for ['widget_policy.md']
+2026-10-22 15:41:05,132 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:41:11,019 | INFO    | rag.cache | cache | semantic hit 0.961 | 'What base URL do AcmeCart API requests go to?' ~ 'What is the base URL of the AcmeCart API?'
+2026-10-22 15:41:11,099 | INFO    | rag.cache | cache | semantic hit 0.914 | 'Explain closures in JavaScript.' ~ 'What is a closure in JavaScript?'
+2026-10-22 15:41:11,337 | INFO    | rag.http | domain error | ValueError | pick one of: a, b, c
+2026-10-22 15:41:11,349 | ERROR   | rag.http | unhandled | request_id=5b26675eb28541d9 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:41:11,355 | ERROR   | rag.http | unhandled | request_id=2f8a544495a84d5d | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:41:11,360 | ERROR   | rag.http | unhandled | request_id=869b7c4f131445c1 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:41:11,364 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:41:11,383 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,383 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.019}
+2026-10-22 15:41:11,387 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,389 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:41:11,404 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,404 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': ['_test_widget_policy.md'], 'seconds': 0.015}
+2026-10-22 15:41:11,407 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,408 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:41:11,423 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,423 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.015}
+2026-10-22 15:41:11,426 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,428 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:41:11,442 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,443 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.015}
+2026-10-22 15:41:11,443 | INFO    | rag.ingest | convert | _test_widget_policy.md | 118 chars | 0.00 s
+2026-10-22 15:41:11,468 | INFO    | rag.store | store | added 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,468 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 2, 'deleted_source_files': [], 'seconds': 0.025}
+2026-10-22 15:41:11,471 | INFO    | rag.store | store | removed 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,473 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:41:11,494 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,494 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.021}
+2026-10-22 15:41:11,497 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,504 | INFO    | rag.ingest | convert | empty.md | 0 chars | 0.00 s
+2026-10-22 15:41:11,506 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:41:11,525 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,525 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.019}
+2026-10-22 15:41:11,527 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,532 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:41:11,549 | INFO    | rag.store | store | added 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:11,549 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 2, 'deleted_source_files': [], 'seconds': 0.017}
+2026-10-22 15:41:11,552 | INFO    | rag.store | store | removed 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:41:25,619 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.149, 'embedding_model': 0.011, 'llm_client': 0.013, 'reranker': 0.064, 'bm25_index': 0.006}
+2026-10-22 15:41:30,923 | INFO    | rag.evals | eval | label=jobs-golden | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.960', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.973', 'avg_chunks_sent': '1.821', 'avg_context_tokens': '344.643', 'p50_total_s': '0.016', 'p95_total_s': '0.653', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '28', 'questions_failed': '0'}
+2026-10-22 15:41:36,679 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.152, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.064, 'bm25_index': 0.005}
+2026-10-22 15:41:41,478 | INFO    | rag.evals | eval | label=jobs-golden_docs | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '1.333', 'avg_context_tokens': '209.286', 'p50_total_s': '0.018', 'p95_total_s': '0.868', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
+2026-10-22 15:41:48,616 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.178, 'embedding_model': 0.018, 'llm_client': 0.015, 'reranker': 0.068, 'bm25_index': 0.007}
+2026-10-22 15:41:56,189 | INFO    | rag.evals | eval | label=jobs-golden_sheets | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '1.000', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '1.000', 'avg_chunks_sent': '2.176', 'avg_context_tokens': '362.412', 'p50_total_s': '0.533', 'p95_total_s': '0.934', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '17', 'questions_failed': '0'}
+2026-10-22 15:43:07,472 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:43:12,384 | INFO    | rag.cache | cache | semantic hit 0.961 | 'What base URL do AcmeCart API requests go to?' ~ 'What is the base URL of the AcmeCart API?'
+2026-10-22 15:43:12,449 | INFO    | rag.cache | cache | semantic hit 0.914 | 'Explain closures in JavaScript.' ~ 'What is a closure in JavaScript?'
+2026-10-22 15:43:12,679 | INFO    | rag.http | domain error | ValueError | pick one of: a, b, c
+2026-10-22 15:43:12,690 | ERROR   | rag.http | unhandled | request_id=65eb9b4407f445f7 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:43:12,696 | ERROR   | rag.http | unhandled | request_id=d26736e098fb403b | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:43:12,701 | ERROR   | rag.http | unhandled | request_id=aa878cd32d8e46b3 | GET /boom
+Traceback (most recent call last):
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 203, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/rag/http.py", line 127, in _tag_and_time
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 179, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 149, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 676, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 2809, in app
+    await route.handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 1328, in handle
+    await super().handle(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/routing.py", line 282, in handle
+    await self.app(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/starlette/concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 2706, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 1100, in run
+    result = context.run(func, *args)
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/.venv/lib/python3.12/site-packages/fastapi/telemetry/_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/akashgangwar/Documents/Personal Projects/AI Project/Sample Application/tests/test_http.py", line 42, in boom
+    raise RuntimeError("DB password is hunter2 at 10.0.0.5")
+RuntimeError: DB password is hunter2 at 10.0.0.5
+2026-10-22 15:43:12,705 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:43:12,727 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,727 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.022}
+2026-10-22 15:43:12,731 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,733 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:43:12,753 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,753 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': ['_test_widget_policy.md'], 'seconds': 0.021}
+2026-10-22 15:43:12,756 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,757 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:43:12,778 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,778 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.02}
+2026-10-22 15:43:12,780 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,782 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:43:12,799 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,799 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.017}
+2026-10-22 15:43:12,799 | INFO    | rag.ingest | convert | _test_widget_policy.md | 118 chars | 0.00 s
+2026-10-22 15:43:12,818 | INFO    | rag.store | store | added 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,818 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 2, 'deleted_source_files': [], 'seconds': 0.019}
+2026-10-22 15:43:12,821 | INFO    | rag.store | store | removed 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,823 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:43:12,838 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,838 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.015}
+2026-10-22 15:43:12,841 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,847 | INFO    | rag.ingest | convert | empty.md | 0 chars | 0.00 s
+2026-10-22 15:43:12,848 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:43:12,863 | INFO    | rag.store | store | added 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,864 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 1, 'deleted_source_files': [], 'seconds': 0.015}
+2026-10-22 15:43:12,866 | INFO    | rag.store | store | removed 1 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,871 | INFO    | rag.ingest | convert | _test_widget_policy.md | 81 chars | 0.00 s
+2026-10-22 15:43:12,887 | INFO    | rag.store | store | added 2 chunks for ['_test_widget_policy.md']
+2026-10-22 15:43:12,887 | INFO    | rag.ingest | ingest | added | {'documents': ['_test_widget_policy.md'], 'chunks': 2, 'deleted_source_files': [], 'seconds': 0.016}
+2026-10-22 15:43:12,890 | INFO    | rag.store | store | removed 2 chunks for ['_test_widget_policy.md']

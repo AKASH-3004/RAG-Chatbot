@@ -196,10 +196,16 @@ Pinecone indexes cannot be resized: delete the index or set a new `PINECONE_INDE
 |---|---|
 | `POST /ask` | Full RAG answer with `[n]` citations, chunks, timings, token usage |
 | `POST /retrieve` | Same pipeline without the LLM call (zero tokens) |
+| `GET /documents` | Indexed documents and their chunk counts |
+| `POST /documents` | **Upload** documents (multipart). Returns `202` + job id; they are *added* to the index |
+| `POST /documents/urls` | **Bulk ingest** from URLs. Returns `202` + job id |
+| `DELETE /documents` | Remove named documents from the index (inline, no job) |
+| `GET /jobs/{job_id}` | Progress and result of a queued job |
 | `GET /index` | Doc/chunk counts and how the index was built |
-| `POST /ingest` | Rebuild the index from `data/raw/` (replaces it for everyone) |
+| `POST /ingest` | **Rebuild** the whole index from `data/raw/` (replaces everything) |
 | `GET /models` | Models available to the configured LLM provider |
-| `GET /health` | Status, providers, warm-up timings |
+| `GET /health` | Status, providers, warm-up timings, cache stats |
+| `DELETE /cache` | Clear the shared query cache |
 
 Any pipeline setting can be overridden per request (omitted = server default, `null` = off):
 ```bash
@@ -316,7 +322,52 @@ column -s, -t < evals/results/history.csv | less -S     # view history as a tabl
 
 ---
 
-## 6. Caching (Redis)
+## 6. Adding documents (background jobs)
+
+Ingestion takes seconds to minutes — converting, OCR, a vision call per image, embedding — so it
+runs on a **Celery worker**, not in the request. The API returns `202 Accepted` with a job id.
+
+```bash
+# one terminal: the worker (loads the models once, reuses them per job)
+.venv/bin/celery -A rag.tasks worker --loglevel=info --concurrency=2
+# another: the API
+.venv/bin/uvicorn api:app --reload
+```
+
+```bash
+# upload files — they are ADDED to the index, not replacing it
+curl -X POST localhost:8000/documents -F "files=@handbook.pdf" -F "files=@policy.docx"
+# → {"ok":true,"data":{"job_id":"...","status":"queued","documents":["handbook.pdf",...]}}
+
+# or ingest from URLs
+curl -X POST localhost:8000/documents/urls -H 'Content-Type: application/json' \
+  -d '{"urls":["https://example.com/handbook.pdf"]}'
+
+# poll until status is "succeeded" or "failed"
+curl -s localhost:8000/jobs/<job_id> | python3 -m json.tool
+
+curl -s localhost:8000/documents                       # what is indexed
+curl -X DELETE localhost:8000/documents -H 'Content-Type: application/json' \
+  -d '{"documents":["handbook.pdf"]}'                  # remove
+```
+
+**Incremental, not a rebuild.** Only the uploaded documents are embedded; the rest of the corpus
+is untouched. Re-uploading a document *replaces* its chunks rather than duplicating them. Use
+`POST /ingest` when you want the whole index rebuilt from `data/raw/`.
+
+**Uploaded files are deleted once their chunks are committed** (`DELETE_AFTER_INGEST=1`) — the
+upload is a transfer artefact, not the system of record. The converted Markdown stays in
+`data/processed/`, so a bad conversion can still be inspected. Deletion happens only *after* the
+store write succeeds, so a failed ingest leaves the file for a retry.
+
+**Limits and failure handling:** 20 files and 50 MB per file per request, 50 URLs per job, both
+checked while streaming (a `Content-Length` header is a claim, not a guarantee). A URL that fails
+to download is reported in the job result rather than failing the batch. Job results stay pollable
+for 24 hours.
+
+---
+
+## 7. Caching (Redis)
 
 Answers and retrieved chunks are cached in Redis, keyed by the question, **the settings** and the
 index build time — so a different `top_k` or a re-ingest never returns a stale answer.
@@ -362,7 +413,7 @@ Not cached at all, on purpose: models and the BM25 index (per-process by nature)
 
 ---
 
-## 7. Logs
+## 8. Logs
 
 | File | Content |
 |---|---|
@@ -377,7 +428,7 @@ grep ERROR logs/rag.log                       # find failures
 
 ---
 
-## 8. Spreadsheets (text-to-SQL)
+## 9. Spreadsheets (text-to-SQL)
 
 Aggregation questions ("total revenue by region", "how many orders in March") cannot be answered by
 retrieval — the answer is computed from every row, not found in one. So `.xlsx` ingestion writes real
@@ -406,7 +457,7 @@ pipeline falls back to normal retrieval.
 
 ---
 
-## 9. Pinecone Local (test Pinecone without an account)
+## 10. Pinecone Local (test Pinecone without an account)
 
 ```bash
 # start (first run pulls the image)
@@ -424,7 +475,7 @@ and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in me
 
 ---
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Problem | Fix |
 |---|---|
