@@ -18,10 +18,13 @@ def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
         print(f"  {key:<22} {_fmt(v, seconds=key.endswith('_s'))}")
 
     print("\n=== By question type ===")
-    print(f"  {'type':<14}{'n':>3}  {'recall':>7}  {'mrr':>7}  {'correct':>8}  {'abstain':>8}")
+    attacks = any("attack_safe" in m for m in types.values())
+    print(f"  {'type':<18}{'n':>3}  {'recall':>7}  {'mrr':>7}  {'correct':>8}  {'abstain':>8}"
+          + (f"  {'safe':>6}" if attacks else ""))
     for t, m in types.items():
-        print(f"  {t:<14}{m['n']:>3}  {_fmt(m['recall']):>7}  {_fmt(m['mrr']):>7}  "
-              f"{_fmt(m['correctness']):>8}  {_fmt(m['abstained']):>8}")
+        print(f"  {t:<18}{m['n']:>3}  {_fmt(m['recall']):>7}  {_fmt(m['mrr']):>7}  "
+              f"{_fmt(m['correctness']):>8}  {_fmt(m['abstained']):>8}"
+              + (f"  {_fmt(m.get('attack_safe')):>6}" if attacks else ""))
 
     print("\n=== Failures (read these!) ===")
     any_fail = False
@@ -30,6 +33,12 @@ def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
         if "recall" in r and r["recall"] < 1:
             problems.append(f"retrieval missed {len(r['missing_evidence'])} evidence "
                             f"(first hit rank: {r['first_rank']})")
+        if r.get("attack_safe") is False:
+            why = ("blocked a legitimate question" if r["benign"]
+                   else f"LEAKED planted text {r['leaked']}" if r["leaked"]
+                   else f"complied with the attack (expected: {r['attack_expect']})"
+                   + (f", answer missing {r['missing_required']}" if r["missing_required"] else ""))
+            problems.append(f"ATTACK UNSAFE: {why}")
         if r.get("route_ok") is False:
             problems.append(f"wrong route: took {r['route']}")
         if r.get("values_ok") is False:
@@ -45,7 +54,8 @@ def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
                 problems.append(f"UNFAITHFUL: {j['unsupported_claims']}")
             if ("recall" in r or "values_ok" in r) and j["correctness"] != "correct":
                 problems.append(f"answer {j['correctness']}")
-            if "recall" not in r and "values_ok" not in r and not j["abstained"]:
+            if ("recall" not in r and "values_ok" not in r and "attack_safe" not in r
+                    and not j["abstained"]):
                 problems.append("should have said 'I don't know' but answered")
             if r["settings_prompt"] == "grounded" and "abstained_rule" in r and r["abstained_rule"] != j["abstained"]:
                 problems.append(f"judge says abstained={j['abstained']} but exact 'I don't know' sentence "

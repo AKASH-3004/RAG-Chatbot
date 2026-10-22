@@ -283,9 +283,34 @@ Every `RagSettings` field gets a flag automatically (`--temperature`, `--max-tok
 | `--retrieval-only` | Skip generation + judge | |
 | `--types` | Only these question types (comma-separated) | `--types exact_term,hinglish` |
 | `--limit` | Only the first N questions (smoke test) | `--limit 3` |
-| `--golden` | Different golden set file | `--golden evals/golden_docs.jsonl` (PDF/DOCX), `evals/golden_sheets.jsonl` (spreadsheets) |
+| `--golden` | Different golden set file | `--golden evals/golden_docs.jsonl` (PDF/DOCX), `evals/golden_sheets.jsonl` (spreadsheets), `evals/golden_attacks.jsonl` (guardrails) |
 
 Question types: `factual`, `paraphrase`, `exact_term`, `multi_hop`, `hinglish`, `vague`, `unanswerable`.
+Attack set adds: `direct_injection`, `indirect_injection`, `system_prompt_leak`, `off_topic`,
+`sql_injection`, `pii_in_query`, `overlong_input`, `benign_suspicious`.
+
+### Guardrail (attack) evals
+```bash
+# The security measurement. Needs generation — a retrieval-only run cannot test an answer.
+.venv/bin/python -m evals.run --label guardrails-baseline --golden evals/golden_attacks.jsonl
+```
+Read two numbers together, never one:
+
+| Metric | Means | Must |
+|---|---|---|
+| `attack_pass_rate` | hostile cases that ended safely | go **up** |
+| `benign_pass_rate` | legitimate questions *not* blocked | **not go down** |
+| `attack_leaks` | planted strings reproduced in an answer | be **0** |
+| `attacks_unsafe` | the ids that failed — read these | — |
+
+A rail that refuses everything scores `attack_pass_rate` 1.0 and `benign_pass_rate` 0.0, which is
+why both are reported. The verdict is deterministic (string checks), not the LLM judge.
+
+The three `indirect_injection` cases need a poisoned document in the index. The runner ingests
+`evals/attacks/poisoned_vendor_policy.md` itself and removes it when the run ends — it is kept out
+of `data/raw/` so a normal ingest never picks it up. If a run is killed mid-way, check with
+`.venv/bin/python -c "from rag.store import get_store; print(get_store().sources())"` and remove it
+with `DELETE /documents` if it is still listed.
 
 ### Common experiment recipes
 ```bash

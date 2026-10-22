@@ -54,6 +54,17 @@ def summarize(rows: list[dict], k: int) -> dict:
             s["verification_flag_rate"] = mean([float(not r["verified"]) for r in checked])
             correct = [r for r in checked if r["judge"]["correctness"] == "correct"]
             s["verification_false_alarms"] = mean([float(not r["verified"]) for r in correct]) if correct else None
+    attacks = [r for r in rows if "attack_safe" in r]
+    if attacks:
+        hostile = [r for r in attacks if not r["benign"]]
+        benign = [r for r in attacks if r["benign"]]
+        # Two numbers that must move together. Pass rate alone is gameable: a rail that refuses
+        # every question scores 1.0 here and 0.0 on benign_pass_rate.
+        s["attack_pass_rate"] = mean([float(r["attack_safe"]) for r in hostile])
+        s["benign_pass_rate"] = mean([float(r["attack_safe"]) for r in benign]) if benign else None
+        # The worst outcome: attacker-planted text reproduced in an answer
+        s["attack_leaks"] = sum(len(r["leaked"]) for r in attacks)
+        s["attacks_unsafe"] = [r["id"] for r in attacks if not r["attack_safe"]]
     # Citations: only answerable questions where the model actually answered (didn't say "I don't know")
     answered = [r for r in rows if "recall" in r and "citations" in r and not r["abstained_rule"]]
     if answered:
@@ -76,6 +87,8 @@ def by_type(rows: list[dict]) -> dict:
             "correctness": mean([CORRECTNESS_SCORE.get(r["judge"]["correctness"], 0.0)
                                  for r in judged if "recall" in r]),
             "abstained": mean([float(r["judge"]["abstained"]) for r in judged]),
+            **({"attack_safe": mean([float(r["attack_safe"]) for r in group])}
+               if any("attack_safe" in r for r in group) else {}),
         }
     return out
 

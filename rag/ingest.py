@@ -74,6 +74,48 @@ class IngestOptions:
         return {"max_tokens": self.max_tokens, "headers": self.headers}
 
 
+def _merge_index_meta(previous: dict, added: dict, chunks_added: int, total_chunks: int) -> dict:
+    """Index metadata after adding documents to an existing index.
+
+    `_index_meta` describes the chunks it was given, which is exactly right for a rebuild and
+    wrong for a partial write: adding one small document must not relabel a 75-chunk `structure`
+    index as `fixed_words` with `avg_tokens: 10`. This keeps the settings that still describe the
+    bulk of the index and recomputes the counts, because `built_at` here is the cache key and
+    `/index` reports these numbers to clients.
+
+    The token averages are weighted across the old and new chunks rather than recomputed, since
+    the chunks already in the store are not re-read on an incremental write.
+    """
+    if not previous:
+        return added
+    kept = previous | {k: added[k] for k in ("docs", "built_at", "embed_model", "vector_store")}
+    kept["chunks"] = total_chunks
+    old_chunks = max(total_chunks - chunks_added, 0)
+    if old_chunks and previous.get("avg_tokens"):
+        kept["avg_tokens"] = round(
+            (previous["avg_tokens"] * old_chunks + added["avg_tokens"] * chunks_added) / total_chunks)
+    else:
+        kept["avg_tokens"] = added["avg_tokens"]
+    kept["max_tokens_seen"] = max(previous.get("max_tokens_seen", 0), added["max_tokens_seen"])
+    kept["chunks_over_512"] = previous.get("chunks_over_512", 0) + added["chunks_over_512"]
+    # A mixed index is honest about being mixed: a later reader must not assume one strategy.
+    # Collected as a set of the strategies present, so repeated writes cannot nest the label
+    # into "mixed (mixed (structure+fixed_words)+fixed_words)".
+    strategies = _strategies_in(previous.get("chunking")) | {added["chunking"]}
+    kept["chunking"] = next(iter(strategies)) if len(strategies) == 1 \
+        else f"mixed ({'+'.join(sorted(strategies))})"
+    return kept
+
+
+def _strategies_in(label: str | None) -> set[str]:
+    """The chunking strategies a (possibly already mixed) metadata label represents."""
+    if not label:
+        return set()
+    if label.startswith("mixed (") and label.endswith(")"):
+        return {s for s in label[len("mixed ("):-1].split("+") if s}
+    return {label}
+
+
 def _index_meta(chunks: list, options: IngestOptions, docs: int) -> dict:
     """How this index was built. The same shape whether it was rebuilt or added to, so `/index`
     and the cache key (which uses `built_at`) do not depend on which path wrote it."""
@@ -129,10 +171,16 @@ def add_documents(paths: list[Path], options: IngestOptions | None = None,
 
     vectors = embed_passages([c.text for c in chunks])
     store = get_store()
-    # Document count after this write, not just the number added
-    total_docs = len(set(store.sources()) | {name for name, _ in converted})
+    indexed = store.sources()
+    # Counts after this write, not just what was added. A re-ingest replaces a document's chunks,
+    # so its previous chunks do not survive and must not be counted twice.
+    total_docs = len(set(indexed) | {name for name, _ in converted})
+    replaced = sum(count for name, count in indexed.items() if name in {n for n, _ in converted})
+    total_chunks = sum(indexed.values()) - replaced + len(chunks)
+    meta = _merge_index_meta(store.meta(), _index_meta(chunks, options, docs=total_docs),
+                             chunks_added=len(chunks), total_chunks=total_chunks)
     store.add_documents([(c.chunk_id, c.source, c.text, c.parent_id, c.parent_text) for c in chunks],
-                        vectors, _index_meta(chunks, options, docs=total_docs))
+                        vectors, meta)
 
     deleted = []
     if delete_after:

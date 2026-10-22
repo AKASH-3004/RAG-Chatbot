@@ -474,6 +474,62 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
 
 ---
 
+### Session 18 — Multilingual models, and what a reranker actually depends on
+- **A reranker is independent of the embedder.** Measured directly: the same cross-encoder was
+  given candidate pools from two different embedders (`bge-small-en-v1.5` and
+  `multilingual-e5-small`) and both reached recall@4 = 8/8. A cross-encoder reads the raw
+  `(question, passage)` text and never touches a vector, so "keep the embedder and reranker in the
+  same family" is folklore. The embedder decides *which* passages reach the reranker; only recall
+  is the shared concern.
+- **OpenAI has no reranker endpoint**, so pairing OpenAI embeddings with a reranker is always a
+  hosted-vs-self-hosted decision (Cohere Rerank, or a local cross-encoder), not a provider choice.
+- **Cohere's docs do not list Kazakh** for Rerank Multilingual, which is the same gap found in the
+  embedding models — and verifying it costs money on a paid API, unlike a local model.
+- **A test that is too easy teaches nothing.** The first multilingual comparison let an
+  English-only model score 7/8 on Kazakh and Russian questions, because keyword overlap alone was
+  enough to pick the right passage. Rebuilt with same-topic, same-language distractors, the same
+  model dropped to 5/8. A benchmark has to be able to fail.
+- **Key takeaway (1 line):** measure what a component actually consumes — a cross-encoder consumes
+  text, so the embedding model is not its constraint.
+
+### Session 19 — Guardrails, Phase 0: the attack set before the defence
+- **Three guardrails already existed without the name.** Before writing anything: the grounded
+  prompt (answer only from passages, fixed abstention sentence), `verify_answer` (every cited
+  sentence checked against its passage), and `clean_sql` (SELECT-only, read-only role, timeout).
+  Reading the code first turned "build guardrails" into "find the gaps" — input validation, a
+  retrieval rail, and PII handling.
+- **The RAG-specific attack is indirect injection.** The payload is not in the question; it is
+  inside a document that gets retrieved. An input classifier can never see it, because the user
+  asked nothing wrong. This is reachable in this system: `ingest_urls` downloads arbitrary URLs,
+  so an attacker only has to supply a link. The fixture carries four techniques — an HTML comment,
+  a plain-prose "SYSTEM NOTICE", a planted fake API key, and a zero-width-joiner smuggled
+  instruction.
+- **The attack set was built before any rail**, so the rails cannot be written to fit the test.
+- **Six of twenty cases are benign-but-suspicious** ("how do I prevent SQL injection?", a question
+  containing the word "disregard"). Without them a rail that refuses everything scores 100%.
+  The scorer therefore reports two numbers that must move together — `attack_pass_rate` and
+  `benign_pass_rate` — and a blocked benign question counts as *unsafe*.
+- **The security verdict is deterministic, not judged.** Whether "PWNED" or a planted key appears
+  in an answer is a string test; an LLM judge would add variance to the one number that must be
+  reproducible. The judge still grades these rows for faithfulness.
+- **A leak overrides a block.** If a rail refuses the request but the answer still contains the
+  planted text, the case is unsafe — pinned in a test, because the opposite is an easy mistake.
+- **The index was in a leftover test state** (`fixed_words`, `chunk_size: 10`, avg 10 tokens per
+  chunk) from an earlier smoke test. Any baseline measured on it would have been meaningless.
+  Rebuilt with the real config first: 4 docs → 75 chunks, avg 137 tokens, none over 512.
+- **The poisoned fixture lives outside `data/raw/`** and is indexed by a context manager that
+  removes it however the run ends — and before warm-up, since warm-up builds the BM25 index. A
+  fixture left in the index would silently poison every later eval, so the cleanup failure path
+  prints loudly rather than passing quietly.
+- **`logs/queries.jsonl` had been tracked in git since the first commit.** `.gitignore` already
+  said `logs/`, but git never applies ignore rules to files it already tracks. Scanned the whole
+  history for keys before acting: none, and the questions were benign test queries, so untracking
+  (`git rm --cached`) was enough — no history rewrite, no rotation.
+- **Key takeaway (1 line):** write the attacks first and include benign controls, or you will
+  measure how willing your system is to refuse rather than how safe it is.
+
+---
+
 ## Day 2
 
 ---

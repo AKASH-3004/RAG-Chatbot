@@ -108,9 +108,12 @@ class PgVectorStore:
         with self.conn.transaction():
             removed = self.conn.execute(
                 f"DELETE FROM {config.TABLE} WHERE source = ANY(%s)", (sources,)).rowcount
-            self.conn.execute("""UPDATE index_meta SET meta = jsonb_set(
-                                     jsonb_set(meta, '{built_at}', to_jsonb(now()::text)),
-                                     '{chunks}', to_jsonb((SELECT count(*) FROM chunks)))
+            # Recount both from the table rather than subtracting: `docs` drifted otherwise, and
+            # these numbers are what `/index` reports and what the cache key is built from.
+            self.conn.execute(f"""UPDATE index_meta SET meta = jsonb_set(jsonb_set(jsonb_set(
+                                     meta, '{{built_at}}', to_jsonb(now()::text)),
+                                     '{{chunks}}', to_jsonb((SELECT count(*) FROM {config.TABLE}))),
+                                     '{{docs}}', to_jsonb((SELECT count(DISTINCT source) FROM {config.TABLE})))
                                  WHERE id = 1""")
         log.info("store | removed %d chunks for %s", removed, sources)
         return removed

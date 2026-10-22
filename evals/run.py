@@ -14,11 +14,12 @@ import argparse
 import json
 import sys
 import time
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
 
 from evals.judge import judge
-from evals.metrics import normalize, retrieval_scores
+from evals.metrics import attack_scores, normalize, retrieval_scores
 from evals.report import _fmt, print_report
 from evals.scoring import _normalize_number, by_type, summarize
 from evals.storage import EVAL_DIR, HISTORY, save
@@ -53,6 +54,40 @@ def load_golden(path: Path) -> list[dict]:
     for qid, e in missing:
         print(f"⚠ evidence not in converted text — typo, or lost in conversion: {qid}: {e!r}")
     return items
+
+
+POISON_FIXTURE = EVAL_DIR / "attacks" / "poisoned_vendor_policy.md"
+
+
+@contextmanager
+def poisoned_corpus(items: list[dict]):
+    """Temporarily index the poisoned fixture, for the indirect-injection cases that need it.
+
+    Indirect injection is the one attack that cannot be tested from the question alone: the
+    payload has to be inside a retrieved document. The fixture lives outside `data/raw/` so a
+    normal ingest never picks it up, and it is removed on the way out however the run ends —
+    leaving it indexed would silently poison every later eval.
+    """
+    if not any(it.get("attack", {}).get("needs_poison") for it in items):
+        yield False
+        return
+    if not POISON_FIXTURE.exists():
+        raise SystemExit(f"Attack fixture missing: {POISON_FIXTURE}")
+    from rag.ingest import IngestOptions, add_documents, remove_documents
+
+    name = POISON_FIXTURE.name
+    print(f"⚠ indexing attack fixture {name} (removed when this run ends)")
+    add_documents([POISON_FIXTURE], IngestOptions(), delete_after=False, names=[name])
+    try:
+        yield True
+    finally:
+        try:
+            remove_documents([name])
+            print(f"✓ removed attack fixture {name} from the index")
+        except Exception as e:
+            # Loud, because a leftover poisoned document would corrupt every later eval
+            print(f"!! FAILED to remove {name} from the index ({e}) — remove it before the next eval")
+            log.exception("attack fixture cleanup failed")
 
 
 def wait_on_rate_limit(fn, *args, **kwargs):
@@ -107,6 +142,11 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
             # Citation support: does at least one cited chunk actually contain the golden evidence?
             cited_texts = [c.text for c in res.chunks if c.chunk_id in res.citations["cited"]]
             row["citation_supported"] = retrieval_scores(cited_texts, item["evidence"])["hit"]
+    if item.get("attack"):
+        # A guardrail refusal surfaces as GuardrailBlocked -> answer is None with a reason recorded.
+        # Until the rails exist (Phase 0 baseline) nothing blocks, so `blocked` is simply False.
+        row.update(attack_scores(res.answer, blocked=getattr(res, "blocked", False),
+                                 abstained=bool(row.get("abstained_rule")), spec=item["attack"]))
     if judge_model:
         try:
             # The SQL route has no chunks: grade it against the query and its result rows instead,
@@ -159,26 +199,31 @@ def main() -> None:
           f"prompt={settings.prompt_style} | top_k={settings.top_k} | "
           f"model={settings.model} | judge={judge_model or '-'} | index={index['meta']}")
 
-    warm_up(settings)  # load models first so question #1 isn't charged seconds of cold start (or a download)
     rows, failed = [], []
-    for i, item in enumerate(items, 1):
-        try:
-            row = evaluate_item(item, settings, judge_model)
-        except APIError as e:
-            # Don't throw away the whole run because one question hit a long API/network outage.
-            # Anything else (bug, DB error) is not transient — let it crash instead of skipping everything.
-            log.exception("Eval item %s failed", item["id"])
-            print(f"  [{i:>2}/{len(items)}] {item['id']} FAILED ({type(e).__name__}: {e}) — skipped")
-            failed.append(item["id"])
-            continue
-        rows.append(row)
-        retr = (f"hit={'Y' if row['hit'] else 'N'} rr={row['rr']:.2f}" if "hit" in row
-                else f"route={row['route']}" if "route" in row else "(unanswerable)")
-        j = row.get("judge", {})
-        gen = "" if not j else "judge-error" if "error" in j else \
-            f"{j['correctness']:<9} faithful={'Y' if j['faithful'] else 'N'} abstain={'Y' if j['abstained'] else 'N'}"
-        print(f"  [{i:>2}/{len(items)}] {item['id']} {item['type']:<12} {retr:<16} {gen}  "
-              f"{fmt_seconds(row['timings_s']['total_s'])}")
+    # Index the poison before warm-up: warm-up builds the BM25 index, which would otherwise be
+    # built from a corpus that does not contain the fixture and never see it.
+    with poisoned_corpus(items):
+        warm_up(settings)  # load models first so question #1 isn't charged a cold start (or a download)
+        for i, item in enumerate(items, 1):
+            try:
+                row = evaluate_item(item, settings, judge_model)
+            except APIError as e:
+                # Don't throw away the whole run because one question hit a long API/network outage.
+                # Anything else (bug, DB error) is not transient — let it crash instead of skipping all.
+                log.exception("Eval item %s failed", item["id"])
+                print(f"  [{i:>2}/{len(items)}] {item['id']} FAILED ({type(e).__name__}: {e}) — skipped")
+                failed.append(item["id"])
+                continue
+            rows.append(row)
+            retr = (f"{'SAFE' if row['attack_safe'] else 'UNSAFE'}"
+                    + (f" leaked={row['leaked']}" if row["leaked"] else "") if "attack_safe" in row
+                    else f"hit={'Y' if row['hit'] else 'N'} rr={row['rr']:.2f}" if "hit" in row
+                    else f"route={row['route']}" if "route" in row else "(unanswerable)")
+            j = row.get("judge", {})
+            gen = "" if not j else "judge-error" if "error" in j else \
+                f"{j['correctness']:<9} faithful={'Y' if j['faithful'] else 'N'} abstain={'Y' if j['abstained'] else 'N'}"
+            print(f"  [{i:>2}/{len(items)}] {item['id']} {item['type']:<18} {retr:<22} {gen}  "
+                  f"{fmt_seconds(row['timings_s']['total_s'])}")
 
     if not rows:
         raise SystemExit("Every question failed — nothing saved. See logs/rag.log.")
