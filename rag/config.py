@@ -16,12 +16,24 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CACHE_ENABLED = os.getenv("CACHE_ENABLED", "1") not in ("0", "false", "False")
 CACHE_TTL_S = int(os.getenv("CACHE_TTL_S", "3600"))   # answers go stale after a re-ingest anyway
 CACHE_TIMEOUT_S = 1.0                                 # never let a slow cache delay a query
+# Reuse a cached answer when a new question is this similar (cosine, same embedding model as
+# retrieval). Measured on this corpus: real paraphrases score 0.914-0.977, while questions that
+# look alike but need different answers ("var vs let scope" / "...hoisting", two SKUs, two Sev-1
+# policies) top out at 0.872. 0.93 sits in that gap with margin. Re-measure for another corpus —
+# too low and the cache confidently answers the wrong question.
+SEMANTIC_CACHE = False                                # opt-in: wrong reuse is worse than a miss
+SEMANTIC_THRESHOLD = 0.93
+SEMANTIC_MAX_QUESTIONS = 500                          # per settings+index scope; every lookup scans it
 
 # ---- Latency & cost ----
 # Query-embedding cache: the same question is embedded once (see rag/embedder.embed_query)
 EMBED_CACHE_SIZE = 512
 # Verify cited sentences against their passages after generation (local word-overlap check)
 VERIFY_ANSWERS = True
+
+# Run dense and lexical retrieval concurrently. Barely measurable against a local Postgres
+# (~0.4 ms); the win is with a remote vector store, where each call is tens of milliseconds.
+PARALLEL_RETRIEVAL = True
 
 # Skip the reranker when dense and lexical retrieval already agree on the best chunk
 SELECTIVE_RERANK = True

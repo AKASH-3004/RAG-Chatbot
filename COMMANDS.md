@@ -323,10 +323,27 @@ curl -s localhost:8000/health | python3 -m json.tool   # query_cache stats
 curl -X DELETE localhost:8000/cache                    # clear it (rarely needed)
 ```
 
-Not cached, on purpose: models and the BM25 index (per-process by nature), and **similar**
-questions. Semantic caching can serve a confidently wrong answer when the similarity threshold is
-off — "var vs let scope" and "var vs let hoisting" embed almost identically but need different
-answers — so it would need its own eval before becoming a default.
+### Semantic cache (opt-in)
+Also reuses the answer to a **similar** question, not only an identical one:
+```bash
+.venv/bin/python -m evals.run --label x --semantic-cache --semantic-threshold 0.93 ...
+```
+or `semantic_cache: true` per API request / the sidebar checkbox.
+
+**Off by default, because a wrong reuse is worse than a miss.** The threshold was measured on this
+corpus, not guessed:
+
+| | cosine similarity |
+|---|---|
+| Real paraphrases (safe to reuse) | 0.914 – 0.977 |
+| Look-alike questions needing different answers | up to 0.872 |
+
+`0.93` sits in that gap with margin. Examples of what must *not* be reused: "var vs let **scope**"
+vs "...**hoisting**" (0.872), two different SKUs (0.784), "how fast must a Sev-1 be acknowledged"
+vs "when is its postmortem due" (0.807). **Re-measure the threshold for a different corpus** —
+too low and the cache answers the wrong question, confidently.
+
+Not cached at all, on purpose: models and the BM25 index (per-process by nature).
 
 ---
 

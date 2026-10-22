@@ -44,6 +44,9 @@ class RagSettings:
                            group="Retrieval")
     dynamic_k_margin: float = _opt(config.DYNAMIC_K_MARGIN, "Dynamic-k margin, in reranker score units.",
                                    group="Retrieval", ui="slider", range=(0.0, 15.0), step=0.5)
+    parallel_retrieval: bool = _opt(config.PARALLEL_RETRIEVAL,
+                                    "Run dense and lexical retrieval at the same time (hybrid only).",
+                                    group="Retrieval")
     selective_rerank: bool = _opt(config.SELECTIVE_RERANK,
                                   "Skip the reranker when dense and lexical already agree on the best chunk.",
                                   group="Retrieval")
@@ -73,6 +76,12 @@ class RagSettings:
     use_cache: bool = _opt(config.CACHE_ENABLED,
                            "Reuse a cached answer for an identical question and settings.",
                            group="Query")
+    semantic_cache: bool = _opt(config.SEMANTIC_CACHE,
+                                "Also reuse the answer to a sufficiently similar question (see threshold).",
+                                group="Query")
+    semantic_threshold: float = _opt(config.SEMANTIC_THRESHOLD,
+                                     "Cosine similarity required to reuse another question's answer.",
+                                     group="Query", ui="slider", range=(0.80, 1.0), step=0.01)
     # Free-form text: a CLI flag would be unusable, and the UI needs a text area
     system_prompt: str | None = _opt(None, "Custom system prompt; null = the prompt style's default.",
                                      group="Generation", ui="textarea", cli=False)

@@ -85,7 +85,8 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 - [x] **Latency & cost** — done (Session 14): query-embedding cache + selective reranking. Parallel retrieval measured and rejected (dense + lexical together are 3 ms).
 - [x] **Generation: answer verification** — done (Session 15): local cited-sentence check, no extra LLM call.
 - [ ] Confidence routing — measured and **not** implemented: retrieval score does not predict answer quality here (correct answers median 4.04, wrong ones 5.34, ranges overlapping).
-- [ ] Semantic caching — needs its own eval to tune a similarity threshold before it can be safe.
+- [x] **Semantic caching** — done (Session 16), opt-in with a threshold measured from the corpus.
+- [x] **Parallel retrieval** — done (Session 16), though worth <1 ms locally; it matters with a remote vector store.
 
 
 ---
@@ -408,6 +409,34 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
   weak. Across 42 judged answers the top retrieval score was *higher* for wrong answers (median
   5.34) than for correct ones (4.04), with overlapping ranges — the signal does not exist here, so
   building the router would have been building on noise.
+- **Key takeaway (1 line):**
+
+
+### Session 16 — Parallel retrieval and semantic caching
+- **Parallel retrieval: built, but the measurement stands.** Dense and lexical run in a thread pool
+  (threads, not asyncio — both wait on a DB driver or numpy, which release the GIL, and the rest of
+  the pipeline stays synchronous). Against a local Postgres it saves **under a millisecond**
+  (dense 1.4 ms, lexical 0.4 ms). It earns its place only when a retriever is remote, where each
+  call is tens of milliseconds — which is exactly why it is a setting and not always-on.
+- **Semantic caching: the threshold is the whole feature.** Reusing a *similar* question's answer
+  is where a cache starts lying, so the number came from measurement:
+
+  | | cosine |
+  |---|---|
+  | Real paraphrases (safe) | 0.914 – 0.977 |
+  | Look-alikes needing different answers | ≤ 0.872 |
+
+  0.93 sits in that gap. The dangerous pairs are instructive: "var vs let **scope**" vs
+  "...**hoisting**" (0.872), two SKUs (0.784), "how fast must a Sev-1 be acknowledged" vs "when is
+  its postmortem due" (0.807) — all plausible user questions, all needing different answers.
+- **The golden sets could not tune this on their own.** No two golden questions exceed 0.81
+  similarity, and the *highest*-scoring pair (0.807) is one that must **not** share an answer. A
+  set built to test retrieval contains no paraphrases, so paraphrase pairs had to be written
+  specifically to find the safe window. A measurement is only as good as the data it runs on.
+- **Verified both directions end to end:** a paraphrase of a cached question hit at 0.961 and
+  returned the right answer; the Sev-1 look-alike missed and was answered fresh and correctly
+  ("5 business days", not the cached "15 minutes").
+- **Default stays off.** A miss costs a second; a wrong reuse costs a user's trust.
 - **Key takeaway (1 line):**
 
 ---

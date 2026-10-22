@@ -61,3 +61,52 @@ class TestRoundTrip:
         cache._client().setex(key, 30, "{not json")
         assert cache.get(key) is None
         assert cache._client().get(key) is None  # removed, so the next call recomputes
+
+
+@pytest.mark.skipif(not cache.available(), reason="Redis not reachable")
+class TestSemanticCache:
+    """The threshold is the safety boundary: too low and the cache answers the wrong question.
+
+    Measured on this corpus — real paraphrases score 0.914–0.977, while questions that look alike
+    but need different answers top out at 0.872. These pin both sides of that gap.
+    """
+
+    SETTINGS = RagSettings(semantic_cache=True)
+
+    def _remember(self, question: str, answer: str):
+        key = cache.make_key("answer", question, self.SETTINGS, "test-index")
+        cache.set(key, {"answer": answer, "chunks": [], "citations": {}, "verification": {},
+                        "usage": {}, "route": "retrieval", "sql": {}, "timings_s": {}}, ttl_s=60)
+        cache.remember_question("answer", question, self.SETTINGS, "test-index", ttl_s=60)
+
+    def test_a_paraphrase_reuses_the_answer(self):
+        self._remember("What is the base URL of the AcmeCart API?", "https://api.acmecart.example/v2")
+        hit = cache.find_similar("answer", "What base URL do AcmeCart API requests go to?",
+                                 self.SETTINGS, "test-index")
+        assert hit and hit["answer"] == "https://api.acmecart.example/v2"
+        assert hit["semantic_match"]["similarity"] >= 0.93
+
+    def test_a_question_that_only_looks_similar_is_a_miss(self):
+        """Both are about Sev-1 incidents and score 0.807 — close, but they need different answers."""
+        self._remember("How quickly must a Sev-1 incident be acknowledged?", "Within 15 minutes.")
+        assert cache.find_similar("answer", "When is a postmortem due after a Sev-1 incident?",
+                                  self.SETTINGS, "test-index") is None
+
+    def test_an_unrelated_question_is_a_miss(self):
+        self._remember("What is a closure in JavaScript?", "A function that keeps its scope.")
+        assert cache.find_similar("answer", "Which region generated the most revenue?",
+                                  self.SETTINGS, "test-index") is None
+
+    def test_a_higher_threshold_rejects_a_borderline_match(self):
+        self._remember("What is a closure in JavaScript?", "A function that keeps its scope.")
+        question = "Explain closures in JavaScript."
+        assert cache.find_similar("answer", question, self.SETTINGS, "test-index", threshold=0.90)
+        assert cache.find_similar("answer", question, self.SETTINGS, "test-index", threshold=0.999) is None
+
+    def test_a_re_ingest_isolates_stored_questions(self):
+        self._remember("What is a closure in JavaScript?", "old answer")
+        assert cache.find_similar("answer", "Explain closures in JavaScript.",
+                                  self.SETTINGS, "different-index") is None
+
+    def test_no_stored_questions_is_a_miss(self):
+        assert cache.find_similar("answer", "anything", self.SETTINGS, "empty-index-scope") is None

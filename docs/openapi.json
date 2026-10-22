@@ -282,6 +282,12 @@
             "description": "'retrieval' (documents) or 'sql' (spreadsheet aggregation).",
             "default": "retrieval"
           },
+          "semantic_match": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Semantic Match",
+            "description": "Set when a similar question's cached answer was reused: {'question': ..., 'similarity': ...}."
+          },
           "sql": {
             "additionalProperties": true,
             "type": "object",
@@ -506,6 +512,18 @@
             "title": "Dynamic K Margin",
             "description": "Dynamic-k margin, in reranker score units."
           },
+          "parallel_retrieval": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parallel Retrieval",
+            "description": "Run dense and lexical retrieval at the same time (hybrid only)."
+          },
           "selective_rerank": {
             "anyOf": [
               {
@@ -661,6 +679,30 @@
             ],
             "title": "Use Cache",
             "description": "Reuse a cached answer for an identical question and settings."
+          },
+          "semantic_cache": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Cache",
+            "description": "Also reuse the answer to a sufficiently similar question (see threshold)."
+          },
+          "semantic_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Threshold",
+            "description": "Cosine similarity required to reuse another question's answer."
           },
           "system_prompt": {
             "anyOf": [

@@ -1,6 +1,7 @@
 """RAG pipeline: retrieve (dense / lexical / hybrid) -> rerank -> assemble context -> prompt -> LLM."""
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 
 from rag import cache, config, llm
@@ -29,8 +30,32 @@ class RagResult:
     citations: dict = field(default_factory=dict)   # {"cited": [chunk_id...], "invalid": [n...]}
     # {"verified": bool, "unsupported": [...]} — empty when verification is off or not applicable
     verification: dict = field(default_factory=dict)
+    # Set when a *similar* question's answer was reused: {"question": ..., "similarity": ...}
+    semantic_match: dict = field(default_factory=dict)
     route: str = "retrieval"                        # "retrieval" or "sql"
     sql: dict = field(default_factory=dict)         # text-to-SQL route: {"query": ..., "rows": [...]}
+
+
+def _run_retrievers(jobs: dict, timings: dict, parallel: bool) -> dict[str, list[RetrievedChunk]]:
+    """Run the retrievers and record each one's seconds.
+
+    Threads, not asyncio: both retrievers spend their time in a database driver or in numpy, which
+    release the GIL, and threads keep the rest of the pipeline synchronous.
+
+    Worth little against a local Postgres — dense and lexical are ~1.4 ms and ~0.4 ms, so the whole
+    saving is under a millisecond. It matters when a retriever is remote (a hosted vector store is
+    tens of milliseconds of network), which is why it is a setting rather than always-on.
+    """
+    def timed(name: str, job) -> tuple[str, list[RetrievedChunk]]:
+        t = time.perf_counter()
+        results = job()
+        timings[f"{name}_s"] = time.perf_counter() - t
+        return name, results
+
+    if not parallel or len(jobs) < 2:
+        return dict(timed(name, job) for name, job in jobs.items())
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        return dict(pool.map(lambda item: timed(*item), jobs.items()))
 
 
 def _agreed_prefix(lists: dict[str, list[RetrievedChunk]]) -> int:
@@ -59,20 +84,16 @@ def retrieve(question: str, settings: RagSettings, timings: dict) -> list[Retrie
     keep = max(config.RERANK_CANDIDATES, settings.top_k) if settings.reranker else settings.top_k
     # Hybrid: each retriever returns a wider candidate pool before fusion
     n = max(config.HYBRID_CANDIDATES, keep) if hybrid else keep
-    lists = {}
-
+    jobs = {}
     if settings.retrieval in ("dense", "hybrid"):
         t = time.perf_counter()
-        query_vec = embed_query(question)
+        query_vec = embed_query(question)   # needed before dense search, so never parallel
         timings["embed_s"] = time.perf_counter() - t
-        t = time.perf_counter()
-        lists["dense"] = dense_search(query_vec, n)
-        timings["dense_s"] = time.perf_counter() - t
-
+        jobs["dense"] = lambda: dense_search(query_vec, n)
     if settings.retrieval in ("lexical", "hybrid"):
-        t = time.perf_counter()
-        lists["lexical"] = lexical_search(question, n, settings.lexical_backend)
-        timings["lexical_s"] = time.perf_counter() - t
+        jobs["lexical"] = lambda: lexical_search(question, n, settings.lexical_backend)
+
+    lists = _run_retrievers(jobs, timings, settings.parallel_retrieval)
 
     if hybrid:
         t = time.perf_counter()
@@ -167,14 +188,19 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
     settings = settings or RagSettings()
     timings = {}
 
-    cache_key = cache.make_key("answer" if generate_answer else "retrieval", question, settings,
-                               index_meta().get("built_at")) if settings.use_cache else None
-    if cache_key and (hit := cache.get(cache_key)):
-        result = _result_from_cache(question, settings, hit)
-        log.info("cache hit | q=%r", question)
-        if log_trace:
-            _log(result, generate_answer, None)
-        return result
+    kind = "answer" if generate_answer else "retrieval"
+    built_at = index_meta().get("built_at") if settings.use_cache else None
+    cache_key = cache.make_key(kind, question, settings, built_at) if settings.use_cache else None
+    if cache_key:
+        hit = cache.get(cache_key)
+        if hit is None and settings.semantic_cache:
+            hit = cache.find_similar(kind, question, settings, built_at, settings.semantic_threshold)
+        if hit:
+            result = _result_from_cache(question, settings, hit)
+            log.info("cache hit | %s | q=%r", "semantic" if hit.get("semantic_match") else "exact", question)
+            if log_trace:
+                _log(result, generate_answer, None)
+            return result
 
     if generate_answer and settings.sql_routing:
         from rag.sheets import should_use_sql
@@ -192,7 +218,7 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
                 timings["total_s"] = sum(timings.values())
                 result.timings_s = {k: round(v, 4) for k, v in timings.items()}
                 if cache_key:
-                    cache.set(cache_key, _result_to_cache(result))
+                    _store_in_cache(cache_key, kind, question, settings, built_at, result)
                 if log_trace:
                     _log(result, True, error)
                 return result
@@ -223,7 +249,7 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
         timings["total_s"] = sum(timings.values())
         result.timings_s = {k: round(v, 4) for k, v in timings.items()}
         if cache_key and not error:
-            cache.set(cache_key, _result_to_cache(result))
+            _store_in_cache(cache_key, kind, question, settings, built_at, result)
         if log_trace:
             _log(result, generate_answer, error)
     return result
@@ -244,12 +270,20 @@ def _result_to_cache(result: RagResult) -> dict:
     }
 
 
+def _store_in_cache(key: str, kind: str, question: str, settings: RagSettings,
+                    built_at: str | None, result: RagResult) -> None:
+    cache.set(key, _result_to_cache(result))
+    if settings.semantic_cache:
+        cache.remember_question(kind, question, settings, built_at)
+
+
 def _result_from_cache(question: str, settings: RagSettings, data: dict) -> RagResult:
     result = RagResult(question, data["answer"], [RetrievedChunk(**c) for c in data["chunks"]], settings)
     result.citations, result.verification = data["citations"], data["verification"]
     result.usage, result.route, result.sql = data["usage"], data["route"], data["sql"]
     # Keep what the work originally cost, and record that this time it cost a cache lookup
     result.timings_s = {**data["timings_s"], "cached": True, "total_s": 0.0}
+    result.semantic_match = data.get("semantic_match", {})
     return result
 
 

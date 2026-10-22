@@ -241,7 +241,10 @@ with tab_ask:
             st.caption("Reranker skipped: dense and lexical retrieval agreed on the leading chunks.")
         st.caption(f"Query-embedding cache: {cache.hits} hits / {cache.hits + cache.misses} lookups.")
         if result.timings_s.get("cached"):
-            st.success("Served from the shared cache — the timings below are the original run's.")
+            match = result.semantic_match
+            detail = (f" (reused from a similar question, {match['similarity']:.3f}: "
+                      f"{match['question']!r})" if match else "")
+            st.success(f"Served from the shared cache{detail} — the timings below are the original run's.")
         if result.settings.reranker and result.settings.dynamic_k:
             st.caption(f"Dynamic top-k: sent {len(result.chunks)} of up to {result.settings.top_k} chunks "
                        f"(score within {result.settings.dynamic_k_margin} of the best).")

@@ -12682,3 +12682,23 @@ openai.RateLimitError: Error code: 429 - {'error': {'message': 'Rate limit reach
 2026-10-22 15:04:55,232 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.169, 'embedding_model': 0.013, 'llm_client': 0.012, 'reranker': 0.064, 'bm25_index': 0.005}
 2026-10-22 15:05:03,388 | INFO    | rag.evals | eval | label=cache-golden_sheets | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '1.000', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '1.000', 'avg_chunks_sent': '2.176', 'avg_context_tokens': '362.412', 'p50_total_s': '0.533', 'p95_total_s': '1.050', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '17', 'questions_failed': '0'}
 2026-10-22 15:05:38,108 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:10:30,299 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.141, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.061, 'bm25_index': 0.005}
+2026-10-22 15:11:02,477 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.158, 'embedding_model': 0.015, 'llm_client': 0.013, 'reranker': 0.069, 'bm25_index': 0.007}
+2026-10-22 15:12:50,964 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:12:50,965 | INFO    | rag.cache | cache | cleared 4 keys
+2026-10-22 15:12:51,250 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.144, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.059, 'bm25_index': 0.005}
+2026-10-22 15:12:51,906 | INFO    | rag.cache | cache | semantic hit 0.961 | 'What base URL do AcmeCart API requests go to?' ~ 'What is the base URL of the AcmeCart API?'
+2026-10-22 15:12:51,906 | INFO    | rag.pipeline | cache hit | semantic | q='What base URL do AcmeCart API requests go to?'
+2026-10-22 15:13:08,156 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:13:30,548 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:13:34,877 | INFO    | rag.cache | cache | semantic hit 0.961 | 'What base URL do AcmeCart API requests go to?' ~ 'What is the base URL of the AcmeCart API?'
+2026-10-22 15:13:34,938 | INFO    | rag.cache | cache | semantic hit 0.914 | 'Explain closures in JavaScript.' ~ 'What is a closure in JavaScript?'
+2026-10-22 15:13:59,835 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.147, 'embedding_model': 0.012, 'llm_client': 0.012, 'reranker': 0.062, 'bm25_index': 0.005}
+2026-10-22 15:14:05,933 | INFO    | rag.evals | eval | label=par-sem-golden | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.960', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.973', 'avg_chunks_sent': '1.821', 'avg_context_tokens': '344.643', 'p50_total_s': '0.016', 'p95_total_s': '0.755', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '28', 'questions_failed': '0'}
+2026-10-22 15:14:12,627 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.17, 'embedding_model': 0.019, 'llm_client': 0.015, 'reranker': 0.079, 'bm25_index': 0.005}
+2026-10-22 15:14:18,660 | INFO    | rag.evals | eval | label=par-sem-golden_docs | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '0.947', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '0.974', 'avg_chunks_sent': '1.333', 'avg_context_tokens': '209.286', 'p50_total_s': '0.028', 'p95_total_s': '1.184', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '21', 'questions_failed': '0'}
+2026-10-22 15:14:24,997 | INFO    | rag.pipeline | warm-up | {'vector_store': 0.152, 'embedding_model': 0.013, 'llm_client': 0.012, 'reranker': 0.067, 'bm25_index': 0.005}
+2026-10-22 15:14:35,074 | INFO    | rag.evals | eval | label=par-sem-golden_sheets | mode=retrieval_only | {'recall@5': '1.000', 'hit@1': '1.000', 'hit@3': '1.000', 'hit@5': '1.000', 'mrr': '1.000', 'avg_chunks_sent': '2.176', 'avg_context_tokens': '362.412', 'p50_total_s': '0.692', 'p95_total_s': '1.533', 'p95_generation_s': '—', 'avg_prompt_tokens': '—', 'avg_completion_tokens': '—', 'questions_scored': '17', 'questions_failed': '0'}
+2026-10-22 15:15:05,103 | INFO    | rag.cache | cache | connected | redis://localhost:6379/0
+2026-10-22 15:15:09,901 | INFO    | rag.cache | cache | semantic hit 0.961 | 'What base URL do AcmeCart API requests go to?' ~ 'What is the base URL of the AcmeCart API?'
+2026-10-22 15:15:09,963 | INFO    | rag.cache | cache | semantic hit 0.914 | 'Explain closures in JavaScript.' ~ 'What is a closure in JavaScript?'

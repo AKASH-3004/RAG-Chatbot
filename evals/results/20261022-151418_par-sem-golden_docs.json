@@ -1,0 +1,787 @@
+{
+  "label": "par-sem-golden_docs",
+  "mode": "retrieval_only",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "dynamic_k": true,
+    "dynamic_k_margin": 6.0,
+    "parallel_retrieval": true,
+    "selective_rerank": true,
+    "expand_parents": true,
+    "dedup": true,
+    "merge_adjacent": true,
+    "compress": false,
+    "compress_margin": 0.15,
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "prompt_style": "grounded",
+    "sql_routing": true,
+    "verify_answers": true,
+    "use_cache": false,
+    "semantic_cache": false,
+    "semantic_threshold": 0.93,
+    "system_prompt": null
+  },
+  "judge_model": null,
+  "index": {
+    "docs": 5,
+    "chunks": 78,
+    "meta": {
+      "docs": 5,
+      "chunks": 78,
+      "headers": true,
+      "built_at": "2026-10-22T15:03:10.143694",
+      "chunking": "structure",
+      "avg_tokens": 133,
+      "image_mode": "ocr",
+      "max_tokens": 400,
+      "embed_model": "BAAI/bge-small-en-v1.5",
+      "vector_store": "pgvector",
+      "chunks_over_512": 0,
+      "max_tokens_seen": 323
+    }
+  },
+  "golden": "evals/golden_docs.jsonl",
+  "summary": {
+    "recall@5": 1.0,
+    "hit@1": 0.9473684210526315,
+    "hit@3": 1.0,
+    "hit@5": 1.0,
+    "mrr": 0.9736842105263158,
+    "avg_chunks_sent": 1.3333333333333333,
+    "avg_context_tokens": 209.28571428571428,
+    "p50_total_s": 0.0284,
+    "p95_total_s": 1.1844,
+    "p95_generation_s": null,
+    "avg_prompt_tokens": null,
+    "avg_completion_tokens": null,
+    "questions_scored": 21,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "docx_emoji": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "docx_image": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "docx_list": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "docx_screenshot": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "docx_table": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 0.5,
+      "correctness": null,
+      "abstained": null
+    },
+    "pdf_chart": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "pdf_emoji_list": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "pdf_image": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "pdf_scan": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "pdf_table": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "pdf_text": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "pdf_two_column": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "unanswerable": {
+      "n": 2,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    }
+  },
+  "rows": [
+    {
+      "id": "d01",
+      "type": "pdf_text",
+      "question": "What is the base URL of the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.018,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0002,
+        "total_s": 0.0215
+      },
+      "usage": {},
+      "context_tokens": 122,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d02",
+      "type": "pdf_text",
+      "question": "How long are Idempotency-Key values remembered?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0231,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0011,
+        "fusion_s": 0.001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0262
+      },
+      "usage": {},
+      "context_tokens": 122,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d03",
+      "type": "pdf_image",
+      "question": "What is the API Gateway rate limit?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0215,
+        "dense_s": 0.001,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.024
+      },
+      "usage": {},
+      "context_tokens": 106,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d04",
+      "type": "pdf_image",
+      "question": "How long does a JWT issued by the Auth Service stay valid?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3",
+          "score": 4.8056
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0224,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6939,
+        "context_s": 0.0002,
+        "total_s": 0.7194
+      },
+      "usage": {},
+      "context_tokens": 216,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d05",
+      "type": "pdf_chart",
+      "question": "Which endpoint has the highest P95 latency, and how high is it?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::4",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0156,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0181
+      },
+      "usage": {},
+      "context_tokens": 81,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d06",
+      "type": "pdf_table",
+      "question": "What should a client do when the API returns HTTP 409?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": 2.377
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0168,
+        "dense_s": 0.0021,
+        "lexical_s": 0.0024,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.4638,
+        "context_s": 0.0001,
+        "total_s": 0.4853
+      },
+      "usage": {},
+      "context_tokens": 195,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d07",
+      "type": "pdf_table",
+      "question": "How many times should a client retry after a 503 error?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0189,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0212
+      },
+      "usage": {},
+      "context_tokens": 195,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d08",
+      "type": "pdf_emoji_list",
+      "question": "What is the maximum page size for list endpoints?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0178,
+        "dense_s": 0.0009,
+        "lexical_s": 0.001,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.02
+      },
+      "usage": {},
+      "context_tokens": 143,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d09",
+      "type": "pdf_emoji_list",
+      "question": "How are AcmeCart webhooks signed?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6",
+          "score": 5.7385
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0171,
+        "dense_s": 0.0019,
+        "lexical_s": 0.002,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.8794,
+        "context_s": 0.0001,
+        "total_s": 0.9006
+      },
+      "usage": {},
+      "context_tokens": 143,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d10",
+      "type": "pdf_two_column",
+      "question": "In which release were partial refunds added?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::7",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "_smoke_test.md::1",
+          "score": 0.0323
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0226,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0002,
+        "total_s": 0.0257
+      },
+      "usage": {},
+      "context_tokens": 199,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d11",
+      "type": "pdf_two_column",
+      "question": "When will offset pagination be removed?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::7",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0235,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0018,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0267
+      },
+      "usage": {},
+      "context_tokens": 151,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d12",
+      "type": "pdf_scan",
+      "question": "How quickly must a Sev-1 incident be acknowledged?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0234,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.026
+      },
+      "usage": {},
+      "context_tokens": 126,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d13",
+      "type": "pdf_scan",
+      "question": "When is a postmortem due after a Sev-1 incident?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0341,
+        "dense_s": 0.0012,
+        "lexical_s": 0.001,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0367
+      },
+      "usage": {},
+      "context_tokens": 126,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d14",
+      "type": "docx_list",
+      "question": "With what share of traffic does the production canary start?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4",
+          "score": 0.0323
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0293,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0002,
+        "total_s": 0.0321
+      },
+      "usage": {},
+      "context_tokens": 224,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d15",
+      "type": "docx_image",
+      "question": "What happens if the canary error rate is above 2%?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0273,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0047,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0333
+      },
+      "usage": {},
+      "context_tokens": 158,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d16",
+      "type": "docx_table",
+      "question": "How many approvals does a production deployment need?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4+acmecart_deployment_playbook.docx::5",
+          "score": -1.3964
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2+acmecart_deployment_playbook.docx::3",
+          "score": -2.9963
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0271,
+        "dense_s": 0.001,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.0926,
+        "context_s": 0.0005,
+        "total_s": 1.1227
+      },
+      "usage": {},
+      "context_tokens": 353,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": []
+    },
+    {
+      "id": "d17",
+      "type": "docx_emoji",
+      "question": "When should the on-call engineer be paged according to the status legend?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0261,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0292
+      },
+      "usage": {},
+      "context_tokens": 66,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d18",
+      "type": "docx_emoji",
+      "question": "Can we deploy to production on a Friday evening?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 0.0323
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::6",
+          "score": 0.0317
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0246,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0003,
+        "total_s": 0.0276
+      },
+      "usage": {},
+      "context_tokens": 331,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d19",
+      "type": "docx_screenshot",
+      "question": "What does error ACME-4011 mean and how do I fix it?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::6",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0256,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0284
+      },
+      "usage": {},
+      "context_tokens": 107,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "d20",
+      "type": "unanswerable",
+      "question": "Which payment providers does AcmeCart support?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::1+acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3+acmecart_api_handbook.pdf::4",
+          "score": -0.9019
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::1",
+          "score": -3.3802
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0245,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0002,
+        "rerank_s": 1.1563,
+        "context_s": 0.0007,
+        "total_s": 1.1844
+      },
+      "usage": {},
+      "context_tokens": 626
+    },
+    {
+      "id": "d21",
+      "type": "unanswerable",
+      "question": "What is the uptime SLA of the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3+acmecart_api_handbook.pdf::4+acmecart_api_handbook.pdf::5+acmecart_api_handbook.pdf::6",
+          "score": -0.3237
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": -0.335
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0525,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0007,
+        "fusion_s": 0.0003,
+        "rerank_s": 1.1359,
+        "context_s": 0.0005,
+        "total_s": 1.1912
+      },
+      "usage": {},
+      "context_tokens": 605
+    }
+  ]
+}

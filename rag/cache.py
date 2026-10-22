@@ -9,10 +9,11 @@ Only *query-time* results belong here. Models (`llm`, `reranker`, `embedder`) an
 stay in-process: they are unserialisable or per-worker by nature, and caching them elsewhere would
 be slower, not faster.
 
-Exact-match only, deliberately. Semantic caching (reusing a similar question's answer) can cut API
-calls a lot, but a mis-tuned similarity threshold serves users a confidently wrong answer — and
-questions like "var vs let scope" and "var vs let hoisting" embed almost identically while needing
-different answers. That needs its own eval before it goes anywhere near a default.
+Two layers: an exact-match lookup, then an optional **semantic** one that reuses the answer to a
+sufficiently similar question. Semantic caching is where a cache can start lying — reuse the answer
+to a question that only *looks* the same and the user gets a confident, wrong answer — so the
+threshold is measured, not guessed (see SEMANTIC_THRESHOLD in rag/config.py), and it is checked
+against the same embeddings retrieval uses.
 
 Redis being unreachable is never fatal: every operation degrades to a miss, so the pipeline runs
 exactly as it did before caching existed.
@@ -69,6 +70,75 @@ def make_key(kind: str, question: str, settings, index_built_at: str | None = No
     }, sort_keys=True, default=str)
     digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
     return f"rag:{SCHEMA_VERSION}:{kind}:{digest}"
+
+
+def _vector_key(kind: str, settings, index_built_at: str | None) -> str:
+    """Redis key holding the stored questions for one (kind, settings, index) combination.
+
+    Separate lists per combination: a cached answer is only reusable for a question asked the same
+    way, so comparing against questions asked differently would be meaningless.
+    """
+    scope = json.dumps({"settings": asdict(settings) if hasattr(settings, "__dataclass_fields__") else settings,
+                        "index": index_built_at}, sort_keys=True, default=str)
+    return f"rag:{SCHEMA_VERSION}:{kind}:index:{hashlib.sha256(scope.encode()).hexdigest()[:32]}"
+
+
+def find_similar(kind: str, question: str, settings, index_built_at: str | None,
+                 threshold: float = config.SEMANTIC_THRESHOLD) -> dict | None:
+    """The cached answer to a question close enough to this one, or None.
+
+    Compares against the questions stored for the same settings and index, using the retrieval
+    embedding model, and only accepts a match above `threshold`.
+    """
+    client = _client()
+    if client is None:
+        return None
+    from rag.embedder import embed_query  # imported here: cache must not pull in torch at startup
+
+    try:
+        stored = client.hgetall(_vector_key(kind, settings, index_built_at))
+    except Exception as e:
+        log.warning("cache | semantic lookup failed (%s) — treating as a miss", type(e).__name__)
+        return None
+    if not stored:
+        return None
+
+    import numpy as np
+
+    query_vec = embed_query(question)
+    best_question, best_score = None, 0.0
+    for other, vector_json in stored.items():
+        score = float(query_vec @ np.array(json.loads(vector_json), dtype=np.float32))
+        if score > best_score:
+            best_question, best_score = other, score
+    if best_score < threshold:
+        return None
+    hit = get(make_key(kind, best_question, settings, index_built_at))
+    if hit is not None:
+        log.info("cache | semantic hit %.3f | %r ~ %r", best_score, question, best_question)
+        hit["semantic_match"] = {"question": best_question, "similarity": round(best_score, 4)}
+    return hit
+
+
+def remember_question(kind: str, question: str, settings, index_built_at: str | None,
+                      ttl_s: int = config.CACHE_TTL_S) -> None:
+    """Store a question's embedding so later, similar questions can find its answer."""
+    client = _client()
+    if client is None:
+        return
+    from rag.embedder import embed_query
+
+    key = _vector_key(kind, settings, index_built_at)
+    try:
+        client.hset(key, question.strip(), json.dumps(embed_query(question).tolist()))
+        client.expire(key, ttl_s)
+        # Keep the comparison list bounded: every lookup scans it
+        if client.hlen(key) > config.SEMANTIC_MAX_QUESTIONS:
+            oldest = next(iter(client.hkeys(key)), None)
+            if oldest:
+                client.hdel(key, oldest)
+    except Exception as e:
+        log.warning("cache | could not store question embedding (%s)", type(e).__name__)
 
 
 def get(key: str) -> dict | None:

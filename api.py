@@ -53,6 +53,9 @@ class ChunkOut(BaseModel):
 class AskResponse(BaseModel):
     answer: str | None = Field(..., description="LLM answer; null for /retrieve.")
     route: str = Field("retrieval", description="'retrieval' (documents) or 'sql' (spreadsheet aggregation).")
+    semantic_match: dict = Field(default_factory=dict,
+                                 description="Set when a similar question's cached answer was reused: "
+                                             "{'question': ..., 'similarity': ...}.")
     sql: dict = Field(default_factory=dict, description="SQL route only: {'query': ..., 'rows': [...]}.")
     citations: dict = Field(..., description="{'cited': [chunk_id...], 'invalid': [n...]} parsed from [n] markers.")
     chunks: list[ChunkOut] = Field(..., description="Passages sent to the LLM, best first.")
@@ -113,6 +116,7 @@ def _run(req: AskRequest, generate: bool) -> AskResponse:
     return AskResponse(
         answer=result.answer,
         route=result.route,
+        semantic_match=result.semantic_match,
         sql=result.sql,
         citations=result.citations,
         chunks=[ChunkOut(chunk_id=c.chunk_id, source=c.source, score=c.score, ranks=c.ranks, text=c.text)
