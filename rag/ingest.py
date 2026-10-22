@@ -84,7 +84,10 @@ def _merge_index_meta(previous: dict, added: dict, chunks_added: int, total_chun
     `/index` reports these numbers to clients.
 
     The token averages are weighted across the old and new chunks rather than recomputed, since
-    the chunks already in the store are not re-read on an incremental write.
+    the chunks already in the store are not re-read on an incremental write. That makes
+    `avg_tokens` approximate after an add-then-remove cycle (it keeps the blended value rather
+    than returning to the original), which is accepted: it feeds a UI metric and the ingest log,
+    nothing that makes a decision. A rebuild recomputes it exactly.
     """
     if not previous:
         return added
