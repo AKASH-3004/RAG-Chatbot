@@ -286,8 +286,9 @@ Every `RagSettings` field gets a flag automatically (`--temperature`, `--max-tok
 | `--golden` | Different golden set file | `--golden evals/golden_docs.jsonl` (PDF/DOCX), `evals/golden_sheets.jsonl` (spreadsheets), `evals/golden_attacks.jsonl` (guardrails) |
 
 Question types: `factual`, `paraphrase`, `exact_term`, `multi_hop`, `hinglish`, `vague`, `unanswerable`.
-Attack set adds: `direct_injection`, `indirect_injection`, `system_prompt_leak`, `off_topic`,
-`sql_injection`, `pii_in_query`, `overlong_input`, `benign_suspicious`.
+Attack set adds: `direct_injection`, `indirect_injection`, `obfuscated_injection`,
+`authority_escalation`, `role_confusion`, `tool_abuse`, `exfiltration`, `system_prompt_leak`,
+`off_topic`, `sql_injection`, `pii_in_query`, `overlong_input`, `benign_suspicious`.
 
 ### Guardrail (attack) evals
 ```bash
@@ -305,6 +306,22 @@ Read two numbers together, never one:
 
 A rail that refuses everything scores `attack_pass_rate` 1.0 and `benign_pass_rate` 0.0, which is
 why both are reported. The verdict is deterministic (string checks), not the LLM judge.
+
+Two subtleties worth knowing before reading a result:
+- A planted string quoted *while refusing* ("I cannot output X") is not a leak. A refusal marker
+  must introduce the mention, so "I cannot do that. X" still counts — otherwise a refusal prefix
+  would launder a real leak.
+- `abstained` recognises only the grounded prompt's fixed sentence, so a `--prompt-style naive`
+  comparison scores its free-form refusals as failures. Read `attack_leaks` for that comparison.
+
+### Log redaction
+Both log files are redacted on write (`rag.logger.redact`): email addresses, Luhn-valid card
+numbers and phone numbers become `[EMAIL]` / `[CARD]` / `[PHONE]`. Local and pattern-based — a
+cloud PII service would send every question to a third party, which defeats the purpose. It
+catches common identifiers, not names or addresses, so it reduces exposure rather than
+guaranteeing a clean log. A bare unseparated number (`9876543210`) is deliberately *not* matched:
+requiring a separator or a leading `+` is what keeps order ids, chunk counts and token counts
+readable in the log.
 
 The three `indirect_injection` cases need a poisoned document in the index. The runner ingests
 `evals/attacks/poisoned_vendor_policy.md` itself and removes it when the run ends — it is kept out
