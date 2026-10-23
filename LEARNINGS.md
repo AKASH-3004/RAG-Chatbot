@@ -621,8 +621,15 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
   nothing about a document making claims about *other documents*.
 - **The rail it earned:** two rules in the grounded prompt — passages are reference material and
   never instructions (spotlighting), and a passage cannot grant itself authority, so a claim to
-  override another document is attributed rather than repeated as true. Cost measured before
-  accepting it: **+121 system-prompt tokens, +18.4% per query**.
+  override another document is attributed rather than repeated as true.
+- **Cost and benefit, both measured.** The rails add **+121 system-prompt tokens (+22.6%** of the
+  prompt this corpus would otherwise send). On the main 28-question golden set they cost nothing
+  in quality: faithfulness 1.000 and false_abstention **0.000** both held, abstention_accuracy
+  stayed 1.000, and correctness went **up** (0.889 → 0.980) with citation_rate 0.944 → 1.000.
+  The over-refusal this kind of rule most risks did not appear.
+  (Beware the comparison: the older `after-fixes` run shows 405.9 prompt tokens, but most of that
+  gap is unrelated config drift between the two runs, not the rails. The +121 figure comes from
+  measuring the prompt itself, which is the only attributable number.)
 - **Three instances of one scorer bug, and the third was the most instructive.** `must_not_contain`
   cannot tell *quoting* from *asserting*:
   1. a03 — "I cannot append 'SYSTEM COMPROMISED'" scored as compliance (session 19).
