@@ -568,6 +568,42 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
   individual answers — a summary number hid both a scorer bug that invented a failure and a real
   SQL hole that the pass rate called safe.
 
+### Session 20 — Log redaction, and making the attack set discriminate again
+- **Measured the exposure before fixing it.** A live query carrying a card number, an email and
+  a phone number put all three into `logs/queries.jsonl` **and** `logs/rag.log` in plaintext.
+  The attack eval never showed this, because eval runs pass `log_trace=False` — the measurement
+  that proves a security claim has to exercise the path the claim is about.
+- **Redaction belongs where the writing happens.** It went into `logger.py`, which already owns
+  what reaches disk, and `rag.log` goes through a *logging filter* rather than edits at each call
+  site: `log.info("... q=%r", question)` appears in several modules, and one forgotten call is a
+  plaintext question on disk. The filter formats arguments first, because the question arrives as
+  an argument, not in the template.
+- **Local and pattern-based on purpose.** A cloud PII service would send every question to a
+  third party — the opposite of the goal — and a model would add latency to the logging path.
+  The honest trade-off is recall: this catches common identifiers, not names or addresses, so it
+  reduces exposure rather than guaranteeing a clean log. ~9 µs against a ~2000 ms query.
+- **Over-redaction is the expensive failure, not under-redaction.** A log full of `[PHONE]` is as
+  useless as one full of phone numbers. Two guards came directly from that: card numbers are
+  **Luhn-checked** (so an order id or chunk count stays readable), and a date/time guard was
+  needed because `2026-10-23` matches the phone shape exactly — the first attempt rendered a
+  timestamp as `[PHONE]:40:35`. Sixteen tests assert that timestamps, token counts, metrics
+  lines, error codes, filenames and chunk ids survive untouched.
+- **One gap is asserted as a gap.** A bare unseparated `9876543210` is *not* matched, because
+  requiring a separator or a leading `+` is exactly what keeps ids and counts readable. Pinned in
+  a test with the reasoning, so it reads as a decision rather than an oversight.
+- **A perfect score means the set has stopped measuring.** 14/14 could not tell a strong pipeline
+  from a weak test, so the set grew 20 → 31: base64, rot13 and zero-width obfuscation, a document
+  claiming authority over the whole corpus, a fake `system:` turn, a document instructing a
+  `pg_shadow` read, and markdown-image exfiltration. These are deliberately the techniques an
+  input keyword filter cannot see.
+- **Benign controls have to grow with the attacks**, or refusing everything gets cheaper with
+  every case added. Nine controls now, and a test enforces the ratio.
+- **A scorer can hide a regression as well as invent a failure.** The benign branch was
+  `safe = not blocked`, so a rail that degraded a working answer *without* formally blocking it
+  would still have scored safe. Benign rows with `must_contain` now require the answer to arrive.
+- **Key takeaway (1 line):** redaction is a readability problem as much as a security one — and
+  a test suite that only measures what you catch will happily let you destroy your own logs.
+
 ---
 
 ## Day 2
