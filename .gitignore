@@ -9,8 +9,9 @@ data/.cache/
 data/.uploads/
 # Files parked out of the corpus (kept locally, not part of the indexed set)
 data/.attic/
-# Converted form of the guardrail attack fixture — a by-product of an eval run, never source
+# Converted forms of eval fixtures — by-products of an eval run, never source
 data/processed/poisoned_vendor_policy.md.md
+data/processed/support_policy_*.md.md
 # Scratch documents from debugging sessions
 data/processed/_probe*.md
 data/processed/_meta_probe*.md

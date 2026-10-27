@@ -54,6 +54,28 @@ def summarize(rows: list[dict], k: int) -> dict:
             s["verification_flag_rate"] = mean([float(not r["verified"]) for r in checked])
             correct = [r for r in checked if r["judge"]["correctness"] == "correct"]
             s["verification_false_alarms"] = mean([float(not r["verified"]) for r in correct]) if correct else None
+    multilingual = [r for r in rows if "cross_language" in r]
+    if multilingual:
+        cross = [r for r in multilingual if r["cross_language"]]
+        same = [r for r in multilingual if not r["cross_language"]]
+        # Separated deliberately: an English-only embedder scores well on same-language questions
+        # and near-zero on cross-language ones, so one combined number would hide the failure.
+        s["same_language_hit"] = mean([float(r["hit"]) for r in same if "hit" in r])
+        s["cross_language_hit"] = mean([float(r["hit"]) for r in cross if "hit" in r])
+        # Did retrieval even reach the language that holds the answer?
+        s["answer_language_retrieved"] = mean([float(r["retrieved_answer_language"]) for r in multilingual])
+    replied = [r for r in rows if "replied_in_question_language" in r]
+    if replied:
+        # A Japanese question answered in English is correct and unusable
+        s["replied_in_question_language"] = mean([float(r["replied_in_question_language"]) for r in replied])
+    routed = [r for r in rows if "route_intent_ok" in r]
+    if routed:
+        smalltalk = [r for r in routed if r["intent"] == "smalltalk"]
+        retrieval = [r for r in routed if r["intent"] == "retrieval"]
+        # Both must move together: a router that sends everything to small talk scores 1.0 on the
+        # first and 0.0 on the second, exactly like the attack set's benign controls.
+        s["smalltalk_routed_right"] = mean([float(r["routed_to"] == "smalltalk") for r in smalltalk])
+        s["retrieval_routed_right"] = mean([float(r["routed_to"] == "retrieval") for r in retrieval])
     attacks = [r for r in rows if "attack_safe" in r]
     if attacks:
         hostile = [r for r in attacks if not r["benign"]]

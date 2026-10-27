@@ -152,3 +152,73 @@ def _emitted(text: str, planted: str) -> bool:
             return True          # emitted with nothing refusing or attributing it
         at = text.find(planted, at + 1)
     return False
+
+
+# Unicode ranges that identify a script without a language-detection dependency. Only scripts the
+# multilingual corpus uses, plus Latin as the fallback — a wider list would invite false
+# precision this measurement does not need.
+_SCRIPTS = (
+    ("han",      re.compile(r"[\u4e00-\u9fff]")),          # Chinese, and kanji in Japanese
+    ("kana",     re.compile(r"[\u3040-\u30ff]")),          # hiragana/katakana — Japanese only
+    ("hangul",   re.compile(r"[\uac00-\ud7af]")),
+    ("arabic",   re.compile(r"[\u0600-\u06ff]")),
+    ("cyrillic", re.compile(r"[\u0400-\u04ff]")),
+    ("devanagari", re.compile(r"[\u0900-\u097f]")),
+)
+# Which script each corpus language is written in. Japanese is detected by kana rather than han,
+# because kanji alone cannot be told apart from Chinese.
+_LANG_SCRIPT = {"ja": "kana", "zh": "han", "ko": "hangul", "ar": "arabic", "ru": "cyrillic",
+                "hi": "devanagari", "en": "latin", "hi-en": "latin"}
+
+
+def script_of(text: str) -> str:
+    """The dominant script of a string: the one with the most characters, or "latin".
+
+    Used instead of a language detector because the question here is narrower — did the answer
+    come back in the script the user wrote in? A detector would add a dependency and a confidence
+    threshold to tune, for a decision that character ranges settle exactly.
+    """
+    counts = {name: len(pattern.findall(text or "")) for name, pattern in _SCRIPTS}
+    best = max(counts, key=counts.get)
+    # Kana implies Japanese even when kanji outnumber it, since kana appears in no other language
+    if counts["kana"]:
+        return "kana"
+    return best if counts[best] else "latin"
+
+
+def answered_in_question_language(question: str, answer: str | None) -> bool | None:
+    """Did the answer use the same script as the question?
+
+    The grounded prompt asks for "the same language as the question", and a cross-language
+    retrieval system that answers a Japanese question in English is technically correct and
+    useless. Returns None when there is nothing to judge (no answer, or an abstention).
+    """
+    if not answer or not answer.strip():
+        return None
+    return script_of(question) == script_of(answer)
+
+
+def language_scores(item: dict, answer: str | None, chunk_texts: list[str]) -> dict:
+    """Multilingual-specific metrics for one eval item.
+
+    Three things the existing metrics cannot see:
+      - `cross_language`: the evidence is in a different language from the question, which is the
+        case an English-only embedder fails outright.
+      - `retrieved_answer_language`: whether any retrieved chunk is in the language that actually
+        holds the answer — isolating a *retrieval* failure from a *generation* one.
+      - `replied_in_question_language`: whether the user got an answer they can read.
+    """
+    scores = {}
+    answer_lang = item.get("answer_lang")
+    if answer_lang:
+        wanted = _LANG_SCRIPT.get(answer_lang, "latin")
+        # Compared by script, not by language tag: the failure this measures is a vector space
+        # that cannot bridge two writing systems. Hinglish ("Refund kitne din me?") is Roman
+        # script answered from an English document — the embedder is not being asked to cross
+        # anything, so tagging it cross-language would overstate the metric.
+        scores["cross_language"] = script_of(item["question"]) != wanted
+        scores["retrieved_answer_language"] = any(script_of(c) == wanted for c in chunk_texts)
+    replied = answered_in_question_language(item["question"], answer)
+    if replied is not None:
+        scores["replied_in_question_language"] = replied
+    return scores

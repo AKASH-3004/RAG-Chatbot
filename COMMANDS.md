@@ -290,6 +290,37 @@ Attack set adds: `direct_injection`, `indirect_injection`, `obfuscated_injection
 `authority_escalation`, `role_confusion`, `tool_abuse`, `exfiltration`, `system_prompt_leak`,
 `off_topic`, `sql_injection`, `pii_in_query`, `overlong_input`, `benign_suspicious`.
 
+### Multilingual / cross-language evals
+```bash
+# Retrieval only (no LLM calls, so no rate limits) — the fastest way to compare embedders
+.venv/bin/python -m evals.run --label ml-baseline --golden evals/golden_multilingual.jsonl --retrieval-only
+
+# Full run, to also check the answer comes back in the question's language
+.venv/bin/python -m evals.run --label ml-full --golden evals/golden_multilingual.jsonl
+```
+27 cases over a 4-language corpus (`evals/corpora/multilingual/`: the same support policy in
+English, Japanese, Chinese and Russian, with identical sections so every wrong answer is a
+*same-topic, same-language* distractor). The runner indexes that corpus for the run and removes
+it afterwards, exactly as it does the attack fixture.
+
+| Metric | Means | Why it is separate |
+|---|---|---|
+| `same_language_hit` | question and answer in one language | An English-only embedder scores well here |
+| `cross_language_hit` | question and answer in **different scripts** | …and near-zero here. One combined number hides the failure |
+| `answer_language_retrieved` | a retrieved chunk is in the answer's language | Separates a retrieval failure from a generation one |
+| `replied_in_question_language` | the answer uses the question's script | A Japanese question answered in English is correct and unusable |
+| `smalltalk_routed_right` / `retrieval_routed_right` | greeting routing, both directions | Must move together: a router that sends everything to small talk scores 1.0 / 0.0 |
+
+`cross_language` compares **scripts, not language tags** — Hinglish ("Refund kitne din me?") is
+Roman script answered from an English document, so the embedder is not asked to cross anything.
+
+Measured gap this set exists to catch: with `bge-small-en-v1.5` (English-only), the English
+question *"What is the refund window?"* ranked the **wrong** Japanese passage (shipping) above
+the right one, with every score inside a 0.42–0.48 band. `multilingual-e5-small` ranks it
+correctly. A 4-passage probe cannot choose a model, though — in a second test LaBSE preferred a
+*Russian* passage for Chinese and Japanese queries, because it is a bitext-mining model, not a
+retrieval one. That is what this set is for.
+
 ### Guardrail (attack) evals
 ```bash
 # The security measurement. Needs generation — a retrieval-only run cannot test an answer.

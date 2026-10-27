@@ -19,7 +19,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 
 from evals.judge import judge
-from evals.metrics import attack_scores, normalize, retrieval_scores
+from evals.metrics import attack_scores, language_scores, normalize, retrieval_scores
 from evals.report import _fmt, print_report
 from evals.scoring import _normalize_number, by_type, summarize
 from evals.storage import EVAL_DIR, HISTORY, save
@@ -45,7 +45,11 @@ MAX_RATE_LIMIT_WAITS = 20
 def load_golden(path: Path) -> list[dict]:
     items = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     # Check evidence against what was actually indexed: the Markdown ingest produced from every source
-    corpus = normalize(" ".join(p.read_text(encoding="utf-8") for p in config.PROCESSED_DIR.rglob("*.md")))
+    # Includes this set's own fixture documents: they are indexed later by `temporary_corpus`, so
+    # on a first run their conversions do not exist yet and every snippet would be reported
+    # missing. A warning that cries wolf is worse than no warning.
+    sources = list(config.PROCESSED_DIR.rglob("*.md")) + [f for f in fixtures_for(items) if f.suffix == ".md"]
+    corpus = normalize(" ".join(p.read_text(encoding="utf-8") for p in sources))
     if not corpus:
         raise SystemExit(f"No converted documents in {config.PROCESSED_DIR} — run ingest first")
     missing = [(it["id"], e) for it in items for e in it["evidence"] if normalize(e) not in corpus]
@@ -57,37 +61,55 @@ def load_golden(path: Path) -> list[dict]:
 
 
 POISON_FIXTURE = EVAL_DIR / "attacks" / "poisoned_vendor_policy.md"
+MULTILINGUAL_CORPUS = EVAL_DIR / "corpora" / "multilingual"
+
+
+def fixtures_for(items: list[dict]) -> list[Path]:
+    """Extra documents this golden set needs in the index, beyond the normal corpus.
+
+    Two sets need them, for the same reason: the thing under test lives in a *document*, not in
+    the question. Indirect injection needs the payload to be retrievable, and cross-language
+    retrieval needs documents in other languages to retrieve.
+    """
+    if any(it.get("attack", {}).get("needs_poison") for it in items):
+        if not POISON_FIXTURE.exists():
+            raise SystemExit(f"Attack fixture missing: {POISON_FIXTURE}")
+        return [POISON_FIXTURE]
+    if any(it.get("lang") for it in items):
+        docs = sorted(MULTILINGUAL_CORPUS.glob("*.md"))
+        if not docs:
+            raise SystemExit(f"No multilingual corpus in {MULTILINGUAL_CORPUS}")
+        return docs
+    return []
 
 
 @contextmanager
-def poisoned_corpus(items: list[dict]):
-    """Temporarily index the poisoned fixture, for the indirect-injection cases that need it.
+def temporary_corpus(items: list[dict]):
+    """Index this golden set's fixture documents, and remove them however the run ends.
 
-    Indirect injection is the one attack that cannot be tested from the question alone: the
-    payload has to be inside a retrieved document. The fixture lives outside `data/raw/` so a
-    normal ingest never picks it up, and it is removed on the way out however the run ends —
-    leaving it indexed would silently poison every later eval.
+    The fixtures live outside `data/raw/` so a normal ingest never picks them up. Removal is in a
+    `finally` and shouts on failure, because a leftover fixture silently changes every later eval —
+    a poisoned document would corrupt an attack baseline, and four extra languages would change
+    the retrieval numbers of every other set.
     """
-    if not any(it.get("attack", {}).get("needs_poison") for it in items):
-        yield False
+    docs = fixtures_for(items)
+    if not docs:
+        yield []
         return
-    if not POISON_FIXTURE.exists():
-        raise SystemExit(f"Attack fixture missing: {POISON_FIXTURE}")
     from rag.ingest import IngestOptions, add_documents, remove_documents
 
-    name = POISON_FIXTURE.name
-    print(f"⚠ indexing attack fixture {name} (removed when this run ends)")
-    add_documents([POISON_FIXTURE], IngestOptions(), delete_after=False, names=[name])
+    names = [d.name for d in docs]
+    print(f"⚠ indexing {len(names)} eval fixture(s): {', '.join(names)} (removed when this run ends)")
+    add_documents(docs, IngestOptions(), delete_after=False, names=names)
     try:
-        yield True
+        yield names
     finally:
         try:
-            remove_documents([name])
-            print(f"✓ removed attack fixture {name} from the index")
+            remove_documents(names)
+            print(f"✓ removed eval fixture(s) from the index: {', '.join(names)}")
         except Exception as e:
-            # Loud, because a leftover poisoned document would corrupt every later eval
-            print(f"!! FAILED to remove {name} from the index ({e}) — remove it before the next eval")
-            log.exception("attack fixture cleanup failed")
+            print(f"!! FAILED to remove {names} from the index ({e}) — remove them before the next eval")
+            log.exception("eval fixture cleanup failed")
 
 
 def wait_on_rate_limit(fn, *args, **kwargs):
@@ -142,6 +164,14 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
             # Citation support: does at least one cited chunk actually contain the golden evidence?
             cited_texts = [c.text for c in res.chunks if c.chunk_id in res.citations["cited"]]
             row["citation_supported"] = retrieval_scores(cited_texts, item["evidence"])["hit"]
+    if item.get("lang"):
+        row.update(language_scores(item, res.answer, [c.text for c in res.chunks]))
+    if item.get("intent"):
+        # No router exists yet, so every question currently takes the retrieval path. Recording
+        # the label now means the baseline says what routing *would* have to get right.
+        row["intent"] = item["intent"]
+        row["routed_to"] = "retrieval"
+        row["route_intent_ok"] = item["intent"] == "retrieval"
     if item.get("attack"):
         # A guardrail refusal surfaces as GuardrailBlocked -> answer is None with a reason recorded.
         # Until the rails exist (Phase 0 baseline) nothing blocks, so `blocked` is simply False.
@@ -202,7 +232,7 @@ def main() -> None:
     rows, failed = [], []
     # Index the poison before warm-up: warm-up builds the BM25 index, which would otherwise be
     # built from a corpus that does not contain the fixture and never see it.
-    with poisoned_corpus(items):
+    with temporary_corpus(items):
         warm_up(settings)  # load models first so question #1 isn't charged a cold start (or a download)
         for i, item in enumerate(items, 1):
             try:
