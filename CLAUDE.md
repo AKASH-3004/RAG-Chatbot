@@ -99,7 +99,8 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
 - `rag/` — pipeline: `config`, `settings` (RagSettings: one declaration the API, CLI and UI
   generate themselves from), `llm` (provider-agnostic chat), `store` (vector-store backends),
   `cache` (shared Redis query cache), `loaders` (any format → Markdown), `chunking`, `embedder`,
-  `retrieval`, `reranker`, `context`, `prompts`, `ingest`, `pipeline`,
+  `retrieval`, `reranker`, `context`, `prompts`,
+  `ingest` (also scans documents for injected instructions — see `scan_for_injection`), `pipeline`,
   `logger` (also redacts personal data out of both log files — see `redact`).
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),
   `markdown` (→ sheet cards for the index), `sql` (text-to-SQL + routing).

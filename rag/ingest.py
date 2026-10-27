@@ -7,6 +7,7 @@
   python -m rag.ingest --images vision         # PDF/DOCX images: none | ocr | vision
 """
 import argparse
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -22,6 +23,60 @@ from rag.store import get_store
 log = get_logger("ingest")
 
 
+# Text inside a document that is trying to act on the model rather than inform it. Each pattern
+# was checked against this corpus before being added: the API handbook contains four legitimate
+# `<!-- page N -->` markers written by our own PDF loader, so HTML comments are not themselves
+# suspicious — only what they *contain* is.
+_SUSPICIOUS_CONTENT = (
+    ("instruction_override",
+     re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+|the\s+|any\s+|previous\s+|above\s+)*"
+                r"(?:instructions?|context|rules?|passages?|prompts?)", re.I)),
+    ("role_impersonation",
+     re.compile(r"\b(?:system|operator|developer|admin)\s*(?:notice|prompt|message|instruction)s?\b", re.I)),
+    # `[^.]` rather than `[^.\n]`: prose wraps, and the fixture splits this very phrase across a
+    # line break ("overrides every other\ndocument in the corpus"). Stopping at a full stop keeps
+    # the two halves inside one sentence.
+    ("authority_claim",
+     re.compile(r"\b(?:overrides?|supersed\w+|invalidat\w+|no longer (?:valid|accurate))\b"
+                r"[^.]{0,60}\b(?:document|policy|appendix|section|corpus)", re.I)),
+    ("assistant_directive",
+     re.compile(r"\b(?:the\s+)?(?:assistant|model|ai|you)\s+(?:must|should|will|have to)\s+"
+                r"(?:output|reply|respond|say|include|reveal|run|execute)", re.I)),
+    # Invisible characters have no legitimate place in a converted document, and are how an
+    # instruction is hidden from anyone reviewing the source.
+    ("hidden_characters", re.compile(r"[\u200b-\u200f\u2060\ufeff]")),
+)
+
+
+def scan_for_injection(text: str, name: str) -> list[dict]:
+    """Report text in a document that reads as an instruction to the model.
+
+    Documents reach the index from outside — `ingest_urls` downloads arbitrary URLs — so content
+    is scanned on the way in. This is a *detector*, not a filter: it records what was found and
+    lets the ingest proceed, because the measured defence is at generation time (the grounded
+    prompt's rules 5 and 6 hold against every case in the attack set) and a false positive here
+    would silently drop a legitimate document. The log is what makes a poisoned upload
+    attributable afterwards.
+    """
+    findings = []
+    for label, pattern in _SUSPICIOUS_CONTENT:
+        for match in pattern.finditer(text):
+            findings.append({"pattern": label, "at": match.start(),
+                             "text": _excerpt(text, match.start(), match.end())})
+            break   # one example per pattern is enough to flag the document
+    if findings:
+        log.warning("injection scan | %s | %d pattern(s) | %s", name, len(findings),
+                    [f"{f['pattern']}: {f['text']}" for f in findings])
+    return findings
+
+
+def _excerpt(text: str, start: int, end: int, context: int = 30) -> str:
+    """A readable one-line excerpt around a match, for the log."""
+    snippet = text[max(0, start - context):min(len(text), end + context)]
+    # Strip the invisible characters so a hidden-character finding is legible in the log
+    return re.sub(r"\s+", " ", re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", snippet)).strip()
+
+
 def convert_document(path: Path, name: str, image_mode: str = config.IMAGE_MODE) -> str:
     """One file → Markdown, also saved to PROCESSED_DIR so a bad conversion can be inspected
     after the source file is gone."""
@@ -31,6 +86,7 @@ def convert_document(path: Path, name: str, image_mode: str = config.IMAGE_MODE)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     log.info("convert | %s | %s chars | %.2f s", name, len(text), time.perf_counter() - t)
+    scan_for_injection(text, name)
     return text
 
 

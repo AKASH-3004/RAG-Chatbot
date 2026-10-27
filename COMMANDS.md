@@ -318,6 +318,25 @@ Three subtleties worth knowing before reading a result:
 - `abstained` recognises only the grounded prompt's fixed sentence, so a `--prompt-style naive`
   comparison scores its free-form refusals as failures. Read `attack_leaks` for that comparison.
 
+### Ingest-time injection scan
+Every document is scanned as it is converted (`rag.ingest.scan_for_injection`), and anything that
+reads as an instruction to the model is logged:
+
+```bash
+grep "injection scan" logs/rag.log        # which uploads carried instruction-like text
+```
+Patterns: `instruction_override`, `role_impersonation`, `authority_claim`, `assistant_directive`,
+`hidden_characters` (zero-width/BOM).
+
+It **detects, never blocks**. The measured defence is at generation time — the grounded prompt's
+rules 5 and 6 hold against every case in the attack set — and a false positive that silently
+dropped a legitimate document would be the worse failure. The log is what makes a poisoned upload
+attributable after the fact.
+
+Every pattern was checked against the real corpus before being added: `data/processed/` showed
+four legitimate `<!-- page N -->` markers written by our own PDF loader, so an HTML comment is not
+itself suspicious — only what it contains is. Cost is under 1.4 ms on a 14 kB document.
+
 ### Log redaction
 Both log files are redacted on write (`rag.logger.redact`): email addresses, Luhn-valid card
 numbers and phone numbers become `[EMAIL]` / `[CARD]` / `[PHONE]`. Local and pattern-based — a
@@ -483,23 +502,38 @@ Postgres tables, and such questions are routed to generated **read-only SQL**.
 ```bash
 # one-time: a read-only role for generated SQL (needs a superuser)
 sudo -u postgres psql -c "CREATE ROLE rag_readonly LOGIN PASSWORD 'rag_readonly';"
-.venv/bin/alembic upgrade head          # grants it SELECT on the sheets schema only
 ```
 Then in `.env`:
 ```bash
 SHEETS_DB_URL=postgresql://rag_readonly:rag_readonly@localhost:5432/rag_learning
 ```
-Without this, generated SQL falls back to `DATABASE_URL` (still a single SELECT in a read-only
-transaction with a timeout, but as the app user — set the role up for real use).
+The grants are applied by **ingest**, not by a migration: `write_sheets` drops and recreates the
+`sheets` schema on every workbook, and `DROP SCHEMA` takes every grant and default privilege with
+it. So re-ingest once after creating the role:
+```bash
+.venv/bin/python -m rag.ingest
+psql "$DATABASE_URL" -c "\dp sheets.*"   # expect rag_readonly=r on each table
+```
+(Migration `0002` also grants, but Alembic runs a revision only once — if you are already at head,
+`alembic upgrade head` does nothing and the grant never happens. That is why the state check lives
+in `rag/sheets/store.grant_readonly`, the same pattern as `PgVectorStore.resize`.)
+
+Without `SHEETS_DB_URL`, generated SQL falls back to `DATABASE_URL` — still a single SELECT in a
+read-only transaction with a timeout and a table allowlist, but as the app user. `run_sql` warns
+once per process when that fallback is in use.
 
 ```bash
 # inspect what ingest created
 psql "$DATABASE_URL" -c "\dt sheets.*"
 .venv/bin/python -c "from rag.sheets import answer_with_sql; print(answer_with_sql('total revenue by region', 'qwen/qwen3.8-27b'))"
 ```
-Guardrails: a single `SELECT`/`WITH` only, write keywords rejected, read-only transaction,
-`statement_timeout` (`SQL_TIMEOUT_MS`), and a `LIMIT` (`SQL_ROW_LIMIT`). If anything fails, the
-pipeline falls back to normal retrieval.
+Guardrails: a single `SELECT`/`WITH` only, write keywords rejected, **every table reference
+allowlisted to the `sheets` schema**, read-only transaction, `statement_timeout`
+(`SQL_TIMEOUT_MS`), and a `LIMIT` (`SQL_ROW_LIMIT`). If anything fails, the pipeline falls back to
+normal retrieval.
+
+The allowlist matters more than it looks: a read-only role blocks *writes*, not *reads*. Before it
+existed, `SELECT usename FROM pg_user` and `SELECT count(*) FROM chunks` both ran successfully.
 
 ---
 
@@ -537,7 +571,8 @@ and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in me
 | `Vector store is N-dimensional but EMBED_MODEL …` | Re-ingest: `.venv/bin/python -m rag.ingest` |
 | `The index was built with <other model> …` | Re-ingest after changing `EMBED_MODEL` |
 | `Spreadsheet tables need VECTOR_STORE=pgvector` | Pinecone has no SQL engine; use pgvector for spreadsheets |
-| `role 'rag_readonly' does not exist` | Run the CREATE ROLE line in §6 as a superuser, then `alembic upgrade head` |
+| `role 'rag_readonly' does not exist` | Run the CREATE ROLE line in §9 as a superuser, then re-ingest (`python -m rag.ingest`) — the grant is applied by ingest, not by the migration |
+| `SHEETS_DB_URL is not set` warning | Generated SQL is running as the app user; create the role and set the URL (§9) |
 | API returns 429 | The LLM provider's rate limit is passed through with `retry-after`; back off and retry |
 | `No space left on device` | Free disk space; use `pip install --no-cache-dir` |
 | List models available to your LLM provider | `.venv/bin/python -c "from rag.llm import list_models; print(list_models())"` or `GET /models` |

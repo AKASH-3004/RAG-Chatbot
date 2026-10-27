@@ -8,6 +8,7 @@ import pytest
 
 from rag.sheets.etl import _clean, _find_header, _slug
 from rag.sheets.sql import clean_sql
+from rag.sheets import store as sheets_store
 from rag.sheets.store import pg_type
 
 
@@ -149,3 +150,67 @@ class TestCleanSql:
         """
         with pytest.raises(ValueError, match="outside the sheets schema"):
             clean_sql(sql)
+
+
+class TestGrantReadonly:
+    """The grant has to be reapplied on every ingest, not once in a migration.
+
+    `write_sheets` drops the schema to rebuild it, and `DROP SCHEMA` takes every grant and
+    default privilege with it — so migration 0002's grant is gone after the next workbook is
+    ingested. Verified against the live database: no schema ACL and no default ACL survived.
+    """
+
+    class _Conn:
+        """Records the SQL issued, and answers the role-existence check."""
+
+        def __init__(self, role_exists=True):
+            self.role_exists = role_exists
+            self.statements = []
+
+        def execute(self, sql, params=None):
+            self.statements.append(sql)
+            return self
+
+        def fetchone(self):
+            return (1,) if self.role_exists else None
+
+    def test_grants_usage_and_select_when_the_role_exists(self, monkeypatch):
+        monkeypatch.setattr(sheets_store.config, "SHEETS_DB_URL", "postgresql://stub")
+        conn = self._Conn()
+        assert sheets_store.grant_readonly(conn) is True
+        issued = " ".join(conn.statements)
+        assert "GRANT USAGE ON SCHEMA sheets" in issued
+        assert "GRANT SELECT ON ALL TABLES IN SCHEMA sheets" in issued
+
+    def test_sets_default_privileges_so_future_tables_are_covered(self, monkeypatch):
+        """The tables do not exist yet when the grant runs — only this clause reaches them.
+
+        Confirmed against Postgres: a table created later in the same transaction picks up the
+        default privilege.
+        """
+        monkeypatch.setattr(sheets_store.config, "SHEETS_DB_URL", "postgresql://stub")
+        conn = self._Conn()
+        sheets_store.grant_readonly(conn)
+        assert any("ALTER DEFAULT PRIVILEGES IN SCHEMA sheets" in s for s in conn.statements)
+
+    def test_skipped_when_no_readonly_url_is_configured(self, monkeypatch):
+        """Nothing connects as the role, so granting to it would be noise."""
+        monkeypatch.setattr(sheets_store.config, "SHEETS_DB_URL", None)
+        conn = self._Conn()
+        assert sheets_store.grant_readonly(conn) is False
+        assert conn.statements == []
+
+    def test_a_missing_role_warns_rather_than_failing_the_ingest(self, monkeypatch):
+        """Text-to-SQL falls back to DATABASE_URL; losing a workbook over a grant would be worse."""
+        monkeypatch.setattr(sheets_store.config, "SHEETS_DB_URL", "postgresql://stub")
+        conn = self._Conn(role_exists=False)
+        assert sheets_store.grant_readonly(conn) is False
+        assert not any("GRANT" in s for s in conn.statements)
+
+    def test_write_sheets_grants_while_rebuilding_the_schema(self):
+        """Pins the call site: the grant must sit inside the drop/create, before the tables."""
+        import inspect
+
+        src = inspect.getsource(sheets_store.write_sheets)
+        assert "grant_readonly(conn)" in src
+        assert src.index("CREATE SCHEMA") < src.index("grant_readonly(conn)") < src.index("CREATE TABLE")
