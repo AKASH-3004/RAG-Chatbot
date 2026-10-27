@@ -17,9 +17,13 @@ from celery.signals import worker_ready
 from rag import config
 from rag.ingest import IngestOptions, add_documents
 from rag.loaders import SUPPORTED
-from rag.logger import get_logger
+from rag.logger import capture_library_logs, get_logger
 
 log = get_logger("tasks")
+# Celery logs through stdlib logging to its own handlers, so without this a worker's output only
+# exists on the console — lost under systemd or in a container. Captured at import so it covers
+# startup, not just what happens once a task runs.
+capture_library_logs("celery", category_as="celery")
 
 celery_app = Celery("rag", broker=config.CELERY_BROKER_URL, backend=config.CELERY_RESULT_BACKEND)
 celery_app.conf.update(
@@ -32,6 +36,13 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,     # long tasks: don't let one worker hoard the queue
     task_time_limit=config.JOB_TIME_LIMIT_S,
     task_soft_time_limit=config.JOB_TIME_LIMIT_S - 30,
+    # Celery reconfigures the root logger on startup, which would replace the handlers that write
+    # to logs/<day>/celery.log. Keep ours.
+    worker_hijack_root_logger=False,
+    # Celery also pipes the worker's stdout into a logger, which turns every progress-bar frame
+    # from sentence-transformers into a log line — measured at 44% of the file on one boot.
+    # Anything worth keeping already goes through rag.logger.
+    worker_redirect_stdouts=False,
 )
 
 

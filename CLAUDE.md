@@ -25,6 +25,9 @@ Do this first, every time — it is not optional:
 - **Comments explain *why*,** never what the line already says. Document trade-offs and the
   non-obvious (why a regex, why a fallback, why a magic number was chosen).
 - Settings live in `rag/config.py`; secrets and provider choices in `.env`.
+- **Log through `rag.logger.get_logger(name)`,** never `print` or a bare `logging` call: the
+  name picks the file (`_CATEGORIES`) and the handler applies PII redaction. Structured
+  keywords (`log.info("query", top_k=5)`) are preferred over formatting into the message.
 - Runtime knobs go through `RagSettings` so the UI, the API and the evals override the same thing.
 
 ## Workflow rules
@@ -101,7 +104,8 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   `cache` (shared Redis query cache), `loaders` (any format → Markdown), `chunking`, `embedder`,
   `retrieval`, `reranker`, `context`, `prompts`,
   `ingest` (also scans documents for injected instructions — see `scan_for_injection`), `pipeline`,
-  `logger` (also redacts personal data out of both log files — see `redact`).
+  `logger` (structlog: one directory per day, `app`/`db`/`celery` files, PII redacted —
+  see `redact`, `category`, `capture_library_logs`).
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),
   `markdown` (→ sheet cards for the index), `sql` (text-to-SQL + routing).
 - `rag/http.py` — the HTTP response contract (success/error envelopes, request ids, handlers).

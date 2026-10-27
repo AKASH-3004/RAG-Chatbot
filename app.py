@@ -11,7 +11,7 @@ from rag.embedder import embed_cache_info
 from rag.ingest import IngestOptions, build_index
 from rag.llm import list_models
 from rag.loaders import IMAGE_MODES
-from rag.logger import APP_LOG, fmt_seconds, read_query_log
+from rag.logger import fmt_seconds, log_file, query_log, read_query_log
 from rag.pipeline import answer, warm_up
 from rag.prompts import SYSTEM_PROMPTS
 from rag.settings import RagSettings, settings_fields
@@ -200,7 +200,7 @@ with tab_ask:
                                                generate_answer=st.session_state.mode == "Full RAG")
         except Exception as e:
             st.error(f"{type(e).__name__}: {e}")
-            st.caption(f"Full traceback in {APP_LOG.relative_to(config.ROOT)}")
+            st.caption(f"Full traceback in {log_file('pipeline').relative_to(config.ROOT)}")
 
     result = st.session_state.get("last")
     if result:
@@ -281,7 +281,8 @@ with tab_log:
     if not rows:
         st.info("No queries logged yet.")
     else:
-        st.caption(f"Last {len(rows)} queries · newest first · source: logs/queries.jsonl")
+        st.caption(f"Last {len(rows)} queries · newest first · source: "
+                   f"{query_log().parent.relative_to(config.ROOT)}/queries.jsonl")
         st.dataframe(
             [{
                 "time": r["ts"],

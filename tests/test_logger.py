@@ -1,4 +1,4 @@
-"""Characterization tests for log redaction.
+"""Characterization tests for logging: redaction, per-day files, and routing.
 
 Two failure modes, and the second is the one that kills a log: too little redaction leaves
 personal data on disk, too much turns every timestamp and token count into `[PHONE]` and makes
@@ -9,7 +9,7 @@ import json
 import pytest
 
 from rag import logger
-from rag.logger import redact
+from rag.logger import category, redact
 
 
 class TestRedactsIdentifiers:
@@ -76,62 +76,172 @@ class TestLeavesOperationalTextAlone:
 
 class TestLogQuery:
     @pytest.fixture
-    def log_file(self, tmp_path, monkeypatch):
-        path = tmp_path / "queries.jsonl"
-        monkeypatch.setattr(logger, "QUERY_LOG", path)
+    def day_dir(self, tmp_path, monkeypatch):
+        """Point the whole logger at a temporary logs/ root."""
         monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
-        return path
+        return tmp_path
 
-    def written(self, path):
+    def written(self, day_dir):
+        path = next(day_dir.glob("*/queries.jsonl"))
         return json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
 
-    def test_question_is_redacted_on_disk(self, log_file):
+    def test_question_is_redacted_on_disk(self, day_dir):
         logger.log_query({"question": "my card 4111 1111 1111 1111", "answer": "ok"})
-        assert self.written(log_file)["question"] == "my card [CARD]"
+        assert self.written(day_dir)["question"] == "my card [CARD]"
 
-    def test_answer_is_redacted_too(self, log_file):
+    def test_answer_is_redacted_too(self, day_dir):
         """An answer can repeat the question back."""
         logger.log_query({"question": "q", "answer": "your card 4111 1111 1111 1111 is on file"})
-        assert "[CARD]" in self.written(log_file)["answer"]
+        assert "[CARD]" in self.written(day_dir)["answer"]
 
-    def test_error_text_is_redacted(self, log_file):
+    def test_error_text_is_redacted(self, day_dir):
         logger.log_query({"question": "q", "error": "failed for a@b.com"})
-        assert self.written(log_file)["error"] == "failed for [EMAIL]"
+        assert self.written(day_dir)["error"] == "failed for [EMAIL]"
 
-    def test_non_text_fields_are_untouched(self, log_file):
+    def test_non_text_fields_are_untouched(self, day_dir):
         """Scores, timings and ids must survive exactly — they are the point of the trace."""
         trace = {"question": "q", "usage": {"prompt_tokens": 658}, "timings_s": {"total_s": 2.154},
                  "retrieved": [{"chunk_id": "doc.pdf::8", "score": 0.9312}]}
         logger.log_query(trace)
-        row = self.written(log_file)
+        row = self.written(day_dir)
         assert row["usage"] == {"prompt_tokens": 658}
         assert row["timings_s"] == {"total_s": 2.154}
         assert row["retrieved"][0]["chunk_id"] == "doc.pdf::8"
 
-    def test_a_timestamp_is_added(self, log_file):
+    def test_a_timestamp_is_added(self, day_dir):
         logger.log_query({"question": "q"})
-        assert "ts" in self.written(log_file)
+        assert "ts" in self.written(day_dir)
 
-    def test_none_values_do_not_crash(self, log_file):
+    def test_none_values_do_not_crash(self, day_dir):
         """An unanswered query logs answer=None."""
         logger.log_query({"question": "q", "answer": None, "error": None})
-        assert self.written(log_file)["answer"] is None
+        assert self.written(day_dir)["answer"] is None
+
+    def test_the_trace_lands_in_todays_directory(self, day_dir):
+        from datetime import date
+
+        logger.log_query({"question": "q"})
+        assert (day_dir / date.today().isoformat() / "queries.jsonl").exists()
 
 
-class TestRedactFilter:
-    def test_formats_arguments_before_redacting(self):
-        """The question usually arrives as a %r argument, not in the template."""
-        import logging
+class TestReadQueryLog:
+    @pytest.fixture
+    def day_dir(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+        return tmp_path
 
-        record = logging.LogRecord("rag.test", logging.INFO, __file__, 1,
-                                   "query | q=%r", ("my card 4111 1111 1111 1111",), None)
-        logger._RedactFilter().filter(record)
-        assert "[CARD]" in record.getMessage() and "4111" not in record.getMessage()
+    def write(self, day_dir, day, *questions):
+        d = day_dir / day
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "queries.jsonl").write_text(
+            "\n".join(json.dumps({"ts": f"{day}T00:00:00", "question": q}) for q in questions) + "\n",
+            encoding="utf-8")
 
-    def test_record_without_arguments(self):
-        import logging
+    def test_returns_newest_first(self, day_dir):
+        self.write(day_dir, "2026-10-27", "first", "second")
+        assert [r["question"] for r in logger.read_query_log()] == ["second", "first"]
 
-        record = logging.LogRecord("rag.test", logging.INFO, __file__, 1,
-                                   "mail a@b.com", (), None)
-        logger._RedactFilter().filter(record)
-        assert record.getMessage() == "mail [EMAIL]"
+    def test_reads_back_across_days(self, day_dir):
+        """Otherwise the UI's "last 100 queries" empties out at midnight."""
+        self.write(day_dir, "2026-10-26", "older")
+        self.write(day_dir, "2026-10-27", "newer")
+        assert [r["question"] for r in logger.read_query_log()] == ["newer", "older"]
+
+    def test_honours_the_limit(self, day_dir):
+        self.write(day_dir, "2026-10-27", *[f"q{i}" for i in range(10)])
+        assert len(logger.read_query_log(limit=3)) == 3
+
+    def test_no_logs_yet_is_not_an_error(self, day_dir):
+        assert logger.read_query_log() == []
+
+
+class TestRouting:
+    """Which file each logger writes to. A new module must land somewhere sensible by default."""
+
+    @pytest.mark.parametrize("name,expected", [
+        ("store", "db"),
+        ("cache", "db"),
+        ("sheets.store", "db"),
+        ("tasks", "celery"),
+        ("celery", "celery"),
+        ("celery.worker", "celery"),          # a child follows its parent
+        ("celery.app.trace", "celery"),
+        ("pipeline", "app"),
+        ("http", "app"),
+        ("sheets.sql", "app"),                # more specific than the "sheets.store" db entry
+        ("a_brand_new_module", "app"),        # unregistered falls through, never crashes
+    ])
+    def test_category(self, name, expected):
+        assert category(name) == expected
+
+    def test_log_file_is_per_day_and_per_category(self, tmp_path, monkeypatch):
+        from datetime import date
+
+        monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+        today = date.today().isoformat()
+        assert logger.log_file("pipeline").relative_to(tmp_path).as_posix() == f"{today}/app.log"
+        assert logger.log_file("store").relative_to(tmp_path).as_posix() == f"{today}/db.log"
+        assert logger.log_file("tasks").relative_to(tmp_path).as_posix() == f"{today}/celery.log"
+
+
+class TestRedactEventProcessor:
+    """Redaction runs on the whole event dict, so no call site has to remember it."""
+
+    def test_redacts_the_message(self):
+        out = logger.redact_event(None, None, {"event": "query q=my card 4111 1111 1111 1111"})
+        assert out["event"] == "query q=my card [CARD]"
+
+    def test_redacts_structured_fields_too(self):
+        out = logger.redact_event(None, None, {"event": "query", "question": "mail a@b.com"})
+        assert out["question"] == "mail [EMAIL]"
+
+    def test_redacts_rendered_exception_text(self):
+        """The case a per-call-site rule misses: PII inside a traceback."""
+        out = logger.redact_event(None, None,
+                                  {"event": "failed", "exception": "ValueError: card 4111 1111 1111 1111"})
+        assert "[CARD]" in out["exception"] and "4111 1111" not in out["exception"]
+
+    def test_leaves_non_string_values_alone(self):
+        out = logger.redact_event(None, None, {"event": "query", "top_k": 5, "scores": [0.9, 0.8]})
+        assert out["top_k"] == 5 and out["scores"] == [0.9, 0.8]
+
+
+class TestRetention:
+    @pytest.fixture
+    def day_dir(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+        return tmp_path
+
+    def make_days(self, day_dir, *names):
+        for n in names:
+            (day_dir / n).mkdir(parents=True, exist_ok=True)
+            (day_dir / n / "app.log").write_text("{}\n", encoding="utf-8")
+
+    def test_removes_directories_older_than_the_window(self, day_dir):
+        from datetime import date
+
+        self.make_days(day_dir, "2026-09-01", "2026-10-27")
+        removed = logger.prune_old_logs(keep_days=30, today=date(2026, 10, 27))
+        assert removed == ["2026-09-01"]
+        assert not (day_dir / "2026-09-01").exists()
+        assert (day_dir / "2026-10-27").exists()
+
+    def test_keeps_everything_inside_the_window(self, day_dir):
+        from datetime import date
+
+        self.make_days(day_dir, "2026-10-20", "2026-10-27")
+        assert logger.prune_old_logs(keep_days=30, today=date(2026, 10, 27)) == []
+
+    def test_ignores_anything_that_is_not_a_day_directory(self, day_dir):
+        """The pre-existing rag.log and queries.jsonl must survive untouched."""
+        (day_dir / "rag.log").write_text("old format\n", encoding="utf-8")
+        (day_dir / "archive").mkdir()
+        from datetime import date
+
+        logger.prune_old_logs(keep_days=0, today=date(2026, 10, 27))
+        assert (day_dir / "rag.log").exists()
+        assert (day_dir / "archive").exists()
+
+    def test_no_logs_directory_is_not_an_error(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(logger, "LOG_DIR", tmp_path / "missing")
+        assert logger.prune_old_logs() == []

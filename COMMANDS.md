@@ -480,16 +480,43 @@ Not cached at all, on purpose: models and the BM25 index (per-process by nature)
 
 ## 8. Logs
 
-| File | Content |
+One directory per day, one file per concern. Every line is a JSON object (structlog), so the
+files can be shipped to Loki/Datadog/ELK without a parser.
+
+```
+logs/2026-10-27/
+  app.log        pipeline, http, ingest, loaders, evals, sheets.{sql,etl} — and uvicorn
+  db.log         store, cache, sheets.store — anything talking to Postgres or Redis
+  celery.log     the ingestion workers, including Celery's own startup/task lines
+  queries.jsonl  one full trace per UI/CLI query (eval runs are **not** logged here)
+```
+
+| Field | Meaning |
 |---|---|
-| `logs/rag.log` | Human-readable events: ingest, every query (mode, retrieval, model, time, tokens), eval summaries, full error tracebacks. Rotates at 5MB. |
-| `logs/queries.jsonl` | One JSON trace per UI/CLI query: settings, retrieved chunk IDs + scores + ranks, answer, timings, tokens. Eval runs are **not** logged here. |
+| `event` | What happened (the log message) |
+| `logger` | Which module wrote it (`rag.pipeline`, `celery.worker`, …) |
+| `level` | `info` / `warning` / `error` |
+| `timestamp` | ISO 8601, local time |
+| `exception` | Full traceback, on `log.exception(...)` calls |
 
 ```bash
-tail -f logs/rag.log                          # follow events live
-tail -n 1 logs/queries.jsonl | python3 -m json.tool   # inspect the latest query trace
-grep ERROR logs/rag.log                       # find failures
+tail -f "logs/$(date +%F)/app.log" | jq -r '"\(.timestamp) \(.level) \(.logger) \(.event)"'
+jq -r 'select(.level=="error")' logs/*/app.log      # every error, any day
+jq -r 'select(.logger=="rag.store")' logs/*/db.log  # one module's lines
+tail -n 1 "logs/$(date +%F)/queries.jsonl" | jq .   # the latest query trace
+grep -h injection logs/*/app.log | jq -r .document  # documents that tripped the scanner
 ```
+
+**Rollover** is free: the path is resolved per record, so a process running past midnight starts
+writing to the next day's directory with no rotation step. **Retention** is 30 days
+(`LOG_RETENTION_DAYS`), pruned on the first write of each day — no cron needed.
+
+**Routing** is one table in `rag/logger.py` (`_CATEGORIES`), matched by longest prefix, so a
+child logger follows its parent and an unregistered module falls through to `app.log`.
+`capture_library_logs()` pulls a third-party library's output into one of these files — Celery
+uses it, with `worker_hijack_root_logger=False` so Celery cannot replace our handlers.
+
+**Redaction** applies to every line, including the text inside a traceback (see below).
 
 ---
 

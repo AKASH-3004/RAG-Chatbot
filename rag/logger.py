@@ -1,22 +1,90 @@
-"""Two log files in logs/:
-- rag.log        human-readable events (ingest, queries, errors), rotated at 5MB
-- queries.jsonl  one structured JSON trace per query, for later analysis/observability
+"""Structured logging: one directory per day, one file per concern.
 
-Both record what users typed, so both are redacted on the way out (see `redact`). A question is
-the one field a user controls completely, and a trace is kept for analysis long after the query —
-measured before writing this: a card number and an email address reached both files in plaintext.
+    logs/2026-10-27/app.log       pipeline, http, ingest, loaders, evals, sheets.{sql,etl}
+    logs/2026-10-27/db.log        store, cache, sheets.store — anything talking to Postgres/Redis
+    logs/2026-10-27/celery.log    the ingestion workers
+    logs/2026-10-27/queries.jsonl one trace per query (unchanged shape)
+
+Every line is a JSON object (structlog's JSONRenderer), so the files can be shipped to Loki,
+Datadog or ELK without a parser. `grep` still works on them because the keys are stable;
+`COMMANDS.md §8` has the jq recipes for reading them by eye.
+
+A day's directory is created on first write, and directories older than LOG_RETENTION_DAYS are
+removed then too — the alternative is a `logs/` that grows without limit on a dev machine.
+
+Everything written here is redacted first (see `redact`). A question is the one field a user
+controls completely, and a trace outlives the query that made it — measured before this existed:
+a card number and an email address reached the logs in plaintext.
 """
 import json
 import logging
 import re
-from datetime import datetime
-from logging.handlers import RotatingFileHandler
+import shutil
+from datetime import date, datetime
+from pathlib import Path
+
+import structlog
 
 from rag import config
 
 LOG_DIR = config.ROOT / "logs"
-APP_LOG = LOG_DIR / "rag.log"
-QUERY_LOG = LOG_DIR / "queries.jsonl"
+LOG_RETENTION_DAYS = 30
+
+# Which file a logger writes to. A logger not listed here goes to app.log, so a new module logs
+# somewhere sensible without having to be registered. Prefixes match a logger and its children,
+# which is how a library's whole tree ("celery.worker", "celery.app.trace") lands in one file.
+_CATEGORIES: dict[str, str] = {
+    "store": "db", "cache": "db", "sheets.store": "db",
+    "tasks": "celery", "celery": "celery",
+}
+
+
+def log_dir(day: date | None = None) -> Path:
+    """The directory for a given day, created on demand."""
+    path = LOG_DIR / (day or date.today()).isoformat()
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def category(name: str) -> str:
+    """Which log file a logger name belongs in. Longest prefix wins, so a child goes where its
+    parent does unless it is registered more specifically."""
+    for prefix in sorted(_CATEGORIES, key=len, reverse=True):
+        if name == prefix or name.startswith(f"{prefix}."):
+            return _CATEGORIES[prefix]
+    return "app"
+
+
+def log_file(name: str, day: date | None = None) -> Path:
+    """Where this logger's lines land today."""
+    return log_dir(day) / f"{category(name)}.log"
+
+
+def query_log(day: date | None = None) -> Path:
+    return log_dir(day) / "queries.jsonl"
+
+
+def prune_old_logs(keep_days: int = LOG_RETENTION_DAYS, today: date | None = None) -> list[str]:
+    """Delete day directories older than `keep_days`. Returns the names removed.
+
+    Only directories whose name is an ISO date are considered, so nothing else in `logs/` is ever
+    touched — the old `rag.log` and `queries.jsonl` from before this layout are left alone.
+    """
+    if not LOG_DIR.exists():
+        return []
+    cutoff = (today or date.today()).toordinal() - keep_days
+    removed = []
+    for entry in LOG_DIR.iterdir():
+        if not entry.is_dir():
+            continue
+        try:
+            day = date.fromisoformat(entry.name)
+        except ValueError:
+            continue              # not a day directory; not ours to delete
+        if day.toordinal() < cutoff:
+            shutil.rmtree(entry, ignore_errors=True)
+            removed.append(entry.name)
+    return removed
 
 # Patterns ordered longest-match-first: an email contains no card number, but a card number can
 # sit inside a longer digit run, so the card rule runs before the generic long-number rule.
@@ -83,32 +151,119 @@ def redact(text: str) -> str:
     return text
 
 
-class _RedactFilter(logging.Filter):
-    """Redact every record on its way to the file.
+def redact_event(_logger, _method, event_dict: dict) -> dict:
+    """structlog processor: redact every string value before it is rendered.
 
-    A filter rather than a rule at each call site: `log.info("... q=%r", question)` appears in
-    several modules, and one forgotten call is a plaintext question on disk. Applied to the
-    handler, so it covers whatever any module logs, including exception text.
+    A processor rather than a rule at each call site — `log.info("... q=%r", question)` appears in
+    a dozen modules and one forgotten call is a plaintext question on disk. It runs on the whole
+    event dict, so both the message and any structured field are covered, including the rendered
+    exception text.
+    """
+    for key, value in event_dict.items():
+        if isinstance(value, str):
+            event_dict[key] = redact(value)
+    return event_dict
+
+
+class _DailyFileHandler(logging.Handler):
+    """Append each record to the current day's file for its category.
+
+    The path is resolved per record rather than cached, which is what makes the rollover free: a
+    process running past midnight simply starts writing to tomorrow's directory, with no rotation
+    step, no renaming and no handler to re-open. The cost is a `mkdir(exist_ok=True)` per record,
+    which is a cached stat call — measured at well under the cost of the write itself.
+
+    Files are opened per record for the same reason: a Celery worker, the API and a Streamlit
+    process all log at once, and append-mode writes of a single line are atomic enough on POSIX
+    that they do not interleave. Holding a handle per process per day would not be.
     """
 
-    def filter(self, record: logging.LogRecord) -> bool:
-        # Format here so arguments are redacted too — the question usually arrives as an arg,
-        # and `record.msg` alone would only be the template.
-        record.msg, record.args = redact(record.getMessage()), ()
-        return True
+    def __init__(self):
+        super().__init__()
+        self._pruned_for: date | None = None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            today = date.today()
+            # Prune once per process per day, on the first write — no scheduler to depend on
+            if self._pruned_for != today:
+                self._pruned_for = today
+                prune_old_logs(today=today)
+            # record.name is "rag.pipeline"; the category is keyed on the part after the prefix
+            name = record.name.removeprefix("rag.")
+            with log_file(name, today).open("a", encoding="utf-8") as f:
+                f.write(self.format(record) + "\n")
+        except Exception:       # noqa: BLE001 — logging must never break the caller
+            self.handleError(record)
 
 
-def get_logger(name: str) -> logging.Logger:
+def _configure() -> None:
+    """Wire structlog into stdlib logging once per process.
+
+    Routed through stdlib rather than structlog's own `PrintLogger` so that libraries already
+    logging via `logging` (Celery, uvicorn, SQLAlchemy) land in the same files with the same
+    redaction, and so `caplog` keeps working in the tests.
+    """
     root = logging.getLogger("rag")
-    if not root.handlers:
-        LOG_DIR.mkdir(exist_ok=True)
-        handler = RotatingFileHandler(APP_LOG, maxBytes=5_000_000, backupCount=3, encoding="utf-8")
-        handler.setFormatter(logging.Formatter("%(asctime)s | %(levelname)-7s | %(name)s | %(message)s"))
-        handler.addFilter(_RedactFilter())
-        root.addHandler(handler)
-        root.setLevel(logging.INFO)
-        root.propagate = False
-    return logging.getLogger(f"rag.{name}")
+    if root.handlers:
+        return
+    handler = _DailyFileHandler()
+    handler.setFormatter(structlog.stdlib.ProcessorFormatter(
+        # Runs for records from structlog *and* from plain `logging` calls in libraries
+        foreign_pre_chain=[
+            structlog.stdlib.add_log_level,
+            structlog.stdlib.add_logger_name,   # a library line must say which logger wrote it
+            structlog.processors.TimeStamper(fmt="iso", utc=False),
+        ],
+        processors=[
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            redact_event,                       # last, so nothing added later escapes it
+            structlog.processors.JSONRenderer(),
+        ],
+    ))
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    root.propagate = False
+
+    structlog.configure(
+        processors=[
+            structlog.stdlib.add_log_level,
+            structlog.stdlib.add_logger_name,
+            structlog.stdlib.PositionalArgumentsFormatter(),   # keeps the existing %s/%r calls working
+            structlog.processors.TimeStamper(fmt="iso", utc=False),
+            structlog.processors.StackInfoRenderer(),
+            structlog.processors.format_exc_info,
+            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+        ],
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        wrapper_class=structlog.stdlib.BoundLogger,
+        cache_logger_on_first_use=True,
+    )
+
+
+def get_logger(name: str):
+    """A logger for one module. `name` also picks the file: see `category`."""
+    _configure()
+    return structlog.stdlib.get_logger(f"rag.{name}")
+
+
+def capture_library_logs(*names: str, category_as: str = "app") -> None:
+    """Send a third-party library's `logging` output into one of our day files.
+
+    Celery, uvicorn and SQLAlchemy all log through stdlib `logging` to their own handlers, so
+    without this their output goes to the console and is lost when the process is not attached to
+    a terminal — which is exactly the case for a worker under systemd or in a container.
+
+    `category_as` registers the name in the same routing table `get_logger` uses, so `category()`
+    remains the single place that decides which file anything goes to.
+    """
+    _configure()
+    for name in names:
+        _CATEGORIES[name] = category_as
+        lib = logging.getLogger(name)
+        lib.handlers = logging.getLogger("rag").handlers
+        lib.setLevel(logging.INFO)
+        lib.propagate = False
 
 
 def fmt_seconds(sec: float) -> str:
@@ -121,20 +276,28 @@ _REDACTED_FIELDS = ("question", "answer", "error", "sql")
 
 
 def log_query(trace: dict) -> None:
-    """Append one query trace, with the user-controlled fields redacted.
+    """Append one query trace to today's queries.jsonl, user-controlled fields redacted.
 
-    A trace is kept for analysis long after the query, so it is the more sensitive of the two
-    logs: a question is whatever the user typed, and an answer can repeat it back.
+    Kept separate from the event logs, and in its own format, because it is a different thing: a
+    complete record of one query for later analysis, not a line about something that happened.
+    A trace also outlives the query that made it, which makes it the more sensitive of the two.
     """
-    LOG_DIR.mkdir(exist_ok=True)
     safe = {k: redact(v) if k in _REDACTED_FIELDS and isinstance(v, str) else v
             for k, v in trace.items()}
-    with QUERY_LOG.open("a", encoding="utf-8") as f:
+    with query_log().open("a", encoding="utf-8") as f:
         f.write(json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), **safe}, ensure_ascii=False) + "\n")
 
 
 def read_query_log(limit: int = 100) -> list[dict]:
-    if not QUERY_LOG.exists():
-        return []
-    lines = QUERY_LOG.read_text(encoding="utf-8").splitlines()[-limit:]
-    return [json.loads(line) for line in reversed(lines) if line.strip()]
+    """The most recent traces, newest first, reading back across days as needed.
+
+    Walks days backwards so the UI's "last 100 queries" does not empty out at midnight.
+    """
+    rows: list[dict] = []
+    days = sorted((d for d in LOG_DIR.glob("*/queries.jsonl")), reverse=True) if LOG_DIR.exists() else []
+    for path in days:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        rows.extend(json.loads(line) for line in reversed(lines) if line.strip())
+        if len(rows) >= limit:
+            break
+    return rows[:limit]
