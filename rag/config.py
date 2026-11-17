@@ -99,8 +99,11 @@ JUDGE_MODEL = os.getenv("JUDGE_MODEL") or os.getenv("GROQ_JUDGE_MODEL") or LLM_M
 # Any sentence-transformers model. The vector store is sized from whatever this model reports
 # (rag.embedder.embedding_dim), so changing it needs `alembic upgrade head` + a re-ingest.
 EMBED_MODEL = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
-# bge models perform better when queries carry this instruction prefix
-QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+# Instruction prefixes are model-specific (bge wants an instruction on the query only, e5 wants
+# "query: "/"passage: " on both), so they are derived from EMBED_MODEL in rag.embedder.prefixes.
+# Set these only to override that for a model it does not know.
+QUERY_PREFIX = os.getenv("QUERY_PREFIX")
+PASSAGE_PREFIX = os.getenv("PASSAGE_PREFIX")
 
 # Chunking: "fixed_words" (baseline), "structure" (markdown sections, token-sized) or "parent_child"
 CHUNKING = "structure"

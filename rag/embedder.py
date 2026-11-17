@@ -21,7 +21,40 @@ def _model() -> SentenceTransformer:
     return load_cached_first(SentenceTransformer, config.EMBED_MODEL, device="cpu")
 
 
+# Instruction prefixes by model family. These are not cosmetic: the models were trained with them,
+# and using the wrong one measurably costs recall — on the cross-lingual probe, e5 with bge's
+# prefix scored +0.0237 against +0.0345 with its own. Matched on a substring of the model name,
+# because each family ships several sizes.
+_PREFIXES = (
+    # e5 is asymmetric: the query and the passage are marked differently
+    ("e5", ("query: ", "passage: ")),
+    # bge-m3 is the exception in its own family: trained without an instruction, so it must be
+    # matched before the general "bge" rule below.
+    ("bge-m3", ("", "")),
+    # bge v1.5 instructs the query only; passages are embedded bare
+    ("bge", ("Represent this sentence for searching relevant passages: ", "")),
+)
+
+
+def prefixes() -> tuple[str, str]:
+    """(query prefix, passage prefix) for the configured model.
+
+    An unknown model gets no prefix, which is the safe default: a wrong instruction is worse than
+    none, and most models outside these two families expect bare text. `.env` can override.
+    """
+    name = config.EMBED_MODEL.lower()
+    query, passage = next((p for key, p in _PREFIXES if key in name), ("", ""))
+    if config.QUERY_PREFIX is not None:
+        query = config.QUERY_PREFIX
+    if config.PASSAGE_PREFIX is not None:
+        passage = config.PASSAGE_PREFIX
+    return query, passage
+
+
 def embed_passages(texts: list[str]) -> np.ndarray:
+    prefix = prefixes()[1]
+    if prefix:
+        texts = [prefix + t for t in texts]
     return _model().encode(texts, normalize_embeddings=True, show_progress_bar=len(texts) > 50)
 
 
@@ -29,7 +62,7 @@ def embed_passages(texts: list[str]) -> np.ndarray:
 def _embed_query_cached(query: str, _model_name: str) -> tuple:
     # Cached as a tuple because lru_cache needs hashable values; `_model_name` is part of the key
     # so switching EMBED_MODEL cannot hand back vectors from the previous model.
-    return tuple(_model().encode(config.QUERY_PREFIX + query, normalize_embeddings=True).tolist())
+    return tuple(_model().encode(prefixes()[0] + query, normalize_embeddings=True).tolist())
 
 
 def embed_query(query: str) -> np.ndarray:

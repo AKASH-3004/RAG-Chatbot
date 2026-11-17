@@ -41,6 +41,7 @@ Then edit `.env`:
 | `JUDGE_MODEL` | Eval judge model; use a different one than `LLM_MODEL` |
 | `SHEETS_DB_URL` | Read-only Postgres URL for generated SQL over spreadsheet tables |
 | `EMBED_MODEL` | sentence-transformers model for embeddings; the vector store is sized from it automatically |
+| `QUERY_PREFIX` / `PASSAGE_PREFIX` | Override the instruction prefixes, which are otherwise derived from `EMBED_MODEL` (bge v1.5 instructs the query only, e5 uses `query: `/`passage: `, bge-m3 and others take none) |
 | `VISION_MODEL` | Model that accepts images, for describing images in PDF/DOCX (Groq: `qwen/qwen3.8-27b`) |
 | `IMAGE_MODE` | `none` / `ocr` / `vision` (default: vision if `VISION_MODEL` is set, else ocr) |
 | `VECTOR_STORE` | `pgvector` (Postgres) or `pinecone` |
