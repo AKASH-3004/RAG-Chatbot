@@ -4,7 +4,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 
-from rag import cache, config, llm
+from rag import cache, config, llm, memory
 from rag.context import compress, dedup, expand_to_parents, merge_adjacent
 from rag.embedder import embed_query, is_smalltalk
 from rag.logger import fmt_seconds, get_logger, log_query
@@ -34,6 +34,12 @@ class RagResult:
     semantic_match: dict = field(default_factory=dict)
     route: str = "retrieval"                        # "retrieval", "sql" or "smalltalk"
     sql: dict = field(default_factory=dict)         # text-to-SQL route: {"query": ..., "rows": [...]}
+    # Conversational memory. `session_id` is echoed back so a client can continue the conversation;
+    # `rewritten` is the standalone question retrieval ran, set only when it differed from what the
+    # user typed, so a bad rewrite is visible rather than silently replacing their words.
+    session_id: str | None = None
+    rewritten: str | None = None
+    memory: dict = field(default_factory=dict)      # {"turns_used": n, "resumed": bool}
 
 
 def _run_retrievers(jobs: dict, timings: dict, parallel: bool) -> dict[str, list[RetrievedChunk]]:
@@ -182,39 +188,50 @@ def answer_sql(question: str, settings: RagSettings, timings: dict) -> RagResult
 
 
 def answer(question: str, settings: RagSettings | None = None, generate_answer: bool = True,
-           log_trace: bool = True) -> RagResult:
+           log_trace: bool = True, session_id: str | None = None) -> RagResult:
     """generate_answer=False runs retrieval only (no LLM call) — useful for debugging retrieval.
-    log_trace=False keeps eval runs out of the query log."""
+    log_trace=False keeps eval runs out of the query log.
+    session_id turns on conversational memory: earlier turns are loaded, a follow-up is resolved
+    against them, and this turn is recorded."""
     settings = settings or RagSettings()
     timings = {}
 
     kind = "answer" if generate_answer else "retrieval"
     built_at = index_meta().get("built_at") if settings.use_cache else None
-    cache_key = cache.make_key(kind, question, settings, built_at) if settings.use_cache else None
+
+    # Small talk first, before memory is even loaded: a greeting needs no history, no rewrite and
+    # no retrieval, so the cheapest route stays the cheapest. Measured before this existed at
+    # ~4.2 s and ~1000 prompt tokens per turn, against ~28 ms for the retrieval it also skips.
+    if settings.smalltalk_routing and is_smalltalk(question):
+        # The grounded prompt would otherwise answer a greeting "I could not find this in the
+        # available documents", because there is no evidence in the corpus for "hello".
+        result = RagResult(question, SMALLTALK_REPLY, [], settings, route="smalltalk",
+                           session_id=session_id)
+        timings["total_s"] = sum(timings.values())
+        result.timings_s = {k: round(v, 4) for k, v in timings.items()}
+        smalltalk_key = cache.make_key(kind, question, settings, built_at) if settings.use_cache else None
+        if smalltalk_key:
+            _store_in_cache(smalltalk_key, kind, question, settings, built_at, result)
+        if log_trace:
+            _log(result, generate_answer, None)
+        return result
+
+    conversation, search_query = _load_memory(question, settings, session_id, timings)
+    # Keyed on the history as well: "and the Pro plan?" is the same string in every conversation
+    # that asks it, with a different correct answer in each.
+    digest = memory.history_digest(conversation) if conversation else None
+    cache_key = cache.make_key(kind, question, settings, built_at, digest) if settings.use_cache else None
     if cache_key:
         hit = cache.get(cache_key)
         if hit is None and settings.semantic_cache:
-            hit = cache.find_similar(kind, question, settings, built_at, settings.semantic_threshold)
+            hit = cache.find_similar(kind, question, settings, built_at, settings.semantic_threshold, digest)
         if hit:
             result = _result_from_cache(question, settings, hit)
+            result.session_id = conversation.session_id if conversation else session_id
             log.info("cache hit | %s | q=%r", "semantic" if hit.get("semantic_match") else "exact", question)
             if log_trace:
                 _log(result, generate_answer, None)
             return result
-
-    if settings.smalltalk_routing and is_smalltalk(question):
-        # Before retrieval, because there is nothing to retrieve: a greeting has no evidence in
-        # the corpus, and the grounded prompt would answer it "I don't know based on the provided
-        # documents". Skipping the LLM call is where the saving is — measured at ~4.2 s and ~1000
-        # prompt tokens per turn, against ~28 ms for the retrieval it also skips.
-        result = RagResult(question, SMALLTALK_REPLY, [], settings, route="smalltalk")
-        timings["total_s"] = sum(timings.values())
-        result.timings_s = {k: round(v, 4) for k, v in timings.items()}
-        if cache_key:
-            _store_in_cache(cache_key, kind, question, settings, built_at, result)
-        if log_trace:
-            _log(result, generate_answer, None)
-        return result
 
     if generate_answer and settings.sql_routing:
         from rag.sheets import should_use_sql
@@ -225,24 +242,34 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
         if use_sql:
             error = None
             try:
-                result = answer_sql(question, settings, timings)
+                # The resolved question, so "and for the Pro plan?" becomes answerable SQL
+                result = answer_sql(search_query, settings, timings)
             except Exception as e:  # bad SQL, timeout, no tables — fall back to normal retrieval
                 log.warning("SQL route failed (%s: %s) — falling back to retrieval", type(e).__name__, e)
             else:
+                result.question = question          # the user's words, not the rewrite
+                _attach_memory(result, conversation, search_query)
                 timings["total_s"] = sum(timings.values())
                 result.timings_s = {k: round(v, 4) for k, v in timings.items()}
                 if cache_key:
-                    _store_in_cache(cache_key, kind, question, settings, built_at, result)
+                    _store_in_cache(cache_key, kind, question, settings, built_at, result, digest)
+                _record_turn(conversation, result)
                 if log_trace:
                     _log(result, True, error)
                 return result
 
-    chunks = assemble_context(question, retrieve(question, settings, timings), settings, timings)
+    # Retrieval and context use the resolved question; the prompt and the record keep the original.
+    chunks = assemble_context(search_query, retrieve(search_query, settings, timings), settings, timings)
     result = RagResult(question, None, chunks, settings)
+    _attach_memory(result, conversation, search_query)
     error = None
     try:
         if generate_answer:
-            result.messages = build_messages(question, chunks, settings.prompt_style, settings.system_prompt)
+            # The rewrite goes to the model too: it is the unambiguous form of the same question,
+            # and the history is there anyway for anything the rewrite could not capture.
+            result.messages = build_messages(search_query, chunks, settings.prompt_style,
+                                             settings.system_prompt,
+                                             memory.as_messages(conversation) if conversation else None)
             t = time.perf_counter()
             result.answer, result.usage = llm.chat(result.messages, settings.model, settings.temperature,
                                                    settings.max_tokens)
@@ -263,10 +290,52 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
         timings["total_s"] = sum(timings.values())
         result.timings_s = {k: round(v, 4) for k, v in timings.items()}
         if cache_key and not error:
-            _store_in_cache(cache_key, kind, question, settings, built_at, result)
+            _store_in_cache(cache_key, kind, question, settings, built_at, result, digest)
+        if not error:
+            _record_turn(conversation, result)
         if log_trace:
             _log(result, generate_answer, error)
     return result
+
+
+def _load_memory(question: str, settings: RagSettings, session_id: str | None,
+                 timings: dict) -> tuple[memory.Conversation | None, str]:
+    """Load the conversation and resolve the question against it.
+
+    Returns (conversation, search_query). `conversation` is None when memory is off or no session
+    was given, and `search_query` is then the question unchanged — so a stateless caller follows
+    exactly the path it did before memory existed.
+    """
+    if not settings.memory or not session_id:
+        return None, question
+    t = time.perf_counter()
+    conversation = memory.load(session_id)
+    timings["memory_load_s"] = time.perf_counter() - t
+    return conversation, question
+
+
+def _attach_memory(result: RagResult, conversation: memory.Conversation | None, search_query: str) -> None:
+    """Record on the result what memory contributed, so a client and the logs can see it."""
+    if conversation is None:
+        return
+    result.session_id = conversation.session_id
+    # Only when it differs: a rewrite that changed nothing is noise in the response and the log
+    result.rewritten = search_query if search_query != result.question else None
+    result.memory = {"turns_used": len(conversation.turns), "resumed": conversation.resumed}
+
+
+def _record_turn(conversation: memory.Conversation | None, result: RagResult) -> None:
+    """Append this exchange to the conversation. Never raises: the answer is already given."""
+    if conversation is None:
+        return
+    memory.append(conversation, memory.Turn(
+        turn_index=conversation.turn_count,
+        question=result.question,
+        answer=result.answer,
+        rewritten=result.rewritten,
+        cited=result.citations.get("cited", []),
+        route=result.route,
+    ))
 
 
 def _result_to_cache(result: RagResult) -> dict:
@@ -285,10 +354,11 @@ def _result_to_cache(result: RagResult) -> dict:
 
 
 def _store_in_cache(key: str, kind: str, question: str, settings: RagSettings,
-                    built_at: str | None, result: RagResult) -> None:
+                    built_at: str | None, result: RagResult, history_digest: str | None = None) -> None:
     cache.set(key, _result_to_cache(result))
     if settings.semantic_cache:
-        cache.remember_question(kind, question, settings, built_at)
+        # Same scope the key used, or the stored embedding would never be found again
+        cache.remember_question(kind, question, settings, built_at, history_digest=history_digest)
 
 
 def _result_from_cache(question: str, settings: RagSettings, data: dict) -> RagResult:
@@ -321,6 +391,9 @@ def _log(result: RagResult, generated: bool, error: str | None) -> None:
         "verification": result.verification,
         "route": result.route,
         "sql": result.sql.get("query"),
+        "session_id": result.session_id,
+        "rewritten": result.rewritten,
+        "memory": result.memory or None,
     })
 
 

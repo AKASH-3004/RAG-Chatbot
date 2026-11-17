@@ -57,38 +57,52 @@ def available() -> bool:
     return _client() is not None
 
 
-def make_key(kind: str, question: str, settings, index_built_at: str | None = None) -> str:
+def make_key(kind: str, question: str, settings, index_built_at: str | None = None,
+             history_digest: str | None = None) -> str:
     """Cache key for one query.
 
     Includes the settings and the index build time, because the same question asked with a
     different `top_k`, reranker or prompt — or after a re-ingest — is a different question.
+
+    `history_digest` is what keeps conversational queries apart. "And the Pro plan?" is the same
+    string in every conversation that asks it, with a different correct answer in each; without the
+    digest the first one cached would answer them all. None for a stateless query, so those keep
+    sharing entries exactly as before.
     """
     payload = json.dumps({
         "question": question.strip(),
         "settings": asdict(settings) if hasattr(settings, "__dataclass_fields__") else settings,
         "index": index_built_at,
+        **({"history": history_digest} if history_digest else {}),
     }, sort_keys=True, default=str)
     digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
     return f"rag:{SCHEMA_VERSION}:{kind}:{digest}"
 
 
-def _vector_key(kind: str, settings, index_built_at: str | None) -> str:
-    """Redis key holding the stored questions for one (kind, settings, index) combination.
+def _vector_key(kind: str, settings, index_built_at: str | None, history_digest: str | None = None) -> str:
+    """Redis key holding the stored questions for one (kind, settings, index, history) combination.
 
     Separate lists per combination: a cached answer is only reusable for a question asked the same
     way, so comparing against questions asked differently would be meaningless.
+
+    History is part of the scope for the same reason it is part of `make_key`, only more sharply:
+    follow-ups are *short*, so two unrelated ones ("and the Pro plan?" / "and the Pro tier?") score
+    far higher against each other than two full questions would. Comparing them across
+    conversations is exactly the confident-wrong-answer case this module warns about.
     """
     scope = json.dumps({"settings": asdict(settings) if hasattr(settings, "__dataclass_fields__") else settings,
-                        "index": index_built_at}, sort_keys=True, default=str)
+                        "index": index_built_at,
+                        **({"history": history_digest} if history_digest else {})},
+                       sort_keys=True, default=str)
     return f"rag:{SCHEMA_VERSION}:{kind}:index:{hashlib.sha256(scope.encode()).hexdigest()[:32]}"
 
 
 def find_similar(kind: str, question: str, settings, index_built_at: str | None,
-                 threshold: float = config.SEMANTIC_THRESHOLD) -> dict | None:
+                 threshold: float = config.SEMANTIC_THRESHOLD, history_digest: str | None = None) -> dict | None:
     """The cached answer to a question close enough to this one, or None.
 
-    Compares against the questions stored for the same settings and index, using the retrieval
-    embedding model, and only accepts a match above `threshold`.
+    Compares against the questions stored for the same settings, index and conversation history,
+    using the retrieval embedding model, and only accepts a match above `threshold`.
     """
     client = _client()
     if client is None:
@@ -96,7 +110,7 @@ def find_similar(kind: str, question: str, settings, index_built_at: str | None,
     from rag.embedder import embed_query  # imported here: cache must not pull in torch at startup
 
     try:
-        stored = client.hgetall(_vector_key(kind, settings, index_built_at))
+        stored = client.hgetall(_vector_key(kind, settings, index_built_at, history_digest))
     except Exception as e:
         log.warning("cache | semantic lookup failed (%s) — treating as a miss", type(e).__name__)
         return None
@@ -113,7 +127,8 @@ def find_similar(kind: str, question: str, settings, index_built_at: str | None,
             best_question, best_score = other, score
     if best_score < threshold:
         return None
-    hit = get(make_key(kind, best_question, settings, index_built_at))
+    # The same history digest the entry was stored under, or this lookup would always miss
+    hit = get(make_key(kind, best_question, settings, index_built_at, history_digest))
     if hit is not None:
         log.info("cache | semantic hit %.3f | %r ~ %r", best_score, question, best_question)
         hit["semantic_match"] = {"question": best_question, "similarity": round(best_score, 4)}
@@ -121,14 +136,14 @@ def find_similar(kind: str, question: str, settings, index_built_at: str | None,
 
 
 def remember_question(kind: str, question: str, settings, index_built_at: str | None,
-                      ttl_s: int = config.CACHE_TTL_S) -> None:
+                      ttl_s: int = config.CACHE_TTL_S, history_digest: str | None = None) -> None:
     """Store a question's embedding so later, similar questions can find its answer."""
     client = _client()
     if client is None:
         return
     from rag.embedder import embed_query
 
-    key = _vector_key(kind, settings, index_built_at)
+    key = _vector_key(kind, settings, index_built_at, history_digest)
     try:
         client.hset(key, question.strip(), json.dumps(embed_query(question).tolist()))
         client.expire(key, ttl_s)

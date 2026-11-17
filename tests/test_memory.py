@@ -1,0 +1,464 @@
+"""Characterization tests for conversation memory.
+
+Memory adds two risks the rest of the pipeline does not have: a conversation can be *lost*
+(storage failure mid-chat) or *confused* (one conversation's history answering another's question).
+These pin both, plus the session lifecycle, which is where the timing rules live.
+
+The Postgres tests use real tables — the point is the SQL (idempotent upsert, cascade, expiry
+windows), and a mock would only test the mock. They are skipped when no database is reachable.
+"""
+import uuid
+from datetime import timedelta
+
+import pytest
+
+from rag import config, memory
+from rag.memory import Conversation, Turn
+
+
+def _reachable() -> bool:
+    try:
+        with memory._connect() as conn:
+            conn.execute("SELECT 1 FROM conversations LIMIT 1")
+        return True
+    except Exception:
+        return False
+
+
+needs_pg = pytest.mark.skipif(not _reachable(),
+                              reason="Postgres (or the 0003 migration) not available")
+
+
+@pytest.fixture
+def session_id():
+    """A unique id per test, removed afterwards however the test ends."""
+    sid = f"test-{uuid.uuid4().hex[:12]}"
+    yield sid
+    try:
+        memory.clear(sid)
+    except Exception:
+        pass
+
+
+def _conversation(session_id: str, n: int) -> Conversation:
+    """A conversation with n turns already recorded."""
+    conversation = Conversation(session_id=session_id)
+    for i in range(n):
+        memory.append(conversation, Turn(i, f"question {i}", f"answer {i}"))
+    return conversation
+
+
+class TestSessionIdValidation:
+    """A session id is a database key that arrives from a client, so it is hostile input."""
+
+    @pytest.mark.parametrize("value", ["abc", "a" * 128, "a-b_c-123", uuid.uuid4().hex])
+    def test_accepts_plain_identifiers(self, value):
+        assert memory.valid_session_id(value)
+
+    @pytest.mark.parametrize("value", [
+        None, "", "a" * 129,
+        "../../etc/passwd",          # path traversal
+        "a'; DROP TABLE turns; --",  # SQL metacharacters (queries are parameterised, but still)
+        "has space", "has\nnewline", "emoji-🙂",
+    ])
+    def test_rejects_anything_else(self, value):
+        assert not memory.valid_session_id(value)
+
+    def test_minted_ids_are_valid_and_unique(self):
+        ids = {memory.new_session_id() for _ in range(100)}
+        assert len(ids) == 100
+        assert all(memory.valid_session_id(i) for i in ids)
+
+    def test_a_malformed_id_still_yields_a_usable_session(self):
+        """Never raise at the user: an unusable id is replaced by a fresh one."""
+        conversation = memory.load("has space")
+        assert memory.valid_session_id(conversation.session_id)
+        assert conversation.empty
+
+
+class TestAsMessages:
+    def test_empty_conversation_contributes_nothing(self):
+        assert memory.as_messages(Conversation("s")) == []
+
+    def test_turns_become_alternating_user_and_assistant_messages(self):
+        conversation = Conversation("s", turns=[Turn(0, "q1", "a1"), Turn(1, "q2", "a2")])
+        assert memory.as_messages(conversation) == [
+            {"role": "user", "content": "q1"},
+            {"role": "assistant", "content": "a1"},
+            {"role": "user", "content": "q2"},
+            {"role": "assistant", "content": "a2"},
+        ]
+
+    def test_an_unanswered_turn_adds_no_assistant_message(self):
+        """A turn whose generation failed is still recorded; it must not become an empty answer."""
+        messages = memory.as_messages(Conversation("s", turns=[Turn(0, "q1", None)]))
+        assert messages == [{"role": "user", "content": "q1"}]
+
+    def test_summary_leads_as_a_system_message(self):
+        messages = memory.as_messages(Conversation("s", turns=[Turn(0, "q", "a")], summary="earlier: x"))
+        assert messages[0]["role"] == "system" and "earlier: x" in messages[0]["content"]
+
+    def test_history_never_becomes_a_single_user_blob(self):
+        """A transcript inside one user message is a place for injected text to pose as history."""
+        conversation = Conversation("s", turns=[Turn(0, "q1", "a1"), Turn(1, "q2", "a2")])
+        assert sum(1 for m in memory.as_messages(conversation) if m["role"] == "user") == 2
+
+
+class TestHistoryText:
+    def test_oldest_exchange_is_dropped_first(self):
+        conversation = Conversation("s", turns=[Turn(i, f"question {i}", f"answer {i}") for i in range(6)])
+        text = memory.history_text(conversation, max_chars=60)
+        assert len(text) <= 60
+        assert "question 5" in text and "question 0" not in text
+
+    def test_drops_whole_exchanges_not_halves(self):
+        conversation = Conversation("s", turns=[Turn(i, f"question {i}", f"answer {i}") for i in range(6)])
+        lines = memory.history_text(conversation, max_chars=60).splitlines()
+        assert lines[0].startswith("Q:")  # never begins mid-exchange with a stray answer
+
+    def test_empty_conversation_is_empty_text(self):
+        assert memory.history_text(Conversation("s")) == ""
+
+
+class TestHistoryDigest:
+    """The cache-correctness guard: the same follow-up in two conversations is two questions."""
+
+    def test_no_history_means_no_digest(self):
+        """A first turn has nothing to distinguish, so it shares cache entries with other queries."""
+        assert memory.history_digest(Conversation("s")) is None
+
+    def test_different_histories_give_different_digests(self):
+        a = Conversation("s1", turns=[Turn(0, "What is the refund window?", "30 days.")])
+        b = Conversation("s2", turns=[Turn(0, "What is the warranty?", "2 years.")])
+        assert memory.history_digest(a) != memory.history_digest(b)
+
+    def test_identical_histories_give_the_same_digest(self):
+        """Two sessions that genuinely said the same things may share a cached answer."""
+        turns = [Turn(0, "q", "a")]
+        assert memory.history_digest(Conversation("s1", turns=turns)) == \
+               memory.history_digest(Conversation("s2", turns=list(turns)))
+
+    def test_the_summary_is_part_of_the_digest(self):
+        turns = [Turn(0, "q", "a")]
+        assert memory.history_digest(Conversation("s", turns=turns, summary="about plans")) != \
+               memory.history_digest(Conversation("s", turns=turns, summary="about refunds"))
+
+    def test_session_id_is_not_part_of_the_digest(self):
+        """Keyed by what was *said*, not by who said it — otherwise nothing is ever reusable."""
+        assert memory.history_digest(Conversation("aaa", turns=[Turn(0, "q", "a")])) == \
+               memory.history_digest(Conversation("bbb", turns=[Turn(0, "q", "a")]))
+
+
+class TestExpiry:
+    """Sessions end on time, not on turn count: a long active chat is still one conversation."""
+
+    def test_a_fresh_session_is_live(self):
+        now = memory._now()
+        assert memory._expired(now, now) is None
+
+    def test_idle_past_the_timeout_ends_it(self):
+        now = memory._now()
+        stale = now - timedelta(seconds=config.MEMORY_IDLE_TIMEOUT_S + 1)
+        assert memory._expired(stale, stale) == "idle"
+
+    def test_just_inside_the_idle_timeout_survives(self):
+        now = memory._now()
+        recent = now - timedelta(seconds=config.MEMORY_IDLE_TIMEOUT_S - 10)
+        assert memory._expired(recent, recent) is None
+
+    def test_an_active_session_still_ends_at_the_absolute_cap(self):
+        """A tab open all day is not one conversation, however often it is used."""
+        now = memory._now()
+        old = now - timedelta(seconds=config.MEMORY_ABSOLUTE_MAX_S + 60)
+        assert memory._expired(old, now) == "absolute"
+
+    def test_idle_is_reported_before_absolute(self):
+        """Both can be true at once; the idle reason is the more useful one to log."""
+        old = memory._now() - timedelta(seconds=config.MEMORY_ABSOLUTE_MAX_S + 60)
+        assert memory._expired(old, old) == "idle"
+
+
+@needs_pg
+class TestRoundTrip:
+    def test_an_unknown_id_keeps_its_id_and_starts_empty(self, session_id):
+        """Not a 404: a client's id can outlive its Redis entry, and their chat is still on screen."""
+        conversation = memory.load(session_id)
+        assert conversation.session_id == session_id
+        assert conversation.empty and conversation.turn_count == 0
+
+    def test_a_turn_survives_a_reload(self, session_id):
+        memory.append(Conversation(session_id), Turn(0, "What is the refund window?", "30 days."))
+        reloaded = memory.load(session_id)
+        assert [t.question for t in reloaded.turns] == ["What is the refund window?"]
+        assert reloaded.turns[0].answer == "30 days."
+        assert reloaded.turn_count == 1
+
+    def test_turns_come_back_oldest_first(self, session_id):
+        """The index serves newest-first; the prompt needs chronological order."""
+        _conversation(session_id, 3)
+        assert [t.turn_index for t in memory.load(session_id).turns] == [0, 1, 2]
+
+    def test_replaying_a_turn_overwrites_rather_than_duplicates(self, session_id):
+        """A retried request must be idempotent (the UNIQUE (session_id, turn_index) constraint)."""
+        memory.append(Conversation(session_id), Turn(0, "q", "first answer"))
+        memory._redis_delete(session_id)
+        memory.append(Conversation(session_id), Turn(0, "q", "second answer"))
+        reloaded = memory.load(session_id)
+        assert len(reloaded.turns) == 1
+        assert reloaded.turns[0].answer == "second answer"
+
+    def test_only_the_window_is_loaded(self, session_id):
+        """Older turns survive in the summary, not in the prompt."""
+        _conversation(session_id, config.MEMORY_WINDOW_TURNS + 3)
+        assert len(memory.load(session_id).turns) == config.MEMORY_WINDOW_TURNS
+
+    def test_turns_of_returns_everything_for_a_chat_view(self, session_id):
+        total = config.MEMORY_WINDOW_TURNS + 3
+        _conversation(session_id, total)
+        assert len(memory.turns_of(session_id)) == total
+
+    def test_evicting_a_turn_marks_the_summary_pending_rather_than_summarising(self, session_id):
+        """Folding evicted turns into prose is an LLM call, so a worker owns it, not the request."""
+        _conversation(session_id, config.MEMORY_WINDOW_TURNS + 1)
+        with memory._connect() as conn:
+            pending = conn.execute("SELECT summary_pending FROM conversations WHERE session_id = %s",
+                                   (session_id,)).fetchone()[0]
+        assert pending is True
+
+    def test_nothing_is_pending_while_the_window_is_not_full(self, session_id):
+        _conversation(session_id, config.MEMORY_WINDOW_TURNS)
+        with memory._connect() as conn:
+            assert conn.execute("SELECT summary_pending FROM conversations WHERE session_id = %s",
+                                (session_id,)).fetchone()[0] is False
+
+    def test_a_rewritten_question_is_stored_beside_the_original(self, session_id):
+        """Kept apart so a bad rewrite is visible instead of replacing the user's words."""
+        memory.append(Conversation(session_id),
+                      Turn(0, "and the Pro plan?", "Also 30 days.",
+                           rewritten="What is the refund window for the Pro plan?"))
+        turn = memory.load(session_id).turns[0]
+        assert turn.question == "and the Pro plan?"
+        assert turn.rewritten == "What is the refund window for the Pro plan?"
+
+    def test_citations_survive_the_round_trip(self, session_id):
+        memory.append(Conversation(session_id), Turn(0, "q", "a", cited=["doc.md::1", "doc.md::2"]))
+        assert memory.load(session_id).turns[0].cited == ["doc.md::1", "doc.md::2"]
+
+    def test_user_id_is_recorded_for_long_term_memory(self, session_id):
+        memory.append(Conversation(session_id, user_id="user-1"), Turn(0, "q", "a"))
+        assert memory.load(session_id).user_id == "user-1"
+
+    def test_a_later_turn_never_blanks_an_existing_user_id(self, session_id):
+        """One client sending no user_id must not erase what another recorded."""
+        memory.append(Conversation(session_id, user_id="user-1"), Turn(0, "q", "a"))
+        memory.append(Conversation(session_id, user_id=None), Turn(1, "q2", "a2"))
+        assert memory.load(session_id).user_id == "user-1"
+
+    def test_clear_removes_the_conversation_and_its_turns(self, session_id):
+        _conversation(session_id, 2)
+        assert memory.clear(session_id) is True
+        assert memory.load(session_id).empty
+        with memory._connect() as conn:  # the FK cascade, not an orphaned row
+            assert conn.execute("SELECT count(*) FROM turns WHERE session_id = %s",
+                                (session_id,)).fetchone()[0] == 0
+
+    def test_clearing_an_unknown_session_reports_that_nothing_was_there(self, session_id):
+        assert memory.clear(session_id) is False
+
+
+@needs_pg
+class TestSoftExpiry:
+    """5 minutes is short enough to cut a real conversation, so expiry keeps a way back."""
+
+    def _age(self, session_id: str, seconds: int) -> None:
+        with memory._connect() as conn:
+            conn.execute("UPDATE conversations SET updated_at = now() - make_interval(secs => %s) "
+                         "WHERE session_id = %s", (seconds, session_id))
+        memory._redis_delete(session_id)   # the hot copy would otherwise mask the age
+
+    def test_an_idle_session_rolls_over_to_a_new_id(self, session_id):
+        _conversation(session_id, 2)
+        self._age(session_id, config.MEMORY_IDLE_TIMEOUT_S + 60)
+        rolled = memory.load(session_id)
+        assert rolled.session_id != session_id
+        assert rolled.previous_session_id == session_id
+        assert rolled.resumed and rolled.empty      # history is not used by default
+
+    def test_the_previous_conversation_can_be_recovered_on_demand(self, session_id):
+        """One extra read, on one turn, instead of answering a dangling reference."""
+        _conversation(session_id, 2)
+        self._age(session_id, config.MEMORY_IDLE_TIMEOUT_S + 60)
+        resumed = memory.resume_previous(memory.load(session_id))
+        assert resumed is not None
+        assert [t.question for t in resumed.turns] == ["question 0", "question 1"]
+
+    def test_a_resumed_conversation_keeps_the_new_session_identity(self, session_id):
+        """Borrow the history, not the id — new turns belong to the new session."""
+        _conversation(session_id, 1)
+        self._age(session_id, config.MEMORY_IDLE_TIMEOUT_S + 60)
+        rolled = memory.load(session_id)
+        resumed = memory.resume_previous(rolled)
+        assert resumed.session_id == rolled.session_id != session_id
+
+    def test_nothing_to_resume_on_a_normal_session(self, session_id):
+        _conversation(session_id, 1)
+        assert memory.resume_previous(memory.load(session_id)) is None
+
+    def test_resuming_an_empty_previous_session_gives_nothing(self, session_id):
+        conversation = Conversation(memory.new_session_id(), previous_session_id=session_id, resumed=True)
+        assert memory.resume_previous(conversation) is None
+
+
+@needs_pg
+class TestPrune:
+    def test_a_conversation_past_the_ttl_is_deleted(self, session_id):
+        _conversation(session_id, 1)
+        with memory._connect() as conn:
+            conn.execute("UPDATE conversations SET updated_at = now() - make_interval(secs => %s) "
+                         "WHERE session_id = %s", (config.MEMORY_TTL_S + 3600, session_id))
+        assert memory.prune_expired() >= 1
+        with memory._connect() as conn:
+            assert conn.execute("SELECT count(*) FROM conversations WHERE session_id = %s",
+                                (session_id,)).fetchone()[0] == 0
+
+    def test_an_idle_but_recent_conversation_is_kept(self, session_id):
+        """The TTL is far longer than the idle timeout: ending a chat is not erasing it."""
+        _conversation(session_id, 1)
+        with memory._connect() as conn:
+            conn.execute("UPDATE conversations SET updated_at = now() - make_interval(secs => %s) "
+                         "WHERE session_id = %s", (config.MEMORY_IDLE_TIMEOUT_S + 60, session_id))
+        memory.prune_expired()
+        assert memory.turns_of(session_id)      # still scrollable
+
+
+class TestDegradation:
+    """Storage trouble must cost the user their history, never their answer."""
+
+    def test_load_survives_an_unreachable_database(self, monkeypatch, session_id):
+        monkeypatch.setattr(memory, "_redis_load", lambda _: None)
+        monkeypatch.setattr(memory, "_connect", lambda: (_ for _ in ()).throw(RuntimeError("down")))
+        conversation = memory.load(session_id)
+        assert conversation.session_id == session_id and conversation.empty
+
+    def test_append_survives_an_unreachable_database(self, monkeypatch, session_id):
+        """The answer has already been given; losing the record must not raise."""
+        monkeypatch.setattr(memory, "_connect", lambda: (_ for _ in ()).throw(RuntimeError("down")))
+        memory.append(Conversation(session_id), Turn(0, "q", "a"))   # must not raise
+
+    def test_clear_reports_failure_rather_than_raising(self, monkeypatch, session_id):
+        monkeypatch.setattr(memory, "_connect", lambda: (_ for _ in ()).throw(RuntimeError("down")))
+        assert memory.clear(session_id) is False
+
+    @needs_pg
+    def test_redis_being_down_falls_back_to_postgres(self, monkeypatch, session_id):
+        """Unlike the query cache, memory must not simply answer 'miss' — it reads the record."""
+        _conversation(session_id, 1)
+        monkeypatch.setattr("rag.cache._client", lambda: None)
+        assert [t.question for t in memory.load(session_id).turns] == ["question 0"]
+
+    def test_a_corrupt_redis_entry_is_dropped(self, monkeypatch):
+        from rag import cache
+
+        if not cache.available():
+            pytest.skip("Redis not reachable")
+        sid = f"test-corrupt-{uuid.uuid4().hex[:8]}"
+        cache._client().setex(memory._redis_key(sid), 30, "{not json")
+        assert memory._redis_load(sid) is None
+        assert cache._client().get(memory._redis_key(sid)) is None   # removed, not left to rot
+
+
+@needs_pg
+class TestThroughThePipeline:
+    """The wiring, with the LLM stubbed: what reaches the prompt and what gets recorded."""
+
+    @pytest.fixture
+    def settings(self):
+        from dataclasses import replace
+
+        from rag.settings import RagSettings
+        # Cache off so each turn really runs; small talk off so a short question is not rerouted
+        return replace(RagSettings(), memory=True, use_cache=False, verify_answers=False,
+                       sql_routing=False, smalltalk_routing=False)
+
+    @pytest.fixture
+    def stub_llm(self, monkeypatch):
+        """Record the messages each turn sent, and answer without calling a provider."""
+        sent = []
+
+        def fake_chat(messages, *_args, **_kwargs):
+            sent.append(messages)
+            return f"answer {len(sent)}", {"prompt_tokens": 1, "completion_tokens": 1}
+
+        monkeypatch.setattr("rag.pipeline.llm.chat", fake_chat)
+        return sent
+
+    def test_the_first_turn_carries_no_history(self, settings, stub_llm, session_id):
+        from rag.pipeline import answer
+
+        answer("What is the rate limit?", settings, session_id=session_id, log_trace=False)
+        assert [m["role"] for m in stub_llm[0]] == ["system", "user"]
+
+    def test_the_second_turn_carries_the_first(self, settings, stub_llm, session_id):
+        from rag.pipeline import answer
+
+        answer("What is the rate limit?", settings, session_id=session_id, log_trace=False)
+        answer("and the Pro plan?", settings, session_id=session_id, log_trace=False)
+        roles = [m["role"] for m in stub_llm[1]]
+        assert roles == ["system", "user", "assistant", "user"]
+        assert stub_llm[1][1]["content"] == "What is the rate limit?"
+        assert stub_llm[1][2]["content"] == "answer 1"
+
+    def test_each_turn_is_recorded_once(self, settings, stub_llm, session_id):
+        from rag.pipeline import answer
+
+        answer("first?", settings, session_id=session_id, log_trace=False)
+        answer("second?", settings, session_id=session_id, log_trace=False)
+        assert [t.question for t in memory.turns_of(session_id)] == ["first?", "second?"]
+
+    def test_the_session_id_is_returned_for_the_client_to_continue(self, settings, stub_llm, session_id):
+        from rag.pipeline import answer
+
+        assert answer("q?", settings, session_id=session_id, log_trace=False).session_id == session_id
+
+    def test_memory_off_sends_no_history_and_records_nothing(self, settings, stub_llm, session_id):
+        """The switch must remove memory from the path, not merely hide it from the response."""
+        from dataclasses import replace
+
+        from rag.pipeline import answer
+
+        off = replace(settings, memory=False)
+        answer("first?", off, session_id=session_id, log_trace=False)
+        answer("second?", off, session_id=session_id, log_trace=False)
+        assert [m["role"] for m in stub_llm[1]] == ["system", "user"]
+        assert memory.turns_of(session_id) == []
+
+    def test_a_failed_generation_records_no_turn(self, settings, monkeypatch, session_id):
+        """A turn with no answer would poison the next turn's history."""
+        from rag.pipeline import answer
+
+        monkeypatch.setattr("rag.pipeline.llm.chat",
+                            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("provider down")))
+        with pytest.raises(RuntimeError):
+            answer("q?", settings, session_id=session_id, log_trace=False)
+        assert memory.turns_of(session_id) == []
+
+    def test_small_talk_skips_memory_entirely(self, settings, session_id):
+        """The cheapest route stays cheapest: no history load, no rewrite, no retrieval."""
+        from dataclasses import replace
+
+        from rag.pipeline import answer
+
+        result = answer("hello", replace(settings, smalltalk_routing=True),
+                        session_id=session_id, log_trace=False)
+        assert result.route == "smalltalk"
+        assert "memory_load_s" not in result.timings_s
+
+    def test_citations_from_the_answer_are_recorded_with_the_turn(self, settings, monkeypatch, session_id):
+        from rag.pipeline import answer
+
+        monkeypatch.setattr("rag.pipeline.llm.chat",
+                            lambda *a, **k: ("The limit is 100/min [1].", {"prompt_tokens": 1,
+                                                                           "completion_tokens": 1}))
+        result = answer("What is the rate limit?", settings, session_id=session_id, log_trace=False)
+        recorded = memory.turns_of(session_id)[0]
+        assert recorded.cited == result.citations["cited"]

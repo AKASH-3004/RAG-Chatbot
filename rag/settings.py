@@ -76,6 +76,16 @@ class RagSettings:
     verify_answers: bool = _opt(config.VERIFY_ANSWERS,
                                 "Check each cited sentence against the passage it cites (local, no extra LLM call).",
                                 group="Generation")
+    memory: bool = _opt(config.MEMORY_ENABLED,
+                        "Remember earlier turns of the conversation (needs a session id).",
+                        group="Memory")
+    memory_window_turns: int = _opt(config.MEMORY_WINDOW_TURNS,
+                                    "Turns kept verbatim in the prompt; older ones only via the summary.",
+                                    group="Memory", ui="slider", range=(1, 20))
+    rewrite_queries: bool = _opt(True,
+                                 "Rewrite a follow-up into a standalone question before retrieval "
+                                 "(only when it depends on the conversation).",
+                                 group="Memory")
     use_cache: bool = _opt(config.CACHE_ENABLED,
                            "Reuse a cached answer for an identical question and settings.",
                            group="Query")

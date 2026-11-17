@@ -34,7 +34,7 @@ LOG_RETENTION_DAYS = 30
 # somewhere sensible without having to be registered. Prefixes match a logger and its children,
 # which is how a library's whole tree ("celery.worker", "celery.app.trace") lands in one file.
 _CATEGORIES: dict[str, str] = {
-    "store": "db", "cache": "db", "sheets.store": "db",
+    "store": "db", "cache": "db", "sheets.store": "db", "memory": "db",
     "tasks": "celery", "celery": "celery",
 }
 

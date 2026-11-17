@@ -536,8 +536,11 @@ for 24 hours.
 
 ## 7. Caching (Redis)
 
-Answers and retrieved chunks are cached in Redis, keyed by the question, **the settings** and the
-index build time — so a different `top_k` or a re-ingest never returns a stale answer.
+Answers and retrieved chunks are cached in Redis, keyed by the question, **the settings**, the
+index build time and — in a conversation — **the history** so far. A different `top_k` or a
+re-ingest never returns a stale answer, and "and the Pro plan?" (the same text in every
+conversation that asks it, with a different correct answer in each) never returns another
+conversation's.
 
 ```bash
 redis-server                      # or: sudo systemctl start redis
@@ -577,6 +580,48 @@ vs "when is its postmortem due" (0.807). **Re-measure the threshold for a differ
 too low and the cache answers the wrong question, confidently.
 
 Not cached at all, on purpose: models and the BM25 index (per-process by nature).
+
+---
+
+## 7b. Conversational memory
+
+Off by default. A follow-up like "and the Pro plan?" only works when a **session id** is passed, so
+every existing caller (evals, CLI, a plain `/ask`) keeps the stateless behaviour it had.
+
+```bash
+# .env
+MEMORY_ENABLED=1              # or pass settings.memory per request
+# MEMORY_WINDOW_TURNS=6       # turns kept verbatim in the prompt
+# MEMORY_IDLE_TIMEOUT_S=300   # 5 min: a gap this long ends the conversation
+# MEMORY_ABSOLUTE_MAX_S=14400 # 4 h: caps a session the user never goes idle in
+# MEMORY_TTL_S=604800         # 7 days: when turns are actually deleted
+# MEMORY_REWRITE_TIMEOUT_S=1.0
+```
+
+Schema comes from the Alembic migration, like every other table:
+```bash
+.venv/bin/alembic upgrade head     # creates `conversations` and `turns`
+```
+
+**Three timers, three different questions.** The idle timeout ends a *conversation*; the absolute
+cap stops a day-long tab counting as one; the TTL is when data is *deleted*. The TTL is far longer
+on purpose — ending a conversation and erasing it are not the same act, and someone who returns in
+twenty minutes should still be able to scroll up.
+
+**Expiry is soft.** 5 minutes is short enough to cut a real conversation (read a long answer, get
+interrupted, come back at six minutes), and there is no way to warn the user first. So crossing the
+idle timeout starts a new session but records the old one as `previous_session_id`, and a follow-up
+that turns out to need it can still resolve against it.
+
+**Where the data lives:** Postgres is the record, Redis is the hot read. That is the opposite of
+§7 — a cache may always answer "miss", but losing a conversation mid-chat is a visible failure. If
+Redis is down, memory reads Postgres and nothing breaks; if Postgres is down, the query still gets
+answered, without history.
+
+**What a conversational response adds:** `session_id` (echo it on the next turn), `rewritten` (the
+standalone question retrieval actually ran, only when it differed) and `memory`
+(`{"turns_used": n, "resumed": bool}`). Per-stage seconds appear in `timings_s` as `memory_load_s`
+and, once rewriting is on, `rewrite_s`.
 
 ---
 

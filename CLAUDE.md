@@ -105,6 +105,8 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   `retrieval`, `reranker`, `context`, `prompts`,
   `embedder` (also classifies small talk without a word list — see `is_smalltalk`),
   `ingest` (also scans documents for injected instructions — see `scan_for_injection`), `pipeline`,
+  `memory` (conversation state: the verbatim window, the rolling summary, session lifecycle —
+  Postgres is the record, Redis the hot read; summarising happens in a worker, never in a request),
   `logger` (structlog: one directory per day, `app`/`db`/`celery` files, PII redacted —
   see `redact`, `category`, `capture_library_logs`).
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),

@@ -43,6 +43,33 @@ SEMANTIC_CACHE = False                                # opt-in: wrong reuse is w
 SEMANTIC_THRESHOLD = 0.93
 SEMANTIC_MAX_QUESTIONS = 500                          # per settings+index scope; every lookup scans it
 
+# ---- Conversational memory (rag/memory.py) ----
+# Off by default until the conversation evals clear the gate in the plan: a follow-up that resolves
+# to the wrong thing is worse than one that does not resolve at all.
+MEMORY_ENABLED = os.getenv("MEMORY_ENABLED", "0") not in ("0", "false", "False")
+# Turns kept verbatim in the prompt. Older ones survive only through `conversations.summary`.
+MEMORY_WINDOW_TURNS = int(os.getenv("MEMORY_WINDOW_TURNS", "6"))
+# Three separate timers, because "this conversation is over", "this session has run too long" and
+# "delete this data" are three different questions:
+#   idle     — conversation boundary. 5 min follows support-chatbot practice (vendors sit at 5-15;
+#              ServiceNow closes at 6). Short enough to cut a real conversation, which is why
+#              crossing it keeps `previous_session_id` and expiry is soft rather than absolute.
+#   absolute — caps a session the user never goes idle in; a day-long tab is not one conversation.
+#   ttl      — when turns are actually deleted. Far longer than the idle timeout on purpose:
+#              ending a conversation and erasing it are not the same act.
+MEMORY_IDLE_TIMEOUT_S = int(os.getenv("MEMORY_IDLE_TIMEOUT_S", "300"))
+MEMORY_ABSOLUTE_MAX_S = int(os.getenv("MEMORY_ABSOLUTE_MAX_S", str(4 * 3600)))
+MEMORY_TTL_S = int(os.getenv("MEMORY_TTL_S", str(7 * 24 * 3600)))
+# Rewriting a follow-up into a standalone question costs one LLM call: measured at 166 ms median
+# (119-371 ms) against a 1.4 s p50, so ~12% — and only on turns the gate flags. The timeout is
+# generous against that p95; its job is to stop a provider stall turning a 1.4 s query into a 30 s
+# one. On timeout retrieval uses the original question, which is always a valid query.
+MEMORY_REWRITE_TIMEOUT_S = float(os.getenv("MEMORY_REWRITE_TIMEOUT_S", "1.0"))
+MEMORY_SUMMARY_MAX_WORDS = 120
+# How much history the rewriter is shown. A rewrite only needs the last exchange or two to resolve
+# a reference; more history makes it likelier to pull in a stale topic.
+MEMORY_REWRITE_HISTORY_CHARS = 1200
+
 # ---- Latency & cost ----
 # Query-embedding cache: the same question is embedded once (see rag/embedder.embed_query)
 EMBED_CACHE_SIZE = 512

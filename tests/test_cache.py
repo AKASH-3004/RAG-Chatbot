@@ -46,6 +46,34 @@ class TestMakeKey:
         assert cache.make_key("answer", "q?", RagSettings()).startswith(f"rag:{cache.SCHEMA_VERSION}:answer:")
 
 
+class TestConversationalKeys:
+    """The bug memory would otherwise introduce: a follow-up is the same text in every conversation
+    that asks it, with a different correct answer in each."""
+
+    def test_the_same_follow_up_in_two_conversations_is_two_questions(self):
+        assert cache.make_key("answer", "and the Pro plan?", _Settings(), None, "digest-a") != \
+               cache.make_key("answer", "and the Pro plan?", _Settings(), None, "digest-b")
+
+    def test_the_same_history_shares_an_entry(self):
+        assert cache.make_key("answer", "and the Pro plan?", _Settings(), None, "digest-a") == \
+               cache.make_key("answer", "and the Pro plan?", _Settings(), None, "digest-a")
+
+    def test_a_stateless_query_keeps_the_key_it_had_before_memory_existed(self):
+        """No history must not change the key, or memory silently invalidates every cached answer."""
+        assert cache.make_key("answer", "q?", _Settings()) == \
+               cache.make_key("answer", "q?", _Settings(), None, None)
+
+    def test_history_also_scopes_the_semantic_comparison_list(self):
+        """Follow-ups are short, so two unrelated ones score far higher against each other than
+        two full questions would — comparing them across conversations is the wrong-answer case."""
+        assert cache._vector_key("answer", _Settings(), None, "digest-a") != \
+               cache._vector_key("answer", _Settings(), None, "digest-b")
+
+    def test_a_stateless_comparison_list_is_unchanged(self):
+        assert cache._vector_key("answer", _Settings(), None) == \
+               cache._vector_key("answer", _Settings(), None, None)
+
+
 @pytest.mark.skipif(not cache.available(), reason="Redis not reachable")
 class TestRoundTrip:
     def test_stores_and_returns_a_value(self):

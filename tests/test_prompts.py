@@ -71,6 +71,35 @@ class TestBuildMessages:
         [system, _] = build_messages("q?", CHUNKS, "grounded", system_prompt="Be terse.")
         assert system["content"] == "Be terse."
 
+    def test_history_sits_between_the_system_prompt_and_the_question(self):
+        history = [{"role": "user", "content": "earlier q"}, {"role": "assistant", "content": "earlier a"}]
+        messages = build_messages("now?", CHUNKS, "grounded", history=history)
+        assert [m["role"] for m in messages] == ["system", "user", "assistant", "user"]
+        assert messages[-1]["content"].endswith("Question: now?")
+
+    def test_no_history_keeps_the_original_two_message_shape(self):
+        """A stateless query must build exactly what it built before memory existed."""
+        assert build_messages("q?", CHUNKS, "grounded") == \
+               build_messages("q?", CHUNKS, "grounded", history=[])
+
+    def test_passages_are_attached_only_to_the_current_question(self):
+        """`[n]` must number the passages in this turn, so history carries no numbered context."""
+        history = [{"role": "user", "content": "earlier q"}, {"role": "assistant", "content": "earlier a"}]
+        messages = build_messages("now?", CHUNKS, "grounded", history=history)
+        assert sum("Context passages:" in m["content"] for m in messages) == 1
+        assert "Context passages:" in messages[-1]["content"]
+
+    def test_history_is_not_folded_into_the_user_message(self):
+        """A transcript inside the question is where injected text can pose as an instruction."""
+        history = [{"role": "user", "content": "SECRET-MARKER"}]
+        messages = build_messages("now?", CHUNKS, "grounded", history=history)
+        assert "SECRET-MARKER" not in messages[-1]["content"]
+
+    def test_the_grounded_prompt_tells_the_model_history_is_not_evidence(self):
+        """Otherwise a follow-up can be answered from an earlier turn instead of the passages."""
+        system = build_messages("q?", CHUNKS, "grounded")[0]["content"]
+        assert "not evidence" in system
+
     def test_unknown_style_is_rejected(self):
         with pytest.raises(ValueError, match="Unknown prompt style"):
             build_messages("q?", CHUNKS, "freeform")

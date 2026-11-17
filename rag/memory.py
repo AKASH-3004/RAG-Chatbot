@@ -1,0 +1,418 @@
+"""Conversation memory: what was said earlier in this session.
+
+Three tiers, which is where every production memory design converges (Letta's core/archival split,
+Zep's temporal graph, Mem0's add/update API all reduce to it):
+
+    working   the last MEMORY_WINDOW_TURNS turns, verbatim        -> the prompt
+    episodic  older turns, folded into one rolling summary        -> the prompt, compressed
+    semantic  durable facts about a user, across sessions         -> not here yet
+
+Postgres is the record, Redis is the hot read. That split is deliberate and the opposite of
+`rag/cache.py`: a cache may always answer "miss", because recomputing is merely slower. Losing a
+conversation mid-chat is a visible product failure, so the durable copy is the source of truth and
+Redis only saves a round trip on the next turn. Redis down => we read Postgres and nothing breaks.
+
+A session is bounded by *time*, not turn count (see `_expired`). Turn count is the wrong signal: a
+long active conversation is still one conversation, while "and its price?" two hours later refers
+to something nobody can recover.
+
+Nothing here runs an LLM on the request path. Summarising a conversation is an LLM call, so an
+evicted turn only sets `summary_pending` and a worker folds it in later (CLAUDE.md: long work does
+not belong in a request). The only in-request LLM call memory can make is the query rewrite, which
+is gated, timed out and falls back to the user's original words.
+"""
+import json
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime, timedelta
+
+from rag import config
+from rag.logger import get_logger
+
+log = get_logger("memory")
+
+# Bumped when a change makes cached conversations unreadable. Old keys simply never match.
+_REDIS_VERSION = "v1"
+# A session id is a database key and reaches us from a client, so it is validated at the edge
+# (api.py) and again here — this module is also called by the UI and the CLI.
+_ID_MAX_LENGTH = 128
+
+
+@dataclass
+class Turn:
+    """One exchange. `rewritten` is kept apart from `question` so a bad rewrite stays visible."""
+    turn_index: int
+    question: str
+    answer: str | None = None
+    rewritten: str | None = None
+    cited: list[str] = field(default_factory=list)
+    route: str = "retrieval"
+
+
+@dataclass
+class Conversation:
+    session_id: str
+    turns: list[Turn] = field(default_factory=list)   # the verbatim window only
+    summary: str | None = None                        # everything evicted from it
+    turn_count: int = 0                               # monotonic; the next turn's index
+    user_id: str | None = None
+    previous_session_id: str | None = None
+    resumed: bool = False                             # this id had gone idle and was rolled over
+
+    @property
+    def empty(self) -> bool:
+        return not self.turns and not self.summary
+
+
+def new_session_id() -> str:
+    """A fresh session id.
+
+    The server mints these, never the client: a client-chosen id means two users can collide on
+    "test" and read each other's conversation.
+    """
+    return uuid.uuid4().hex
+
+
+def valid_session_id(session_id: str | None) -> bool:
+    """Whether this is a usable key. Mirrors the API's pattern constraint."""
+    if not session_id or len(session_id) > _ID_MAX_LENGTH:
+        return False
+    return all(c.isalnum() or c in "-_" for c in session_id)
+
+
+def load(session_id: str | None, user_id: str | None = None) -> Conversation:
+    """The conversation for this id, or an empty one.
+
+    Never raises and never 404s. An id that is unknown, expired, malformed, or that belongs to a
+    database we cannot reach all produce an empty conversation under a usable id, because the
+    alternative is breaking a chat over a storage problem the user cannot act on.
+    """
+    if not valid_session_id(session_id):
+        return Conversation(session_id=new_session_id(), user_id=user_id)
+
+    cached = _redis_load(session_id)
+    if cached is not None:
+        return cached
+    try:
+        conversation = _pg_load(session_id, user_id)
+    except Exception as e:
+        # Degrade to a fresh conversation rather than failing the query: the user keeps a working
+        # assistant that has forgotten, which beats an error page.
+        log.warning("memory | load failed, continuing without history | %s: %s", type(e).__name__, e)
+        return Conversation(session_id=session_id, user_id=user_id)
+    _redis_store(conversation)
+    return conversation
+
+
+def append(conversation: Conversation, turn: Turn) -> None:
+    """Record one completed turn. Idempotent: replaying the same turn_index overwrites it."""
+    if not valid_session_id(conversation.session_id):
+        return
+    try:
+        _pg_append(conversation, turn)
+    except Exception as e:
+        # The answer has already been given; losing the record must not turn it into an error.
+        log.warning("memory | append failed | %s: %s", type(e).__name__, e)
+        return
+    conversation.turns.append(turn)
+    conversation.turn_count = max(conversation.turn_count, turn.turn_index + 1)
+    # Trim to the window in memory too, so the object matches what the next load would return
+    del conversation.turns[:-config.MEMORY_WINDOW_TURNS or None]
+    _redis_store(conversation)
+
+
+def clear(session_id: str) -> bool:
+    """Delete a conversation and its turns. Returns whether anything was there."""
+    if not valid_session_id(session_id):
+        return False
+    _redis_delete(session_id)
+    try:
+        with _connect() as conn:
+            deleted = conn.execute("DELETE FROM conversations WHERE session_id = %s",
+                                   (session_id,)).rowcount
+    except Exception as e:
+        log.warning("memory | clear failed | %s: %s", type(e).__name__, e)
+        return False
+    log.info("memory | cleared | session=%s | existed=%s", session_id, bool(deleted))
+    return bool(deleted)
+
+
+def as_messages(conversation: Conversation) -> list[dict]:
+    """The window as chat messages, with the summary ahead of it.
+
+    Real `assistant` turns rather than one transcript blob: the model is trained on that shape, and
+    it keeps the boundary between what it said and what the user said unambiguous — a transcript
+    inside a user message is a place for injected text to pose as an earlier instruction.
+    """
+    messages: list[dict] = []
+    if conversation.summary:
+        messages.append({"role": "system",
+                         "content": f"Summary of earlier conversation:\n{conversation.summary}"})
+    for turn in conversation.turns:
+        messages.append({"role": "user", "content": turn.question})
+        if turn.answer:
+            messages.append({"role": "assistant", "content": turn.answer})
+    return messages
+
+
+def history_text(conversation: Conversation, max_chars: int = config.MEMORY_REWRITE_HISTORY_CHARS) -> str:
+    """A compact transcript for the rewriter, newest exchanges last and oldest dropped first.
+
+    Deliberately not `as_messages`: a rewrite needs the last exchange or two to resolve a
+    reference, and more history mainly raises the chance of dragging in a stale topic.
+    """
+    lines = []
+    for turn in conversation.turns:
+        lines.append(f"Q: {turn.question}")
+        if turn.answer:
+            lines.append(f"A: {turn.answer}")
+    text = "\n".join(lines)
+    while len(text) > max_chars and lines:
+        del lines[:2]                     # drop the oldest exchange, not a half of one
+        text = "\n".join(lines)
+    return text
+
+
+def history_digest(conversation: Conversation) -> str | None:
+    """A fingerprint of the history, for the query cache key.
+
+    Without this the cache is actively wrong: "and the Pro plan?" is the same string in two
+    conversations with two different correct answers, and whichever was cached first would answer
+    both. None when there is no history, so a first turn keeps sharing cache entries with every
+    other stateless query.
+    """
+    import hashlib
+
+    if conversation.empty:
+        return None
+    payload = json.dumps([conversation.summary,
+                          [(t.question, t.answer) for t in conversation.turns]], default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- session lifecycle
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _expired(created_at: datetime, updated_at: datetime) -> str | None:
+    """Why this session is over, or None if it is still live.
+
+    Two timers, which is standard session practice: idle ends a conversation, absolute caps one the
+    user never goes idle in. Both are enforced here rather than by a cleanup job, so the answer
+    does not depend on when a sweep last ran.
+    """
+    now = _now()
+    if now - updated_at > timedelta(seconds=config.MEMORY_IDLE_TIMEOUT_S):
+        return "idle"
+    if now - created_at > timedelta(seconds=config.MEMORY_ABSOLUTE_MAX_S):
+        return "absolute"
+    return None
+
+
+def _rolled_over(session_id: str, reason: str, user_id: str | None) -> Conversation:
+    """Start a fresh conversation, remembering which one it replaced.
+
+    Soft expiry. The idle timeout is short enough to cut a real conversation — someone reads a long
+    answer, is interrupted, comes back at six minutes — and we have no way to warn them first. So
+    the history is not used by default, but `previous_session_id` lets the pipeline fall back to it
+    when the first question of the new session turns out to need it (see `resume_previous`).
+    """
+    log.info("memory | session rolled over | session=%s | reason=%s", session_id, reason)
+    return Conversation(session_id=new_session_id(), user_id=user_id,
+                        previous_session_id=session_id, resumed=True)
+
+
+def resume_previous(conversation: Conversation) -> Conversation | None:
+    """The conversation this one rolled over from, if it is still readable.
+
+    Called only when the gate says the first question of a rolled-over session depends on history —
+    one extra read, on one turn, instead of answering a dangling reference.
+    """
+    if not conversation.resumed or not conversation.previous_session_id:
+        return None
+    try:
+        previous = _pg_load(conversation.previous_session_id, conversation.user_id, honour_expiry=False)
+    except Exception as e:
+        log.warning("memory | resume failed | %s: %s", type(e).__name__, e)
+        return None
+    if previous.empty:
+        return None
+    log.info("memory | resumed previous session | from=%s | into=%s",
+             conversation.previous_session_id, conversation.session_id)
+    # Keep the new session's identity; borrow only its history
+    previous.session_id, previous.resumed = conversation.session_id, True
+    previous.previous_session_id = conversation.previous_session_id
+    previous.turn_count = conversation.turn_count
+    return previous
+
+
+# ---------------------------------------------------------------- Postgres (the record)
+
+
+def _connect():
+    import psycopg
+
+    if not config.DATABASE_URL:
+        raise RuntimeError("DATABASE_URL missing — conversation memory needs Postgres")
+    return psycopg.connect(config.DATABASE_URL, autocommit=True)
+
+
+def _pg_load(session_id: str, user_id: str | None, honour_expiry: bool = True) -> Conversation:
+    with _connect() as conn:
+        row = conn.execute("""
+            SELECT user_id, summary, turn_count, previous_session_id, created_at, updated_at
+            FROM conversations WHERE session_id = %s
+        """, (session_id,)).fetchone()
+        if row is None:
+            # An unknown id becomes a usable session under that same id: a client's id can outlive
+            # its Redis entry, and a 404 would break a chat the user can still see on screen.
+            return Conversation(session_id=session_id, user_id=user_id)
+
+        stored_user, summary, turn_count, previous, created_at, updated_at = row
+        if honour_expiry and (reason := _expired(created_at, updated_at)):
+            return _rolled_over(session_id, reason, user_id or stored_user)
+
+        turns = conn.execute("""
+            SELECT turn_index, question, answer, rewritten, cited, route FROM turns
+            WHERE session_id = %s ORDER BY turn_index DESC LIMIT %s
+        """, (session_id, config.MEMORY_WINDOW_TURNS)).fetchall()
+    return Conversation(
+        session_id=session_id,
+        # Newest-first from the query (that is what the index serves); oldest-first in the prompt
+        turns=[Turn(i, q, a, r, c or [], route) for i, q, a, r, c, route in reversed(turns)],
+        summary=summary,
+        turn_count=turn_count,
+        user_id=user_id or stored_user,
+        previous_session_id=previous,
+    )
+
+
+def _pg_append(conversation: Conversation, turn: Turn) -> None:
+    from psycopg.types.json import Jsonb
+
+    with _connect() as conn, conn.transaction():
+        stored_user = conn.execute("""
+            INSERT INTO conversations (session_id, user_id, previous_session_id, turn_count)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (session_id) DO UPDATE
+               SET updated_at = now(),
+                   turn_count = GREATEST(conversations.turn_count, EXCLUDED.turn_count),
+                   -- Only fill user_id in; never let a later turn blank an existing one
+                   user_id = COALESCE(EXCLUDED.user_id, conversations.user_id)
+            RETURNING user_id
+        """, (conversation.session_id, conversation.user_id,
+              conversation.previous_session_id, turn.turn_index + 1)).fetchone()[0]
+        # Adopt what was actually persisted. The caller's object is about to be written to Redis,
+        # and a stale None here would be served back by the next load instead of the stored id.
+        conversation.user_id = stored_user
+        conn.execute("""
+            INSERT INTO turns (session_id, turn_index, question, rewritten, answer, cited, route)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (session_id, turn_index) DO UPDATE
+               SET question = EXCLUDED.question, rewritten = EXCLUDED.rewritten,
+                   answer = EXCLUDED.answer, cited = EXCLUDED.cited, route = EXCLUDED.route
+        """, (conversation.session_id, turn.turn_index, turn.question, turn.rewritten,
+              turn.answer, Jsonb(turn.cited), turn.route))
+        # Mark, don't summarise: folding evicted turns into prose is an LLM call, and a worker owns
+        # it. The window already bounds the prompt, so only the compression waits.
+        if turn.turn_index + 1 > config.MEMORY_WINDOW_TURNS:
+            conn.execute("UPDATE conversations SET summary_pending = true WHERE session_id = %s",
+                         (conversation.session_id,))
+
+
+def turns_of(session_id: str, limit: int = 50) -> list[Turn]:
+    """Every stored turn, oldest first — for a client rebuilding a chat view.
+
+    Separate from `load`, which deliberately returns only the prompt window.
+    """
+    if not valid_session_id(session_id):
+        return []
+    with _connect() as conn:
+        rows = conn.execute("""
+            SELECT turn_index, question, answer, rewritten, cited, route FROM turns
+            WHERE session_id = %s ORDER BY turn_index LIMIT %s
+        """, (session_id, limit)).fetchall()
+    return [Turn(i, q, a, r, c or [], route) for i, q, a, r, c, route in rows]
+
+
+def prune_expired() -> int:
+    """Delete conversations past MEMORY_TTL_S. Returns how many went.
+
+    The TTL is far longer than the idle timeout on purpose: a session ending and its data being
+    erased are different events, and a user who returns in twenty minutes should still be able to
+    scroll up.
+    """
+    try:
+        with _connect() as conn:
+            removed = conn.execute(
+                "DELETE FROM conversations WHERE updated_at < now() - make_interval(secs => %s)",
+                (config.MEMORY_TTL_S,)).rowcount
+    except Exception as e:
+        log.warning("memory | prune failed | %s: %s", type(e).__name__, e)
+        return 0
+    if removed:
+        log.info("memory | pruned %d expired conversation(s)", removed)
+    return removed
+
+
+# ---------------------------------------------------------------- Redis (the hot read)
+#
+# Reuses rag.cache's connection: one Redis client per process, and it already degrades to None when
+# Redis is unreachable instead of raising.
+
+
+def _redis_key(session_id: str) -> str:
+    return f"rag:memory:{_REDIS_VERSION}:{session_id}"
+
+
+def _redis_load(session_id: str) -> Conversation | None:
+    from rag import cache
+
+    client = cache._client()
+    if client is None:
+        return None
+    try:
+        raw = client.get(_redis_key(session_id))
+    except Exception:
+        return None                       # treat any Redis trouble as a miss; Postgres answers
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+        conversation = Conversation(**{**data, "turns": [Turn(**t) for t in data["turns"]]})
+    except (json.JSONDecodeError, TypeError, KeyError):
+        # Written by an incompatible version: drop it and let Postgres answer
+        client.delete(_redis_key(session_id))
+        return None
+    # The cached copy carries no timestamps, so expiry cannot be judged from it. Keeping the Redis
+    # TTL at the idle timeout makes that safe: an idle session's key is already gone, so a hit here
+    # means the session was active within the window.
+    return conversation
+
+
+def _redis_store(conversation: Conversation) -> None:
+    from rag import cache
+
+    client = cache._client()
+    if client is None:
+        return
+    try:
+        client.setex(_redis_key(conversation.session_id), config.MEMORY_IDLE_TIMEOUT_S,
+                     json.dumps(asdict(conversation), default=str))
+    except Exception:
+        pass                              # Redis is an optimisation here; Postgres holds the record
+
+
+def _redis_delete(session_id: str) -> None:
+    from rag import cache
+
+    client = cache._client()
+    if client is None:
+        return
+    try:
+        client.delete(_redis_key(session_id))
+    except Exception:
+        pass
