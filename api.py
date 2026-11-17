@@ -97,7 +97,8 @@ class ChunkingOptions(BaseModel):
     @model_validator(mode="after")
     def _overlap_fits_in_a_chunk(self) -> "ChunkingOptions":
         if self.chunking == "fixed_words" and self.overlap >= self.size:
-            raise ValueError("overlap must be smaller than size, otherwise chunking never advances")
+            raise ValueError("Overlap must be smaller than the chunk size, otherwise the document "
+                             "cannot be split.")
         return self
 
     def to_ingest_options(self) -> IngestOptions:
@@ -120,7 +121,7 @@ class IngestUrlsRequest(ChunkingOptions):
     def _urls_are_unique(self) -> "IngestUrlsRequest":
         seen = [str(u) for u in self.urls]
         if len(set(seen)) != len(seen):
-            raise ValueError("urls contains duplicates")
+            raise ValueError("The same link appears more than once. Please send each link only once.")
         return self
 
 

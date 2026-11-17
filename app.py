@@ -168,7 +168,7 @@ with st.sidebar:
              help="none = drop · ocr = text written in images (Tesseract) · vision = + VISION_MODEL description")
     if st.button("Re-index with these settings", width="stretch"):
         if st.session_state.chunking == "fixed_words" and st.session_state.overlap >= st.session_state.chunk_size:
-            st.error("Overlap must be smaller than chunk size")
+            st.error("Overlap must be smaller than the chunk size, otherwise the document cannot be split.")
         else:
             with st.spinner("Chunking + embedding..."):
                 info = build_index(IngestOptions(
@@ -199,8 +199,12 @@ with tab_ask:
                 st.session_state.last = answer(question.strip(), settings,
                                                generate_answer=st.session_state.mode == "Full RAG")
         except Exception as e:
-            st.error(f"{type(e).__name__}: {e}")
-            st.caption(f"Full traceback in {log_file('pipeline').relative_to(config.ROOT)}")
+            st.error("Sorry — that question could not be answered just now. "
+                     "Please try again in a moment.")
+            # The technical detail stays available, but folded away rather than shown as the headline
+            with st.expander("Details for the developer"):
+                st.code(f"{type(e).__name__}: {e}")
+                st.caption(f"Full traceback in {log_file('pipeline').relative_to(config.ROOT)}")
 
     result = st.session_state.get("last")
     if result:
@@ -218,7 +222,7 @@ with tab_ask:
                        if result.usage else "—")
 
         if result.route == "sql":
-            st.info("Answered with generated SQL (spreadsheet aggregation), not retrieval.")
+            st.info("This answer was calculated from the spreadsheet data rather than found in a document.")
             with st.expander("🗃 SQL query and result rows", expanded=True):
                 st.code(result.sql["query"], language="sql")
                 st.dataframe(result.sql["rows"], width="stretch")
@@ -232,7 +236,7 @@ with tab_ask:
             elif result.settings.prompt_style == "grounded":
                 st.caption("No citations in this answer.")
             if cites.get("invalid"):
-                st.warning(f"Answer cites passages that were not provided: {cites['invalid']}")
+                st.warning("This answer refers to sources that were not provided, so treat it with care.")
         else:
             st.info("Retrieval-only mode: no answer generated.")
 
@@ -279,7 +283,7 @@ with tab_ask:
 with tab_log:
     rows = read_query_log(limit=100)
     if not rows:
-        st.info("No queries logged yet.")
+        st.info("No questions have been asked yet — ask one on the Ask tab and it will appear here.")
     else:
         st.caption(f"Last {len(rows)} queries · newest first · source: "
                    f"{query_log().parent.relative_to(config.ROOT)}/queries.jsonl")

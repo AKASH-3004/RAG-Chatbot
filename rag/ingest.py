@@ -77,6 +77,12 @@ def _excerpt(text: str, start: int, end: int, context: int = 30) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", snippet)).strip()
 
 
+def _readable_formats() -> str:
+    """Supported formats as prose for a message a person reads: ".pdf, .docx or .md"."""
+    formats = sorted(SUPPORTED)
+    return f"{', '.join(formats[:-1])} or {formats[-1]}" if len(formats) > 1 else formats[0]
+
+
 def convert_document(path: Path, name: str, image_mode: str = config.IMAGE_MODE) -> str:
     """One file → Markdown, also saved to PROCESSED_DIR so a bad conversion can be inspected
     after the source file is gone."""
@@ -210,13 +216,17 @@ def add_documents(paths: list[Path], options: IngestOptions | None = None,
     options = options or IngestOptions()
     t = time.perf_counter()
     if not paths:
-        raise ValueError("No documents to add")
+        raise ValueError("No files were provided. Attach at least one document and try again.")
     unsupported = [p.name for p in paths if p.suffix.lower() not in SUPPORTED]
     if unsupported:
-        raise ValueError(f"Unsupported file type(s): {', '.join(unsupported)}. Supported: {', '.join(SUPPORTED)}")
-    missing = [str(p) for p in paths if not p.is_file()]
+        raise ValueError(f"These files are not a supported type: {', '.join(unsupported)}. "
+                         f"Please upload {_readable_formats()}.")
+    # Names only, never full paths: the message reaches an API client, and a server-side path is
+    # both meaningless to them and an internal detail (see the API rules in CLAUDE.md).
+    missing = [p.name for p in paths if not p.is_file()]
     if missing:
-        raise ValueError(f"File(s) not found: {', '.join(missing)}")
+        raise ValueError(f"These files could not be read: {', '.join(missing)}. "
+                         "They may have been moved or removed — please upload them again.")
 
     if names and len(names) != len(paths):
         raise ValueError("names must have one entry per path")
@@ -226,7 +236,8 @@ def add_documents(paths: list[Path], options: IngestOptions | None = None,
         chunks.extend(options.chunk(name, convert_document(path, name, options.image_mode)))
         converted.append((name, path))
     if not chunks:
-        raise ValueError(f"No text could be extracted from: {', '.join(p.name for p in paths)}")
+        raise ValueError(f"No readable text was found in: {', '.join(p.name for p in paths)}. "
+                         "A scanned or image-only file may need OCR enabled.")
 
     vectors = embed_passages([c.text for c in chunks])
     store = get_store()
@@ -260,12 +271,13 @@ def add_documents(paths: list[Path], options: IngestOptions | None = None,
 def remove_documents(sources: list[str]) -> dict:
     """Drop documents from the index by name."""
     if not sources:
-        raise ValueError("No documents to remove")
+        raise ValueError("No documents were named. Say which documents to remove.")
     store = get_store()
     known = store.sources()
     unknown = [s for s in sources if s not in known]
     if unknown:
-        raise ValueError(f"Not indexed: {', '.join(unknown)}")
+        raise ValueError(f"These documents are not in the library: {', '.join(unknown)}. "
+                         "Check the name against the document list.")
     removed = store.delete_documents(sources)
     return {"documents": sources, "chunks_removed": removed}
 

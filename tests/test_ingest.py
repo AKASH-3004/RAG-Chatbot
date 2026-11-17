@@ -86,17 +86,17 @@ class TestAddDocuments:
 
 class TestRejectedInput:
     def test_empty_list(self):
-        with pytest.raises(ValueError, match="No documents"):
+        with pytest.raises(ValueError, match="No files were provided"):
             add_documents([])
 
     def test_unsupported_file_type(self, tmp_path):
         path = tmp_path / "notes.rtf"
         path.write_text("x")
-        with pytest.raises(ValueError, match="Unsupported file type"):
+        with pytest.raises(ValueError, match="not a supported type"):
             add_documents([path])
 
     def test_missing_file(self, tmp_path):
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(ValueError, match="could not be read"):
             add_documents([tmp_path / "nope.md"])
 
     def test_a_rejected_batch_leaves_every_file_in_place(self, tmp_path):
@@ -111,7 +111,7 @@ class TestRejectedInput:
     def test_empty_document_is_rejected(self, tmp_path):
         path = tmp_path / "empty.md"
         path.write_text("")
-        with pytest.raises(ValueError, match="No text"):
+        with pytest.raises(ValueError, match="No readable text"):
             add_documents([path])
 
 
@@ -125,11 +125,11 @@ class TestRemoveDocuments:
         assert all(after[name] == count for name, count in before.items() if name != uploaded.name)
 
     def test_unknown_document_is_rejected(self):
-        with pytest.raises(ValueError, match="Not indexed"):
+        with pytest.raises(ValueError, match="not in the library"):
             remove_documents(["never_uploaded.md"])
 
     def test_empty_list(self):
-        with pytest.raises(ValueError, match="No documents"):
+        with pytest.raises(ValueError, match="No documents were named"):
             remove_documents([])
 
 

@@ -60,18 +60,18 @@ class TestDownload:
             _download(c, "https://example.com/missing.md", tmp_path)
 
     def test_unsupported_type_is_refused(self, tmp_path):
-        with client(serve(b"MZ")) as c, pytest.raises(ValueError, match="Unsupported file type"):
+        with client(serve(b"MZ")) as c, pytest.raises(ValueError, match="not supported"):
             _download(c, "https://example.com/tool.exe", tmp_path)
 
     def test_an_oversized_body_is_refused_even_when_the_header_lies(self, tmp_path):
         """Content-Length is a claim: the bytes actually arriving are what count."""
         body = b"x" * (config.MAX_UPLOAD_BYTES + 1024)
-        with client(serve(body, declared=10)) as c, pytest.raises(ValueError, match="exceeded"):
+        with client(serve(body, declared=10)) as c, pytest.raises(ValueError, match="over the"):
             _download(c, "https://example.com/big.md", tmp_path)
 
     def test_a_declared_oversize_is_refused_before_downloading(self, tmp_path):
         with client(serve(b"small", declared=config.MAX_UPLOAD_BYTES + 1)) as c, \
-             pytest.raises(ValueError, match="exceeds"):
+             pytest.raises(ValueError, match="over the"):
             _download(c, "https://example.com/claimed-big.md", tmp_path)
 
     def test_an_empty_body_is_refused(self, tmp_path):

@@ -15,7 +15,7 @@ from celery import Celery
 from celery.signals import worker_ready
 
 from rag import config
-from rag.ingest import IngestOptions, add_documents
+from rag.ingest import IngestOptions, _readable_formats, add_documents
 from rag.loaders import SUPPORTED
 from rag.logger import capture_library_logs, get_logger
 
@@ -90,7 +90,8 @@ def ingest_urls(self, urls: list[str], options: dict | None = None) -> dict:
                     results["failed"].append({"url": url, "error": f"{type(e).__name__}: {e}"})
 
         if not results["downloaded"]:
-            raise ValueError(f"No document could be downloaded ({len(results['failed'])} failed)")
+            raise ValueError(f"None of the {len(urls)} links could be downloaded. "
+                         "Check that each one is reachable and points directly at a file.")
         self.update_state(state="PROGRESS", meta={"stage": "ingesting", "documents": len(results["downloaded"])})
         # delete_after is irrelevant here: the temporary directory goes either way
         stats = add_documents([Path(p) for p in results["downloaded"]], _options(options), delete_after=False)
@@ -115,21 +116,24 @@ def _download(client, url: str, into: Path) -> Path:
         response.raise_for_status()
         declared = int(response.headers.get("content-length") or 0)
         if declared > config.MAX_UPLOAD_BYTES:
-            raise ValueError(f"{declared / 1e6:.1f} MB exceeds the {config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit")
+            raise ValueError(f"This file is {declared / 1e6:.1f} MB, over the "
+                             f"{config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit per file.")
 
         path = into / safe_filename(url)
         if path.suffix.lower() not in SUPPORTED:
-            raise ValueError(f"Unsupported file type {path.suffix or '(none)'}; supported: {', '.join(SUPPORTED)}")
+            raise ValueError(f"This link points at a {path.suffix or 'unknown'} file, which is not supported. "
+                             f"Please link to {_readable_formats()}.")
 
         written = 0
         with path.open("wb") as f:
             for block in response.iter_bytes(chunk_size=64 * 1024):
                 written += len(block)
                 if written > config.MAX_UPLOAD_BYTES:
-                    raise ValueError(f"Download exceeded the {config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit")
+                    raise ValueError("The download stopped because the file is over the "
+                                     f"{config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit per file.")
                 f.write(block)
     if not written:
-        raise ValueError("Downloaded file is empty")
+        raise ValueError("The downloaded file is empty — the link may be broken or require sign-in.")
     return path
 
 
