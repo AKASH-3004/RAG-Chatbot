@@ -153,12 +153,23 @@ PROMPT_STYLE = "grounded"
 
 # Dynamic top-k (needs a reranker): keep only chunks scoring within MARGIN of the best one (min 1, max TOP_K).
 # Relative, because reranker scores aren't calibrated across queries (MiniLM: +10 to -11 for relevant chunks).
-# The margin is in the reranker's score units, so it does NOT transfer between rerankers. Measured
-# over the same candidates: MiniLM spread its scores over 7.40 points (-4.00 to -11.40), while
-# mmarco-mMiniLMv2 spread them over 2.27 (-3.41 to -5.67). A margin of 6.0 therefore keeps every
-# candidate under the current default — dynamic-k is effectively off, which is safe (it only ever
-# trims) but wastes the tokens it exists to save. Re-tune against
-# evals/golden_multilingual.jsonl before relying on it.
+# The margin is in the reranker's score units, so it does NOT transfer between rerankers. MiniLM
+# spread its scores over 7.40 points (-4.00 to -11.40) on the same candidates; mmarco-mMiniLMv2
+# spreads them over 2.27 (-3.41 to -5.67).
+#
+# Swept on evals/golden_multilingual.jsonl against the multilingual reranker, where retrieval
+# finds 3 of 4 cross-language answers (the pre-rerank ceiling, 0.750):
+#
+#   margin  recall@5  chunks  cross_language_hit
+#      1.0     0.812   2.259  0.500   discards one answer retrieval had found
+#      2.0     0.875   3.074  0.500   discards one
+#      3.0     0.875   3.370  0.500   discards one, and saves only 13% of the context
+#      6.0     0.938   3.852  0.750   keeps all three
+#
+# No margin below 6.0 reaches the ceiling, so dynamic-k buys nothing here: 6.0 keeps every
+# candidate, which means it is effectively OFF. Left on because it only ever trims and a future
+# reranker with a wider spread would make it useful again — the same shape as the RRF finding in
+# `pipeline._agreed_prefix`, where fused scores were likewise too close for a margin cutoff.
 DYNAMIC_K = True
 DYNAMIC_K_MARGIN = float(os.getenv("DYNAMIC_K_MARGIN", "6.0"))
 

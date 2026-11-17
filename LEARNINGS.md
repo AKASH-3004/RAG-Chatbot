@@ -698,8 +698,40 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
   e5's +0.0345), then preferred a *Russian* passage for both Chinese and Japanese queries and
   ranked English last for an English query. It is a bitext-mining model — built to match
   translation pairs, not to rank answers — and it won the first test by accident.
-- **Key takeaway (1 line):** when every candidate scores identically, suspect the harness; and a
-  pipeline measurement is only valid if every stage *after* the one under test is varied too.
+- **The corrected grid, with both stages varied:**
+
+  | embedder | reranker | recall@5 | same-lang | cross-lang | pre-rerank |
+  |---|---|---|---|---|---|
+  | bge-small-en | off | 0.812 | 0.917 | 0.500 | — |
+  | bge-small-en | English | 0.750 | 1.000 | **0.000** | 0.500 |
+  | bge-small-en | multilingual | 0.812 | 1.000 | 0.250 | 0.500 |
+  | e5-small | off | 0.938 | 1.000 | 0.750 | — |
+  | e5-small | English | 0.750 | 1.000 | **0.000** | 0.750 |
+  | **e5-small** | **multilingual** | **0.938** | **1.000** | **0.750** | 0.750 |
+
+  `multilingual-e5-small` + `mmarco-mMiniLMv2` wins on every axis and trades nothing away:
+  same-language retrieval stays at 1.000. The rows where pre-rerank exceeds the final number are
+  the English reranker discarding what retrieval found; with the multilingual one they are equal,
+  for 4 ms more per pair (23 → 27 ms on CPU).
+- **`pre_rerank` turned out to be a ceiling, not just a diagnostic.** It is unaffected by
+  dynamic-k (the probe runs with no reranker), so 0.750 is a fixed line: any configuration
+  scoring below it is discarding an answer the embedder already found. That made the dynamic-k
+  sweep readable at a glance.
+- **Dynamic-k does not work with this reranker, and the sweep said so plainly.** Margins 1.0, 2.0
+  and 3.0 all scored 0.500 against the 0.750 ceiling — each discarding a correct cross-language
+  answer — while saving only 13% of the context at 3.0. 6.0 keeps every candidate, so the feature
+  is effectively off. Left enabled because it only ever trims, but recorded as inert: the
+  reranker's 2.27-point spread is too narrow for a margin cutoff, exactly like the RRF scores
+  that killed the same idea in `_agreed_prefix`.
+- **I predicted margin 3.0 would partially recover and it did not.** Writing the prediction down
+  first is what made that visible instead of quietly rationalised afterwards.
+- **Two process mistakes worth not repeating:** I killed a valid sweep after misreading index
+  metadata that was mid-restore from another script, and twice wrote a `pkill -f` / `pgrep -f`
+  pattern that matched the shell running it. A wait or kill condition must not be satisfiable by
+  the waiter.
+- **Key takeaway (1 line):** when every candidate scores identically, suspect the harness; a
+  pipeline measurement is only valid if every stage *after* the one under test is varied too; and
+  a tuned constant belongs to the model it was tuned against, never to the pipeline.
 
 ## Final Summary
 - Technique with the biggest impact:
