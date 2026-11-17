@@ -98,7 +98,12 @@ JUDGE_MODEL = os.getenv("JUDGE_MODEL") or os.getenv("GROQ_JUDGE_MODEL") or LLM_M
 # Local CPU embedding model (384-dim, max 512 tokens)
 # Any sentence-transformers model. The vector store is sized from whatever this model reports
 # (rag.embedder.embedding_dim), so changing it needs `alembic upgrade head` + a re-ingest.
-EMBED_MODEL = os.getenv("EMBED_MODEL", "BAAI/bge-small-en-v1.5")
+# Multilingual by default: bge-small-en-v1.5 cannot retrieve from a document in another
+# language at all. Measured on evals/golden_multilingual.jsonl with the multilingual reranker,
+# cross_language_hit 0.250 -> 0.750 and recall@5 0.812 -> 0.938, with same_language_hit
+# unchanged at 1.000. Both models are 384-dim, so switching needs no schema change — but it
+# does need a re-ingest, which `rag.ingest` performs.
+EMBED_MODEL = os.getenv("EMBED_MODEL", "intfloat/multilingual-e5-small")
 # Instruction prefixes are model-specific (bge wants an instruction on the query only, e5 wants
 # "query: "/"passage: " on both), so they are derived from EMBED_MODEL in rag.embedder.prefixes.
 # Set these only to override that for a model it does not know.
@@ -131,10 +136,16 @@ RRF_K = 60
 
 # Cross-encoder reranker (None = off). Retrievers fetch RERANK_CANDIDATES, the reranker keeps TOP_K.
 RERANKER_MODELS = (
-    "cross-encoder/ms-marco-MiniLM-L-6-v2",  # ~90MB, English, fast on CPU
-    "BAAI/bge-reranker-v2-m3",               # ~2.2GB, multilingual (incl. Hindi), slow on CPU
+    "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",  # ~470MB, multilingual, 27 ms/pair on CPU
+    "cross-encoder/ms-marco-MiniLM-L-6-v2",        # ~90MB, ENGLISH ONLY, 23 ms/pair on CPU
+    "BAAI/bge-reranker-v2-m3",                     # ~2.2GB, multilingual, slow on CPU (~13 s/query)
 )
-RERANKER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+# Multilingual by default. The English-only reranker scores a correct Japanese passage at -11.1,
+# below an *irrelevant* English passage at -6.5, so it discarded every cross-language answer
+# retrieval found: measured on evals/golden_multilingual.jsonl, cross_language_hit 0.750 -> 0.000
+# while same_language_hit stayed 1.000. The multilingual model loses nothing (pre-rerank and
+# post-rerank both 0.750) for 4 ms more per pair.
+RERANKER = os.getenv("RERANKER", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
 RERANK_CANDIDATES = 20
 
 # Prompt style: "naive" (baseline) or "grounded" (only-from-context + [n] citations + fixed "I don't know")
@@ -142,9 +153,14 @@ PROMPT_STYLE = "grounded"
 
 # Dynamic top-k (needs a reranker): keep only chunks scoring within MARGIN of the best one (min 1, max TOP_K).
 # Relative, because reranker scores aren't calibrated across queries (MiniLM: +10 to -11 for relevant chunks).
-# The margin is in the reranker's score units — 6.0 was tuned on the golden set for MiniLM; re-tune per model.
+# The margin is in the reranker's score units, so it does NOT transfer between rerankers. Measured
+# over the same candidates: MiniLM spread its scores over 7.40 points (-4.00 to -11.40), while
+# mmarco-mMiniLMv2 spread them over 2.27 (-3.41 to -5.67). A margin of 6.0 therefore keeps every
+# candidate under the current default — dynamic-k is effectively off, which is safe (it only ever
+# trims) but wastes the tokens it exists to save. Re-tune against
+# evals/golden_multilingual.jsonl before relying on it.
 DYNAMIC_K = True
-DYNAMIC_K_MARGIN = 6.0
+DYNAMIC_K_MARGIN = float(os.getenv("DYNAMIC_K_MARGIN", "6.0"))
 
 # Context assembly (after rerank / dynamic-k, before the prompt)
 EXPAND_PARENTS = True     # parent_child index: send the parent section instead of the matched child
