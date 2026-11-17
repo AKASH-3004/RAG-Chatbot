@@ -10,6 +10,8 @@ built, doc/chunk counts, built_at) is stored alongside the vectors in each backe
 import json
 from functools import lru_cache
 
+import hashlib
+
 import numpy as np
 
 from rag import config
@@ -123,6 +125,17 @@ class PgVectorStore:
         self.ready()
         return dict(self.conn.execute(
             f"SELECT source, count(*) FROM {config.TABLE} GROUP BY source ORDER BY source").fetchall())
+
+    def content_digests(self) -> dict[str, str]:
+        """{source: digest of its chunks}, for spotting the same document under another name.
+
+        Hashed from the stored chunk text rather than the original file, so a PDF and a Markdown
+        export of it that convert identically are still recognised as the same content.
+        """
+        rows = self.conn.execute(
+            f"SELECT source, string_agg(content, E'\\n' ORDER BY chunk_id) "
+            f"FROM {config.TABLE} GROUP BY source").fetchall()
+        return {source: _digest(text) for source, text in rows}
 
     def dense_search(self, query_vec: np.ndarray, k: int) -> list[tuple[Row, float]]:
         # <=> is pgvector's cosine distance (0 = identical); similarity = 1 - distance
@@ -249,6 +262,13 @@ class PineconeStore:
         log.info("store | removed %d chunks for %s", len(ids), sources)
         return len(ids)
 
+    def content_digests(self) -> dict[str, str]:
+        """Same contract as PgVectorStore, built from the rows Pinecone can list."""
+        texts: dict[str, list[str]] = {}
+        for _chunk_id, source, content, *_rest in self.all_rows():
+            texts.setdefault(source, []).append(content)
+        return {source: _digest("\n".join(parts)) for source, parts in texts.items()}
+
     def sources(self) -> dict[str, int]:
         counts: dict[str, int] = {}
         for cid in self._all_ids():
@@ -268,7 +288,8 @@ class PineconeStore:
         return [(self._row(m.id, m.metadata), float(m.score)) for m in res.matches]
 
     def fts_search(self, question: str, k: int) -> list[tuple[Row, float]]:
-        raise ValueError("The pg_fts lexical backend needs VECTOR_STORE=pgvector — use bm25 with Pinecone")
+        raise ValueError("Keyword search through the database is only available with the pgvector "
+                     "store. Switch LEXICAL_BACKEND to bm25, or VECTOR_STORE to pgvector.")
 
     def all_rows(self) -> list[Row]:
         ids = [i for page in self.index.list() for i in page]
@@ -283,6 +304,12 @@ class PineconeStore:
             return {}
         rec = self.index.fetch(ids=[self.META_ID], namespace=self.META_NAMESPACE).vectors.get(self.META_ID)
         return json.loads(rec.metadata["json"]) if rec else {}
+
+
+def _digest(text: str) -> str:
+    """A content fingerprint. Whitespace-normalised, so a reflowed copy of the same document still
+    matches — the question is "is this the same content", not "are the bytes identical"."""
+    return hashlib.sha256(" ".join((text or "").split()).encode("utf-8")).hexdigest()
 
 
 def check_embedding_match(store_dim: int | None, meta: dict) -> None:

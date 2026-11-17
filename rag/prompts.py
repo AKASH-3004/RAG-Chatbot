@@ -7,13 +7,17 @@ import re
 
 from rag.retrieval import RetrievedChunk
 
-ABSTAIN_SENTENCE = "I don't know based on the provided documents."
+# The most-seen message in the system: 26% of recorded answers are this sentence. It has to be a
+# single fixed string, because the prompt asks for it verbatim and `is_abstention` matches on it —
+# so it says what happened *and* what to try next, rather than only "I don't know".
+ABSTAIN_SENTENCE = ("I could not find this in the available documents. Try rephrasing the "
+                    "question, or check whether the relevant document has been uploaded.")
 # Reply to a greeting. Fixed text, not an LLM call: the whole point of routing small talk away
 # from retrieval is to skip ~1000 prompt tokens and ~4 s of generation, and a cheaper model call
 # would give most of that back. Deliberately says what this assistant is for, because "Who are
 # you?" and "What can you do?" were among the questions it previously refused outright.
-SMALLTALK_REPLY = ("Hello. I answer questions from the indexed documents — ask me about their "
-                   "contents and I will cite the passages I used.")
+SMALLTALK_REPLY = ("Hello. I answer questions about the documents that have been uploaded here. "
+                   "Ask me anything from them and I will point to the passages I used.")
 
 SYSTEM_PROMPTS = {
     "naive": "You are a helpful assistant. Answer the question using the context below.",
@@ -107,5 +111,10 @@ def verify_answer(answer: str, chunks: list[RetrievedChunk], min_overlap: float 
     return {"verified": not unsupported, "unsupported": unsupported}
 
 
+# Matched on the opening clause rather than the whole sentence: the model occasionally trims the
+# advice half, and the eval's abstention metrics must not depend on it reproducing every word.
+_ABSTAIN_MARKER = "could not find this in the available documents"
+
+
 def is_abstention(answer: str | None) -> bool:
-    return bool(answer) and ABSTAIN_SENTENCE.lower().rstrip(".") in answer.lower()
+    return bool(answer) and _ABSTAIN_MARKER in answer.lower()

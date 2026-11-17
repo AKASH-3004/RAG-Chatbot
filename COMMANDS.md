@@ -291,6 +291,24 @@ Attack set adds: `direct_injection`, `indirect_injection`, `obfuscated_injection
 `authority_escalation`, `role_confusion`, `tool_abuse`, `exfiltration`, `system_prompt_leak`,
 `off_topic`, `sql_injection`, `pii_in_query`, `overlong_input`, `benign_suspicious`.
 
+### Duplicate uploads
+Re-uploading the **same name** replaces that document's chunks — this is how an edited file is
+re-ingested, and the index does not grow.
+
+The same **content** under a **different name** is reported, not rejected: a user may genuinely
+want two copies, and refusing an upload they just made is worse than telling them. The job result
+from `/jobs/{id}` carries `duplicates` plus a readable `message`:
+
+> 1 uploaded document was already in the library under a different name: copy.md (same as
+> original.md). It can be removed if not needed.
+
+Content is fingerprinted from the **stored chunks**, whitespace-normalised, so a reflowed or
+re-exported copy still matches. (The first version hashed the source Markdown and silently found
+nothing, because chunking prepends `Section: ...` headers — an end-to-end test now covers it.)
+
+Answer quality was never at risk: `context.dedup` already drops near-duplicate chunks before the
+prompt. Verified — two copies indexed, one chunk reaches the LLM.
+
 ### Small-talk routing
 A greeting is answered from a fixed reply (`prompts.SMALLTALK_REPLY`) instead of running the
 pipeline, which previously answered "hi" with *"I don't know based on the provided documents."*

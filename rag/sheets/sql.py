@@ -121,7 +121,8 @@ def answer_with_sql(question: str, model: str) -> dict:
     """question → SQL → rows. Raises ValueError if the model doesn't produce a safe SELECT."""
     schema = tables_schema()
     if not schema:
-        raise ValueError("No spreadsheet tables indexed — ingest a .xlsx file first")
+        raise ValueError("No spreadsheet has been uploaded yet, so there are no figures to "
+                         "calculate from. Upload an .xlsx file and try again.")
     text, usage = llm.chat([{"role": "user", "content": SQL_PROMPT.format(schema=schema, question=question)}],
                            model, max_tokens=400)
     sql = clean_sql(text)

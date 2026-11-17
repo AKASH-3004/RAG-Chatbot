@@ -10,6 +10,8 @@ import pytest
 
 from rag.ingest import (
     IngestOptions,
+    _duplicate_message,
+    _duplicate_sources,
     _merge_index_meta,
     _strategies_in,
     add_documents,
@@ -297,3 +299,91 @@ class TestInjectionScan:
             # convert_document keeps the Markdown on purpose, so this test has to clean up:
             # left behind, it made the corpus-clean test above fail on its own fixture.
             converted.unlink(missing_ok=True)
+
+
+class TestDuplicateDetection:
+    """The same content uploaded twice under different names.
+
+    Reported, never rejected: a user may genuinely want two copies, and refusing an upload they
+    just made is worse than telling them about it. `context.dedup` already keeps duplicate
+    passages out of an answer (verified: 2 copies indexed, 1 chunk reaches the LLM), so this is
+    about storage and about the user knowing — not about answer quality.
+    """
+
+    DOC = "# Widget Returns\n\n## Policy\n\nWidgets may be returned within 42 days.\n"
+
+    class _Store:
+        def __init__(self, digests):
+            self._digests = digests
+
+        def content_digests(self):
+            return dict(self._digests)
+
+    def digest_of(self, text):
+        from rag.store import _digest
+
+        return _digest(text)
+
+    def test_same_content_under_a_new_name_is_reported(self):
+        store = self._Store({"original.md": self.digest_of(self.DOC)})
+        assert _duplicate_sources(store, {"copy.md": self.DOC}) == {"copy.md": "original.md"}
+
+    def test_re_uploading_the_same_name_is_not_a_duplicate(self):
+        """That is how an edited document is re-ingested; add_documents replaces its chunks."""
+        store = self._Store({"notes.md": self.digest_of(self.DOC)})
+        assert _duplicate_sources(store, {"notes.md": self.DOC}) == {}
+
+    def test_different_content_is_not_a_duplicate(self):
+        store = self._Store({"original.md": self.digest_of(self.DOC)})
+        assert _duplicate_sources(store, {"other.md": "# Something else\n\nUnrelated.\n"}) == {}
+
+    def test_whitespace_differences_still_count_as_the_same_content(self):
+        """A reflowed or re-exported copy is the same document to a reader."""
+        store = self._Store({"original.md": self.digest_of(self.DOC)})
+        reflowed = self.DOC.replace("\n\n", "\n\n\n") + "   \n"
+        assert _duplicate_sources(store, {"copy.md": reflowed}) == {"copy.md": "original.md"}
+
+    def test_an_empty_index_reports_nothing(self):
+        assert _duplicate_sources(self._Store({}), {"first.md": self.DOC}) == {}
+
+    def test_a_store_that_cannot_be_read_does_not_fail_the_ingest(self):
+        """A fingerprint is a convenience; losing it must not lose the upload."""
+        class Broken:
+            def content_digests(self):
+                raise RuntimeError("connection lost")
+
+        assert _duplicate_sources(Broken(), {"a.md": self.DOC}) == {}
+
+    def test_the_message_names_both_documents(self):
+        msg = _duplicate_message({"copy.md": "original.md"})
+        assert "copy.md" in msg and "original.md" in msg
+
+    def test_the_message_is_singular_for_one_and_plural_for_several(self):
+        assert " was already" in _duplicate_message({"a.md": "x.md"})
+        assert " were already" in _duplicate_message({"a.md": "x.md", "b.md": "y.md"})
+
+    def test_the_message_avoids_developer_vocabulary(self):
+        msg = _duplicate_message({"copy.md": "original.md"}).lower()
+        for jargon in ("digest", "hash", "sha", "chunk", "index", "source"):
+            assert jargon not in msg, jargon
+
+
+class TestDuplicateDetectionAgainstTheRealStore:
+    """End to end, because the first version of this check silently found nothing: it hashed the
+    source Markdown while the store holds chunks with "Section: ..." headers prepended."""
+
+    DOC = "# Dup Live\n\n## Policy\n\nGadgets may be returned within 42 days of purchase.\n"
+
+    def test_a_copy_is_detected_through_add_documents(self, tmp_path):
+        original = tmp_path / "_dup_live_a.md"
+        original.write_text(self.DOC, encoding="utf-8")
+        copy = tmp_path / "_dup_live_b.md"
+        copy.write_text(self.DOC, encoding="utf-8")
+        try:
+            first = add_documents([original], delete_after=False, names=[original.name])
+            assert "duplicates" not in first
+            second = add_documents([copy], delete_after=False, names=[copy.name])
+            assert second["duplicates"] == {copy.name: original.name}
+            assert original.name in second["message"]
+        finally:
+            remove_documents([n for n in get_store().sources() if n.startswith("_dup_live_")])

@@ -231,16 +231,27 @@ def add_documents(paths: list[Path], options: IngestOptions | None = None,
     if names and len(names) != len(paths):
         raise ValueError("names must have one entry per path")
 
-    chunks, converted = [], []
+    chunks, converted, chunk_text = [], [], {}
     for path, name in zip(paths, names or [p.name for p in paths], strict=True):
-        chunks.extend(options.chunk(name, convert_document(path, name, options.image_mode)))
+        doc_chunks = options.chunk(name, convert_document(path, name, options.image_mode))
+        # Hashed from the chunks, not the source Markdown: chunking prepends "Section: ..."
+        # headers, so the two never match otherwise — the first version of this check silently
+        # found nothing for exactly that reason.
+        chunk_text[name] = "\n".join(c.text for c in doc_chunks)
+        chunks.extend(doc_chunks)
         converted.append((name, path))
     if not chunks:
         raise ValueError(f"No readable text was found in: {', '.join(p.name for p in paths)}. "
                          "A scanned or image-only file may need OCR enabled.")
 
-    vectors = embed_passages([c.text for c in chunks])
     store = get_store()
+    # Same content already indexed under a different name? Reported, not rejected: the user may
+    # genuinely want two copies, and refusing an upload they just made is worse than telling them.
+    # `context.dedup` already keeps duplicate passages out of an answer, so this is about storage
+    # and about the user knowing — not about answer quality.
+    duplicates = _duplicate_sources(store, chunk_text)
+
+    vectors = embed_passages([c.text for c in chunks])
     indexed = store.sources()
     # Counts after this write, not just what was added. A re-ingest replaces a document's chunks,
     # so its previous chunks do not survive and must not be counted twice.
@@ -264,8 +275,39 @@ def add_documents(paths: list[Path], options: IngestOptions | None = None,
 
     stats = {"documents": [name for name, _ in converted], "chunks": len(chunks),
              "deleted_source_files": deleted, "seconds": round(time.perf_counter() - t, 3)}
+    if duplicates:
+        stats["duplicates"] = duplicates
+        stats["message"] = _duplicate_message(duplicates)
+        log.warning("duplicate content | %s", duplicates)
     log.info("ingest | added | %s", stats)
     return stats
+
+
+def _duplicate_sources(store, texts: dict[str, str]) -> dict[str, str]:
+    """{new name: name it duplicates} for content already in the index under another name.
+
+    A document re-uploaded under its *own* name is not a duplicate — that is how an edited file is
+    re-ingested, and `add_documents` replaces its chunks.
+    """
+    from rag.store import _digest
+
+    try:
+        indexed = store.content_digests()
+    except Exception as e:
+        # A fingerprint is a convenience; losing it must not fail an ingest
+        log.warning("could not read content digests (%s: %s)", type(e).__name__, e)
+        return {}
+    by_digest = {digest: source for source, digest in indexed.items()}
+    return {name: by_digest[_digest(text)] for name, text in texts.items()
+            if _digest(text) in by_digest and by_digest[_digest(text)] != name}
+
+
+def _duplicate_message(duplicates: dict[str, str]) -> str:
+    """One sentence a person can act on, listing what matched what."""
+    pairs = ", ".join(f"{new} (same as {old})" for new, old in sorted(duplicates.items()))
+    was, these = ("was", "It") if len(duplicates) == 1 else ("were", "They")
+    return (f"{len(duplicates)} uploaded document{'' if len(duplicates) == 1 else 's'} {was} already "
+            f"in the library under a different name: {pairs}. {these} can be removed if not needed.")
 
 
 def remove_documents(sources: list[str]) -> dict:

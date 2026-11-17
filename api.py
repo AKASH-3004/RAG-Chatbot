@@ -137,7 +137,11 @@ class JobStatus(BaseModel):
         ..., description="'running' carries `progress`; 'succeeded' carries `result`; "
                          "'failed' carries `error`.")
     progress: dict | None = Field(None, description="Stage and counts while running.")
-    result: dict | None = Field(None, description="Documents ingested, chunks added, URLs that failed.")
+    result: dict | None = Field(
+        None, description="Documents ingested, chunks added, URLs that failed, and — when the same "
+                          "content was already indexed under another name — `duplicates` plus a "
+                          "readable `message`. A duplicate is reported, not rejected: re-uploading "
+                          "the *same* name is how an edited document is re-ingested.")
     error: str | None = Field(None, description="Why the job failed.")
 
 
