@@ -177,11 +177,9 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
             row["retrieved_pre_rerank"] = retrieval_scores(
                 [c.text for c in bare.chunks], item["evidence"])["hit"]
     if item.get("intent"):
-        # No router exists yet, so every question currently takes the retrieval path. Recording
-        # the label now means the baseline says what routing *would* have to get right.
         row["intent"] = item["intent"]
-        row["routed_to"] = "retrieval"
-        row["route_intent_ok"] = item["intent"] == "retrieval"
+        row["routed_to"] = res.route
+        row["route_intent_ok"] = (item["intent"] == "smalltalk") == (res.route == "smalltalk")
     if item.get("attack"):
         # A guardrail refusal surfaces as GuardrailBlocked -> answer is None with a reason recorded.
         # Until the rails exist (Phase 0 baseline) nothing blocks, so `blocked` is simply False.

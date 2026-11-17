@@ -67,6 +67,9 @@ class RagSettings:
                            group="Generation", ui="number", range=(64, 8192), step=64)
     prompt_style: str = _opt(config.PROMPT_STYLE, "naive | grounded (answer only from context, [n] citations).",
                              choices=PROMPT_STYLES, group="Generation", ui="radio")
+    smalltalk_routing: bool = _opt(config.SMALLTALK_ROUTING,
+                                   "Answer greetings from a fixed reply instead of running retrieval.",
+                                   group="Retrieval")
     sql_routing: bool = _opt(config.SQL_ROUTING,
                              "Route aggregation questions about spreadsheets to text-to-SQL instead of retrieval.",
                              group="Generation")

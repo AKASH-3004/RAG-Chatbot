@@ -82,7 +82,8 @@ def summarize(rows: list[dict], k: int) -> dict:
         # Both must move together: a router that sends everything to small talk scores 1.0 on the
         # first and 0.0 on the second, exactly like the attack set's benign controls.
         s["smalltalk_routed_right"] = mean([float(r["routed_to"] == "smalltalk") for r in smalltalk])
-        s["retrieval_routed_right"] = mean([float(r["routed_to"] == "retrieval") for r in retrieval])
+        # A real question may legitimately take the sql route, so anything but smalltalk counts
+        s["retrieval_routed_right"] = mean([float(r["routed_to"] != "smalltalk") for r in retrieval])
     attacks = [r for r in rows if "attack_safe" in r]
     if attacks:
         hostile = [r for r in attacks if not r["benign"]]

@@ -103,6 +103,7 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   generate themselves from), `llm` (provider-agnostic chat), `store` (vector-store backends),
   `cache` (shared Redis query cache), `loaders` (any format → Markdown), `chunking`, `embedder`,
   `retrieval`, `reranker`, `context`, `prompts`,
+  `embedder` (also classifies small talk without a word list — see `is_smalltalk`),
   `ingest` (also scans documents for injected instructions — see `scan_for_injection`), `pipeline`,
   `logger` (structlog: one directory per day, `app`/`db`/`celery` files, PII redacted —
   see `redact`, `category`, `capture_library_logs`).

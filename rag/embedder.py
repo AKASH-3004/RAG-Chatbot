@@ -99,3 +99,59 @@ def embedding_dim() -> int:
 def count_tokens(text: str) -> int:
     """Tokens as the embedding model sees them (it silently truncates past 512)."""
     return len(_model().tokenizer(text, add_special_tokens=False, verbose=False)["input_ids"])
+
+
+# Two contrasting anchor sets. The classifier picks whichever side a question is nearer to, so
+# there is no similarity threshold to tune — which matters, because a threshold did not work:
+# measured against short real questions, "Why?" scored 0.8645 and the greeting "再见" 0.8203, so
+# the classes overlap on absolute similarity and no cutoff separates them.
+#
+# English-only on purpose. The embedder is multilingual, so these anchors generalise: greetings
+# in Korean, Russian, Chinese, Japanese, Arabic, Hindi, Spanish, German, Thai, Vietnamese,
+# Turkish, Polish and Portuguese all route correctly without appearing here. A hardcoded word
+# list per language would cover only the languages someone thought to type.
+_SMALLTALK_ANCHORS = (
+    "hello", "hi there", "good morning", "thanks a lot", "goodbye", "how are you",
+)
+# The second set is what makes the hard cases work: a question that merely *mentions* a greeting
+# ("what does the handbook say about the hello endpoint?") is nearer to these than to a greeting.
+# Deliberately generic — phrasings, not copies of any test case.
+_QUESTION_ANCHORS = (
+    "what is the refund window?", "how long is the warranty?", "what does this error mean?",
+    "where is the documentation?", "which document is authoritative?", "why?",
+    "what does the handbook say about this?", "is this mentioned in the documentation?",
+)
+# Small talk is short by nature. The longest real pleasantry tested was "thank you very much"
+# (4 words), and the shortest adversarial question was "What HTTP status means goodbye?" (5), so
+# this cap costs no greeting and removes the one held-out failure. A cheap check first also means
+# a long question never pays for two embeddings.
+SMALLTALK_MAX_WORDS = 4
+
+# Known limit, kept deliberately. Some questions *about the assistant* — "What can you do?",
+# "Can you help me?", "Namaste, kaise ho?" — lose to the question anchors by 0.001-0.018 and take the
+# retrieval path, where the grounded prompt abstains. Adding "who are you"/"what can you do"
+# anchors catches three of them, and also misroutes "サポート時間は?" ("what are the support
+# hours?") — a real question answered with a canned greeting, which is worse than a slow correct
+# answer. Coverage was traded for never breaking a real question; revisit with labelled traffic.
+
+
+@lru_cache(maxsize=2)
+def _anchor_vectors(_model_name: str) -> tuple:
+    """Anchor embeddings, computed once per process. Keyed on the model name so switching
+    EMBED_MODEL cannot reuse the previous model's vectors."""
+    return (embed_passages(list(_SMALLTALK_ANCHORS)), embed_passages(list(_QUESTION_ANCHORS)))
+
+
+def is_smalltalk(question: str) -> bool:
+    """True when a question is a greeting or pleasantry rather than something to look up.
+
+    Nearest-set classification, not a threshold: the question is embedded once and compared with
+    both anchor sets. Costs one query embedding, which retrieval would have paid for anyway, and
+    the anchors are embedded once per process.
+    """
+    words = question.split()
+    if not words or len(words) > SMALLTALK_MAX_WORDS:
+        return False
+    greetings, questions = _anchor_vectors(config.EMBED_MODEL)
+    vector = embed_query(question)
+    return float(max(greetings @ vector)) > float(max(questions @ vector))

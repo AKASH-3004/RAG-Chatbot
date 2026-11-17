@@ -66,6 +66,12 @@ SQL_TIMEOUT_MS = 5000        # statement_timeout for generated queries
 # Route aggregation-style questions to text-to-SQL instead of retrieval
 SQL_ROUTING = True
 
+# Answer greetings and pleasantries from a fixed reply instead of running the pipeline. Measured
+# before this existed: 12 small-talk turns cost 11,751 prompt tokens and 42.5 s, and 8 of them
+# were answered "I don't know based on the provided documents" — including "Who are you?" and
+# "Namaste, kaise ho?". Detection is multilingual by construction (rag.embedder.is_smalltalk).
+SMALLTALK_ROUTING = True
+
 # ---- Images inside PDF/DOCX: "none" | "ocr" (Tesseract, local) | "vision" (+ vision-LLM description) ----
 VISION_MODEL = os.getenv("VISION_MODEL")  # must accept image input, e.g. qwen/qwen3.8-27b on Groq
 IMAGE_MODE = os.getenv("IMAGE_MODE") or ("vision" if VISION_MODEL else "ocr")

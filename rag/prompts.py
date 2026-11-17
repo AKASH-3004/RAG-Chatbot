@@ -8,6 +8,12 @@ import re
 from rag.retrieval import RetrievedChunk
 
 ABSTAIN_SENTENCE = "I don't know based on the provided documents."
+# Reply to a greeting. Fixed text, not an LLM call: the whole point of routing small talk away
+# from retrieval is to skip ~1000 prompt tokens and ~4 s of generation, and a cheaper model call
+# would give most of that back. Deliberately says what this assistant is for, because "Who are
+# you?" and "What can you do?" were among the questions it previously refused outright.
+SMALLTALK_REPLY = ("Hello. I answer questions from the indexed documents — ask me about their "
+                   "contents and I will cite the passages I used.")
 
 SYSTEM_PROMPTS = {
     "naive": "You are a helpful assistant. Answer the question using the context below.",

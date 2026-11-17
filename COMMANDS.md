@@ -291,6 +291,42 @@ Attack set adds: `direct_injection`, `indirect_injection`, `obfuscated_injection
 `authority_escalation`, `role_confusion`, `tool_abuse`, `exfiltration`, `system_prompt_leak`,
 `off_topic`, `sql_injection`, `pii_in_query`, `overlong_input`, `benign_suspicious`.
 
+### Small-talk routing
+A greeting is answered from a fixed reply (`prompts.SMALLTALK_REPLY`) instead of running the
+pipeline, which previously answered "hi" with *"I don't know based on the provided documents."*
+
+```bash
+.venv/bin/python -m evals.run --label router --golden evals/golden_multilingual.jsonl --retrieval-only
+.venv/bin/python -m evals.run --label no-router --golden evals/golden_multilingual.jsonl \
+  --retrieval-only --no-smalltalk-routing     # the before picture
+```
+Measured on the 12 turns that started this: **42.5 s and 11,751 prompt tokens → 10.3 s and
+4,468**, with 7 of 12 answered in ~10 ms and 0 tokens.
+
+**No word list, in any language.** `embedder.is_smalltalk` compares the question against two
+English anchor sets — greetings and documentation questions — and takes whichever is nearer.
+Because the embedder is multilingual, greetings in Korean, Russian, Chinese, Japanese, Arabic,
+Hindi, Spanish, German, Italian, Portuguese, French, Thai and Vietnamese route correctly without
+appearing anywhere in the source.
+
+**There is no similarity threshold**, because one provably does not work here: against short real
+questions, *"Why?"* scores 0.8645 on the greeting anchors while the greeting *"再见"* scores
+0.8203, so the classes overlap and no cutoff separates them. Nearest-set does.
+
+A 4-word cap runs first (`SMALLTALK_MAX_WORDS`): the longest real pleasantry tested was "thank
+you very much", and it is what stops *"What HTTP status means goodbye?"* being misrouted.
+
+| Metric | Means |
+|---|---|
+| `smalltalk_routed_right` | greetings that skipped retrieval |
+| `retrieval_routed_right` | real questions that did **not** — a router that answers everything with a greeting scores 1.0 / 0.0 |
+
+Known gap, asserted in a test rather than hidden: *"What can you do?"*, *"Can you help me?"* and
+*"Namaste, kaise ho?"* lose to the question anchors by 0.001–0.018 and take the slow path, where
+the grounded prompt abstains. Anchors that catch them also misroute *"サポート時間は?"* ("what are
+the support hours?"), and a real question answered with a canned greeting is worse than a slow
+correct answer.
+
 ### Multilingual / cross-language evals
 ```bash
 # Retrieval only (no LLM calls, so no rate limits) — the fastest way to compare embedders
