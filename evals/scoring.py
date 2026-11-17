@@ -62,6 +62,13 @@ def summarize(rows: list[dict], k: int) -> dict:
         # and near-zero on cross-language ones, so one combined number would hide the failure.
         s["same_language_hit"] = mean([float(r["hit"]) for r in same if "hit" in r])
         s["cross_language_hit"] = mean([float(r["hit"]) for r in cross if "hit" in r])
+        # What retrieval handed the reranker, before it could discard it. Measured: the
+        # English-only reranker scores a correct Japanese passage at -11.1, below an irrelevant
+        # English one at -6.5 — so a multilingual embedder's work is undone after the fact, and
+        # a drop between these two numbers points at the reranker, not the embedder.
+        pre = [r for r in cross if "retrieved_pre_rerank" in r]
+        if pre:
+            s["cross_language_hit_pre_rerank"] = mean([float(r["retrieved_pre_rerank"]) for r in pre])
         # Did retrieval even reach the language that holds the answer?
         s["answer_language_retrieved"] = mean([float(r["retrieved_answer_language"]) for r in multilingual])
     replied = [r for r in rows if "replied_in_question_language" in r]

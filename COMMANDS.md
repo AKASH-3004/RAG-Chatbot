@@ -310,7 +310,23 @@ it afterwards, exactly as it does the attack fixture.
 | `cross_language_hit` | question and answer in **different scripts** | …and near-zero here. One combined number hides the failure |
 | `answer_language_retrieved` | a retrieved chunk is in the answer's language | Separates a retrieval failure from a generation one |
 | `replied_in_question_language` | the answer uses the question's script | A Japanese question answered in English is correct and unusable |
+| `cross_language_hit_pre_rerank` | the same, measured with the reranker **off** | A drop from this to `cross_language_hit` is the *reranker* discarding the answer, not the embedder failing to find it |
 | `smalltalk_routed_right` / `retrieval_routed_right` | greeting routing, both directions | Must move together: a router that sends everything to small talk scores 1.0 / 0.0 |
+
+**Vary the reranker, not just the embedder.** The first comparison held
+`ms-marco-MiniLM-L-6-v2` fixed and reported `cross_language_hit = 0.000` for *four* embedders,
+including three multilingual ones — a broken measurement, not four broken models. Scored
+directly, that reranker rates a correct Japanese passage at **-11.1**, below an irrelevant
+English passage at **-6.5**, while `mmarco-mMiniLMv2-L12-H384-v1` ranks it first at **+4.8**. The
+stage *after* the one under test was destroying the result, which is what
+`cross_language_hit_pre_rerank` now exposes:
+
+```bash
+for rr in none cross-encoder/ms-marco-MiniLM-L-6-v2 cross-encoder/mmarco-mMiniLMv2-L12-H384-v1; do
+  .venv/bin/python -m evals.run --label "rr-$rr" --golden evals/golden_multilingual.jsonl \
+    --retrieval-only --reranker "$rr"
+done
+```
 
 `cross_language` compares **scripts, not language tags** — Hinglish ("Refund kitne din me?") is
 Roman script answered from an English document, so the embedder is not asked to cross anything.

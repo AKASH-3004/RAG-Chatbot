@@ -660,6 +660,47 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
 
 ---
 
+### Session 22 — Cross-lingual retrieval, and measuring the wrong stage
+- **The user raised two problems and both were real.** First, my plan to detect greetings with a
+  hardcoded word list: it covers only the languages someone typed in and fails *silently* for
+  every other one. Second, and worse: an English-only embedder cannot retrieve from Japanese or
+  Chinese documents, because the query vector and the document vectors come from a space that
+  never learned those languages.
+- **Both were demonstrable, not theoretical.** `bge-small-en-v1.5` on an English question over a
+  Japanese/Chinese corpus ranked the *wrong* Japanese passage (shipping) above the right one
+  (refunds), with all four scores inside a 0.42–0.48 band — not mismeasuring meaning, simply not
+  measuring it.
+- **A keyword list was also unnecessary.** With five English anchors and no word lists,
+  `multilingual-e5-small` separated greetings (0.86–0.92) from real questions (0.76–0.78) in
+  Chinese, Japanese, Korean, Arabic, Russian, Hindi and Spanish. But the control case I added —
+  *"What does the handbook say about the hello endpoint?"* — scored 0.8529, only **0.0087** below
+  the lowest real greeting. Separable, with almost no margin: a threshold has to be fitted
+  against negatives, never hand-picked.
+- **Then I measured the wrong stage.** Four embedders — one English-only and three multilingual —
+  all scored `cross_language_hit = 0.000`. Four identical numbers is a broken test, not four
+  broken models. The eval held the reranker fixed at `ms-marco-MiniLM-L-6-v2`, which is
+  English-only: scored directly, it rates a correct Japanese passage at **−11.1**, *below an
+  irrelevant English passage at −6.5*, while `mmarco-mMiniLMv2` ranks it first at **+4.8**.
+  Dense retrieval had found the Japanese chunk at rank 2 every time; the stage *after* the one
+  under test was throwing it away.
+- **I had flagged that confound before running, and ran anyway.** That is the actual mistake —
+  not the broken eval, but naming a risk and then not controlling for it.
+- **The fix is a metric, not a note.** `cross_language_hit_pre_rerank` retrieves a second time
+  with the reranker off, so pre-rerank 0.500 against post-rerank 0.000 reads as "retrieval found
+  it, the reranker discarded it". Verified on synthetic rows before trusting it on real ones.
+- **A prefix is not cosmetic.** `QUERY_PREFIX` was one global tuned for bge, applied to queries
+  only and to every model. e5 is asymmetric and wants `query: `/`passage: ` on both sides;
+  feeding it bge's instruction cost 31% of the cross-lingual margin (+0.0237 vs +0.0345) with no
+  error anywhere. Prefixes now come from the model name, with `bge-m3` as an explicit exception
+  ahead of the general `bge` rule — it is the one model in that family trained without an
+  instruction, and `"bge"` matches it as a substring.
+- **A small probe cannot choose a model.** LaBSE won a 4-passage cross-lingual test (+0.0906 vs
+  e5's +0.0345), then preferred a *Russian* passage for both Chinese and Japanese queries and
+  ranked English last for an English query. It is a bitext-mining model — built to match
+  translation pairs, not to rank answers — and it won the first test by accident.
+- **Key takeaway (1 line):** when every candidate scores identically, suspect the harness; and a
+  pipeline measurement is only valid if every stage *after* the one under test is varied too.
+
 ## Final Summary
 - Technique with the biggest impact:
 - What didn't work and why:

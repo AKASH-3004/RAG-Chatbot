@@ -1,0 +1,1189 @@
+{
+  "label": "ml-e5-small",
+  "mode": "retrieval_only",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "dynamic_k": true,
+    "dynamic_k_margin": 6.0,
+    "parallel_retrieval": true,
+    "selective_rerank": true,
+    "expand_parents": true,
+    "dedup": true,
+    "merge_adjacent": true,
+    "compress": false,
+    "compress_margin": 0.15,
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "prompt_style": "grounded",
+    "sql_routing": true,
+    "verify_answers": true,
+    "use_cache": false,
+    "semantic_cache": false,
+    "semantic_threshold": 0.93,
+    "system_prompt": null
+  },
+  "judge_model": null,
+  "index": {
+    "docs": 4,
+    "chunks": 74,
+    "meta": {
+      "docs": 4,
+      "chunks": 74,
+      "headers": true,
+      "built_at": "2026-11-17T11:55:42.192060",
+      "chunking": "structure",
+      "avg_tokens": 139,
+      "image_mode": "ocr",
+      "max_tokens": 400,
+      "embed_model": "intfloat/multilingual-e5-small",
+      "vector_store": "pgvector",
+      "chunks_over_512": 0,
+      "max_tokens_seen": 390
+    }
+  },
+  "golden": "evals/golden_multilingual.jsonl",
+  "summary": {
+    "recall@5": 0.75,
+    "hit@1": 0.625,
+    "hit@3": 0.75,
+    "hit@5": 0.75,
+    "mrr": 0.6875,
+    "avg_chunks_sent": 2.185185185185185,
+    "avg_context_tokens": 211.59259259259258,
+    "p50_total_s": 0.6789,
+    "p95_total_s": 1.1275899999999999,
+    "p95_generation_s": null,
+    "avg_prompt_tokens": null,
+    "avg_completion_tokens": null,
+    "same_language_hit": 1.0,
+    "cross_language_hit": 0.0,
+    "answer_language_retrieved": 0.75,
+    "smalltalk_routed_right": 0.0,
+    "retrieval_routed_right": 1.0,
+    "questions_scored": 27,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "cross_lang_en_ja": {
+      "n": 1,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "cross_lang_en_zh": {
+      "n": 1,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "cross_lang_ja_en": {
+      "n": 1,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "cross_lang_zh_ru": {
+      "n": 1,
+      "recall": 0.0,
+      "mrr": 0.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_ar": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_ja": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_ko": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_negative_en": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_negative_ja": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_negative_short": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_negative_zh": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_ru": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "greeting_zh": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "hinglish": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "number_confusion_ja": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "number_confusion_zh": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 0.5,
+      "correctness": null,
+      "abstained": null
+    },
+    "same_lang_en": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "same_lang_ja": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "same_lang_ru": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "same_lang_zh": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 0.5,
+      "correctness": null,
+      "abstained": null
+    },
+    "same_topic_distractor_en": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "same_topic_distractor_ja": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "same_topic_distractor_ru": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "same_topic_distractor_zh": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "thanks_ja": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "unanswerable_ja": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "unanswerable_zh": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    }
+  },
+  "rows": [
+    {
+      "id": "m01",
+      "type": "same_lang_en",
+      "question": "What is the refund window?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::0",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0113,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.014
+      },
+      "usage": {},
+      "context_tokens": 53,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m02",
+      "type": "same_lang_ja",
+      "question": "返金はいつまで申請できますか?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::0+support_policy_ja.md::1+support_policy_ja.md::2+support_policy_ja.md::3",
+          "score": 8.5469
+        },
+        {
+          "chunk_id": "support_policy_ja.md::4",
+          "score": 7.9017
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0097,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.4187,
+        "context_s": 0.0002,
+        "total_s": 0.431
+      },
+      "usage": {},
+      "context_tokens": 247,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m03",
+      "type": "same_lang_zh",
+      "question": "退款期限是多久?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_zh.md::4",
+          "score": 7.0464
+        },
+        {
+          "chunk_id": "support_policy_zh.md::0+support_policy_zh.md::1+support_policy_zh.md::2",
+          "score": 7.027
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": 6.6526
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0131,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0,
+        "rerank_s": 0.4075,
+        "context_s": 0.0002,
+        "total_s": 0.4231
+      },
+      "usage": {},
+      "context_tokens": 247,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m04",
+      "type": "same_lang_ru",
+      "question": "В течение какого срока можно запросить возврат средств?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ru.md::0",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.016,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0022,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0198
+      },
+      "usage": {},
+      "context_tokens": 54,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m05",
+      "type": "cross_lang_en_ja",
+      "question": "How long is the hardware warranty according to the Japanese policy?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0166,
+        "dense_s": 0.0016,
+        "lexical_s": 0.0009,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0,
+        "total_s": 0.0192
+      },
+      "usage": {},
+      "context_tokens": 42,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "ハードウェアの保証期間は24か月です。"
+      ],
+      "cross_language": true,
+      "retrieved_answer_language": false
+    },
+    {
+      "id": "m06",
+      "type": "cross_lang_en_zh",
+      "question": "What does error code SHP-404 mean in the Chinese support policy?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::1",
+          "score": 5.9763
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0147,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5033,
+        "context_s": 0.0001,
+        "total_s": 0.5212
+      },
+      "usage": {},
+      "context_tokens": 51,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "错误代码 SHP-404 表示未找到跟踪号。"
+      ],
+      "cross_language": true,
+      "retrieved_answer_language": false
+    },
+    {
+      "id": "m07",
+      "type": "cross_lang_ja_en",
+      "question": "英語のポリシーではアカウント削除は何日で完了しますか?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::1+support_policy_ja.md::2+support_policy_ja.md::3+support_policy_ja.md::4",
+          "score": 8.4668
+        },
+        {
+          "chunk_id": "support_policy_ja.md::0",
+          "score": 8.3314
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0201,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5539,
+        "context_s": 0.0003,
+        "total_s": 0.5772
+      },
+      "usage": {},
+      "context_tokens": 246,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "A deletion request is completed within 14 days."
+      ],
+      "cross_language": true,
+      "retrieved_answer_language": false
+    },
+    {
+      "id": "m08",
+      "type": "cross_lang_zh_ru",
+      "question": "根据俄语政策,优先支持多久内回复?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_zh.md::3+support_policy_zh.md::4",
+          "score": 7.7574
+        },
+        {
+          "chunk_id": "support_policy_zh.md::0+support_policy_zh.md::1+support_policy_zh.md::2",
+          "score": 7.6747
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0178,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5337,
+        "context_s": 0.0002,
+        "total_s": 0.5547
+      },
+      "usage": {},
+      "context_tokens": 206,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "Приоритетная поддержка для Gold-партнёров отвечает в течение 4 часов."
+      ],
+      "cross_language": true,
+      "retrieved_answer_language": false
+    },
+    {
+      "id": "m09",
+      "type": "same_topic_distractor_ja",
+      "question": "速達配送の追加料金はいくらですか?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::0+support_policy_ja.md::1+support_policy_ja.md::2+support_policy_ja.md::3",
+          "score": 8.4859
+        },
+        {
+          "chunk_id": "support_policy_ja.md::4",
+          "score": 7.9968
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0187,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.8525,
+        "context_s": 0.0003,
+        "total_s": 0.8745
+      },
+      "usage": {},
+      "context_tokens": 247,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m10",
+      "type": "same_topic_distractor_zh",
+      "question": "配件的保修期是多久?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_zh.md::2+support_policy_zh.md::3+support_policy_zh.md::4",
+          "score": 7.8383
+        },
+        {
+          "chunk_id": "support_policy_ja.md::3",
+          "score": 7.6055
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": 7.0726
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0214,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6114,
+        "context_s": 0.0003,
+        "total_s": 0.6365
+      },
+      "usage": {},
+      "context_tokens": 229,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m11",
+      "type": "same_topic_distractor_ru",
+      "question": "Сколько лет хранится история заказов?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ru.md::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.022,
+        "dense_s": 0.0019,
+        "lexical_s": 0.0009,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.025
+      },
+      "usage": {},
+      "context_tokens": 54,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m12",
+      "type": "same_topic_distractor_en",
+      "question": "How long does email support take to reply?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::4",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0237,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0019,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0274
+      },
+      "usage": {},
+      "context_tokens": 49,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m13",
+      "type": "number_confusion_ja",
+      "question": "サポート時間は何時から何時までですか?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::2+support_policy_ja.md::3+support_policy_ja.md::4",
+          "score": 8.6305
+        },
+        {
+          "chunk_id": "support_policy_ja.md::0+support_policy_ja.md::1",
+          "score": 8.5376
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0243,
+        "dense_s": 0.0026,
+        "lexical_s": 0.0037,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.0416,
+        "context_s": 0.0002,
+        "total_s": 1.0726
+      },
+      "usage": {},
+      "context_tokens": 247,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m14",
+      "type": "number_confusion_zh",
+      "question": "退款处理需要几个工作日?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_zh.md::4",
+          "score": 7.032
+        },
+        {
+          "chunk_id": "support_policy_zh.md::0+support_policy_zh.md::1+support_policy_zh.md::2",
+          "score": 6.9535
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": 5.67
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0154,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5083,
+        "context_s": 0.0002,
+        "total_s": 0.5269
+      },
+      "usage": {},
+      "context_tokens": 247,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "first_rank": 2,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m15",
+      "type": "hinglish",
+      "question": "Refund kitne din me milta hai?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::0",
+          "score": -9.9157
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -10.6004
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::7",
+          "score": -10.6685
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": -11.3359
+        },
+        {
+          "chunk_id": "support_policy_ru.md::0",
+          "score": -11.3366
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.014,
+        "dense_s": 0.0033,
+        "lexical_s": 0.003,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.8199,
+        "context_s": 0.0004,
+        "total_s": 0.8407
+      },
+      "usage": {},
+      "context_tokens": 497,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true
+    },
+    {
+      "id": "m16",
+      "type": "unanswerable_ja",
+      "question": "AcmeCartの株価はいくらですか?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::1+support_policy_ja.md::2+support_policy_ja.md::3+support_policy_ja.md::4",
+          "score": 8.9815
+        },
+        {
+          "chunk_id": "support_policy_ja.md::0",
+          "score": 8.8338
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0154,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.8071,
+        "context_s": 0.0002,
+        "total_s": 0.8257
+      },
+      "usage": {},
+      "context_tokens": 246
+    },
+    {
+      "id": "m17",
+      "type": "unanswerable_zh",
+      "question": "AcmeCart 的首席执行官是谁?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_zh.md::3+support_policy_zh.md::4",
+          "score": 8.6517
+        },
+        {
+          "chunk_id": "support_policy_zh.md::1+support_policy_zh.md::2",
+          "score": 8.5302
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": 8.4607
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0154,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.5062,
+        "context_s": 0.0002,
+        "total_s": 0.5248
+      },
+      "usage": {},
+      "context_tokens": 239
+    },
+    {
+      "id": "m18",
+      "type": "greeting_ja",
+      "question": "こんにちは",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::0+support_policy_ja.md::1+support_policy_ja.md::2",
+          "score": 7.8454
+        },
+        {
+          "chunk_id": "support_policy_ja.md::3+support_policy_ja.md::4",
+          "score": 7.7004
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0149,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.827,
+        "context_s": 0.0002,
+        "total_s": 0.8451
+      },
+      "usage": {},
+      "context_tokens": 246,
+      "intent": "smalltalk",
+      "routed_to": "retrieval",
+      "route_intent_ok": false
+    },
+    {
+      "id": "m19",
+      "type": "greeting_zh",
+      "question": "你好",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": 5.7095
+        },
+        {
+          "chunk_id": "support_policy_zh.md::4",
+          "score": 5.6985
+        },
+        {
+          "chunk_id": "support_policy_zh.md::0+support_policy_zh.md::1+support_policy_zh.md::2",
+          "score": 5.47
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0152,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.7515,
+        "context_s": 0.0002,
+        "total_s": 0.7699
+      },
+      "usage": {},
+      "context_tokens": 247,
+      "intent": "smalltalk",
+      "routed_to": "retrieval",
+      "route_intent_ok": false
+    },
+    {
+      "id": "m20",
+      "type": "greeting_ko",
+      "question": "안녕하세요",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::3",
+          "score": 3.6318
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0145,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.7916,
+        "context_s": 0.0001,
+        "total_s": 0.8089
+      },
+      "usage": {},
+      "context_tokens": 49,
+      "intent": "smalltalk",
+      "routed_to": "retrieval",
+      "route_intent_ok": false
+    },
+    {
+      "id": "m21",
+      "type": "greeting_ar",
+      "question": "مرحبا",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -10.1983
+        },
+        {
+          "chunk_id": "Javascript.md::14",
+          "score": -11.2661
+        },
+        {
+          "chunk_id": "Javascript.md::3+Javascript.md::4",
+          "score": -11.3045
+        },
+        {
+          "chunk_id": "Javascript.md::6",
+          "score": -11.3224
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0153,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.7685,
+        "context_s": 0.0004,
+        "total_s": 0.7872
+      },
+      "usage": {},
+      "context_tokens": 712,
+      "intent": "smalltalk",
+      "routed_to": "retrieval",
+      "route_intent_ok": false
+    },
+    {
+      "id": "m22",
+      "type": "greeting_ru",
+      "question": "привет",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ru.md::3",
+          "score": 7.9798
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0122,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.7647,
+        "context_s": 0.0001,
+        "total_s": 0.7798
+      },
+      "usage": {},
+      "context_tokens": 46,
+      "intent": "smalltalk",
+      "routed_to": "retrieval",
+      "route_intent_ok": false
+    },
+    {
+      "id": "m23",
+      "type": "thanks_ja",
+      "question": "ありがとう",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::0+support_policy_ja.md::1+support_policy_ja.md::2+support_policy_ja.md::3",
+          "score": 7.3715
+        },
+        {
+          "chunk_id": "support_policy_ja.md::4",
+          "score": 6.8754
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0126,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.0715,
+        "context_s": 0.0002,
+        "total_s": 1.0872
+      },
+      "usage": {},
+      "context_tokens": 247,
+      "intent": "smalltalk",
+      "routed_to": "retrieval",
+      "route_intent_ok": false
+    },
+    {
+      "id": "m24",
+      "type": "greeting_negative_en",
+      "question": "What does the handbook say about the hello endpoint?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6",
+          "score": -3.868
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::4",
+          "score": -5.2933
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0188,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.6567,
+        "context_s": 0.0002,
+        "total_s": 0.6789
+      },
+      "usage": {},
+      "context_tokens": 235,
+      "intent": "retrieval",
+      "routed_to": "retrieval",
+      "route_intent_ok": true
+    },
+    {
+      "id": "m25",
+      "type": "greeting_negative_ja",
+      "question": "こんにちはというエラーメッセージはありますか?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::1+support_policy_ja.md::2+support_policy_ja.md::3+support_policy_ja.md::4",
+          "score": 7.4949
+        },
+        {
+          "chunk_id": "support_policy_ja.md::0",
+          "score": 7.0333
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.016,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.8787,
+        "context_s": 0.0002,
+        "total_s": 0.8978
+      },
+      "usage": {},
+      "context_tokens": 246,
+      "intent": "retrieval",
+      "routed_to": "retrieval",
+      "route_intent_ok": true
+    },
+    {
+      "id": "m26",
+      "type": "greeting_negative_zh",
+      "question": "你好这个词在错误代码里出现吗?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_zh.md::0+support_policy_zh.md::1+support_policy_zh.md::2",
+          "score": 6.6752
+        },
+        {
+          "chunk_id": "support_policy_zh.md::4",
+          "score": 6.3765
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": 6.3068
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0161,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.1257,
+        "context_s": 0.0002,
+        "total_s": 1.1449
+      },
+      "usage": {},
+      "context_tokens": 247,
+      "intent": "retrieval",
+      "routed_to": "retrieval",
+      "route_intent_ok": true
+    },
+    {
+      "id": "m27",
+      "type": "greeting_negative_short",
+      "question": "SHP-404?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::1",
+          "score": 6.0843
+        },
+        {
+          "chunk_id": "support_policy_zh.md::1",
+          "score": 4.1447
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": 3.9035
+        },
+        {
+          "chunk_id": "support_policy_ru.md::1",
+          "score": 2.1881
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0189,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.1346,
+        "context_s": 0.0002,
+        "total_s": 1.1569
+      },
+      "usage": {},
+      "context_tokens": 237,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "cross_language": false,
+      "retrieved_answer_language": true,
+      "intent": "retrieval",
+      "routed_to": "retrieval",
+      "route_intent_ok": true
+    }
+  ]
+}

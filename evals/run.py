@@ -166,6 +166,16 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
             row["citation_supported"] = retrieval_scores(cited_texts, item["evidence"])["hit"]
     if item.get("lang"):
         row.update(language_scores(item, res.answer, [c.text for c in res.chunks]))
+        if item["evidence"] and settings.reranker:
+            # Retrieval again with the reranker off, to separate "retrieval never found it" from
+            # "the reranker threw it away". Needed because the reranker is English-only by
+            # default and scores a correct Japanese passage below an irrelevant English one, so
+            # a multilingual embedder looks broken when it is not. An extra retrieval call per
+            # item, which is milliseconds in a retrieval-only run and only for this golden set.
+            bare = wait_on_rate_limit(answer, item["question"], replace(settings, reranker=None),
+                                      generate_answer=False, log_trace=False)
+            row["retrieved_pre_rerank"] = retrieval_scores(
+                [c.text for c in bare.chunks], item["evidence"])["hit"]
     if item.get("intent"):
         # No router exists yet, so every question currently takes the retrieval path. Recording
         # the label now means the baseline says what routing *would* have to get right.
