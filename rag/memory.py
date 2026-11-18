@@ -190,6 +190,104 @@ def history_digest(conversation: Conversation) -> str | None:
     return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
+# ---------------------------------------------------------------- query rewriting
+#
+# The one LLM call memory makes on the request path. Three rules, each from a documented failure
+# mode rather than from taste:
+#
+#   1. Only run it when the question needs it (`embedder.depends_on_history`). Rewriting an
+#      already-clean query measurably *hurts* retrieval, and repeated rewriting drifts.
+#   2. Return the question unchanged when the reference cannot be resolved. Measured: without an
+#      explicit rule and a declining example, "and what about Zephyr's policy?" came back as
+#      "What is the rate limit for Zephyr's policy?" — a fabricated referent, which is worse than
+#      an unresolved follow-up because it retrieves confidently against the wrong thing.
+#   3. Keep the question's language. Measured: the first version answered a Japanese follow-up in
+#      English, which would send a Japanese question at English passages and undo the cross-lingual
+#      work the embedder and reranker were chosen for.
+#
+# The few-shot examples carry rules 2 and 3 far better than prose did: stating them as a list made
+# "return unchanged" the easy default and the rewriter declined three resolvable cases.
+
+_REWRITE_PROMPT = (
+    "Rewrite the user's latest question as a standalone question, replacing words that point "
+    "back at the conversation (it, its, that, they, theirs, or an omitted subject) with what "
+    "they refer to. Resolve references and change nothing else.\n\n"
+    "Always answer in the SAME LANGUAGE as the latest question, even when the conversation "
+    "is in another language.\n\n"
+    "If the question already names its own subject, or the conversation does not say what it "
+    "refers to, return it EXACTLY as written. Never invent a subject the conversation does "
+    "not contain.\n\n"
+    "Return only the question.\n\n"
+    "Example 1\n"
+    "Conversation:\nQ: What is the refund window?\nA: 30 days from purchase.\n"
+    "Latest question: and for the Pro plan?\n"
+    "Output: What is the refund window for the Pro plan?\n\n"
+    "Example 2\n"
+    "Conversation:\nQ: What is the refund window?\nA: 30 days from purchase.\n"
+    "Latest question: what does the Zephyr contract say?\n"
+    "Output: what does the Zephyr contract say?\n\n"
+    "Example 3\n"
+    "Conversation:\nQ: What is the refund window?\nA: 30 days from purchase.\n"
+    "Latest question: そして Pro プランは?\n"
+    "Output: Pro プランの返金期限は?"
+)
+# A standalone question is the same question with its references spelled out, so a reply far longer
+# than the original is the model explaining itself or drifting, not rewriting.
+_REWRITE_MAX_GROWTH = 4
+
+
+def rewrite_question(question: str, conversation: Conversation, model: str) -> str:
+    """The question with its references resolved, or the question unchanged.
+
+    Unchanged is always a safe answer: it is what the pipeline used before memory existed, so every
+    failure here — no history, a timeout, a provider error, a suspicious reply — costs a missed
+    rewrite rather than a wrong one.
+    """
+    history = history_text(conversation)
+    if not history:
+        return question
+    messages = [{"role": "system", "content": _REWRITE_PROMPT},
+                {"role": "user", "content": f"Conversation:\n{history}\nLatest question: {question}\nOutput:"}]
+    try:
+        rewritten, _ = _chat_with_timeout(messages, model)
+    except Exception as e:
+        # Includes the timeout. A provider stall must not turn a 1.4 s query into a 30 s one.
+        log.warning("memory | rewrite failed, using the original question | %s: %s", type(e).__name__, e)
+        return question
+    return _accept_rewrite(question, rewritten)
+
+
+def _chat_with_timeout(messages: list[dict], model: str) -> tuple[str, dict]:
+    """One chat completion, abandoned if it outlives MEMORY_REWRITE_TIMEOUT_S.
+
+    A thread rather than the SDK's own timeout: `llm.chat` is shared by every caller, and the
+    rewrite is the only one that would rather have no answer than a slow one.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from rag import llm
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(llm.chat, messages, model, 0.0,
+                           config.MEMORY_REWRITE_MAX_TOKENS).result(
+                               timeout=config.MEMORY_REWRITE_TIMEOUT_S)
+
+
+def _accept_rewrite(question: str, rewritten: str | None) -> str:
+    """The rewrite if it looks like one, else the original.
+
+    A rewriter is a model asked to return one line, so it can also return an apology, a preamble,
+    or the whole conversation summarised. Each of those would become the retrieval query, so the
+    reply is checked rather than trusted.
+    """
+    candidate = (rewritten or "").strip().strip('"').strip()
+    if not candidate or "\n" in candidate:
+        return question
+    if len(candidate) > max(len(question) * _REWRITE_MAX_GROWTH, 120):
+        return question
+    return candidate
+
+
 # ---------------------------------------------------------------- session lifecycle
 
 

@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, field
 
 from rag import cache, config, llm, memory
 from rag.context import compress, dedup, expand_to_parents, merge_adjacent
-from rag.embedder import embed_query, is_smalltalk
+from rag.embedder import depends_on_history, embed_query, is_smalltalk
 from rag.logger import fmt_seconds, get_logger, log_query
 from rag.prompts import SMALLTALK_REPLY, build_messages, is_abstention, parse_citations, verify_answer
 from rag.reranker import rerank
@@ -143,6 +143,12 @@ def warm_up(settings: RagSettings | None = None) -> dict:
         steps["reranker"] = lambda: warm_up_reranker(settings.reranker)
     if settings.retrieval != "dense" and settings.lexical_backend == "bm25":
         steps["bm25_index"] = bm25_index
+    # The nearest-set classifiers embed their anchor sets on first use — measured at ~1.5 s, which
+    # the first real query would otherwise pay inside its routing step.
+    if settings.smalltalk_routing:
+        steps["smalltalk_anchors"] = lambda: is_smalltalk("warm up")
+    if settings.memory and settings.rewrite_queries:
+        steps["rewrite_anchors"] = lambda: depends_on_history("warm up")
     timings = {}
     for name, step in steps.items():
         t = time.perf_counter()
@@ -311,7 +317,27 @@ def _load_memory(question: str, settings: RagSettings, session_id: str | None,
     t = time.perf_counter()
     conversation = memory.load(session_id)
     timings["memory_load_s"] = time.perf_counter() - t
-    return conversation, question
+
+    if not settings.rewrite_queries:
+        return conversation, question
+    t = time.perf_counter()
+    dependent = depends_on_history(question)
+    timings["gate_s"] = time.perf_counter() - t
+    if not dependent:
+        # The common case. 10.8 ms to decide not to spend 166 ms, which is what keeps memory off
+        # the latency budget of a self-contained question.
+        return conversation, question
+
+    # A rolled-over session has no history of its own, but the question needs some: recover the
+    # conversation it replaced rather than retrieving against a dangling reference.
+    if conversation.empty and (previous := memory.resume_previous(conversation)):
+        conversation = previous
+    t = time.perf_counter()
+    search_query = memory.rewrite_question(question, conversation, settings.model)
+    timings["rewrite_s"] = time.perf_counter() - t
+    if search_query != question:
+        log.info("rewrote query | %r -> %r", question, search_query)
+    return conversation, search_query
 
 
 def _attach_memory(result: RagResult, conversation: memory.Conversation | None, search_query: str) -> None:

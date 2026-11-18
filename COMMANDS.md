@@ -620,8 +620,40 @@ answered, without history.
 
 **What a conversational response adds:** `session_id` (echo it on the next turn), `rewritten` (the
 standalone question retrieval actually ran, only when it differed) and `memory`
-(`{"turns_used": n, "resumed": bool}`). Per-stage seconds appear in `timings_s` as `memory_load_s`
-and, once rewriting is on, `rewrite_s`.
+(`{"turns_used": n, "resumed": bool}`). Per-stage seconds appear in `timings_s` as `memory_load_s`,
+`gate_s` and `rewrite_s`.
+
+### Query rewriting
+
+History in the prompt is not enough on its own, and this is measurable: with the conversation
+visible to the model, the follow-up *"and what happens if I exceed it?"* still retrieved
+**JavaScript → Closures** (score −4.567), because retrieval searched for that literal text. The
+resolved question retrieves the API handbook instead. So a follow-up is rewritten into a standalone
+question **before** retrieval runs.
+
+Three rules, each from a failure that was observed before it was fixed:
+
+| Rule | Why |
+|---|---|
+| Only rewrite when the question needs it | Rewriting an already-clean query measurably hurts retrieval, and repeated rewriting drifts |
+| Return the question unchanged if the reference cannot be resolved | *"and what about Zephyr's policy?"* came back as *"What is the rate limit for Zephyr's policy?"* — a fabricated referent retrieves confidently against the wrong thing |
+| Keep the question's language | The first version answered a Japanese follow-up in English, which would send a Japanese question at English passages |
+
+**The gate** (`rag.embedder.depends_on_history`) decides whether to rewrite. Same nearest-set
+technique as small-talk routing, and no keyword list for the same reason — a pronoun list ("it",
+"that") covers only the languages someone thought to type. Measured 29/32 on held-out cases
+including Japanese and Chinese.
+
+**The gate is nearly free:** the comparison is ~0.01 ms, and its one query embedding is not an
+extra cost at all — retrieval embeds the same query and `embed_query` is LRU-cached, so the gate
+warms the cache and retrieval takes a hit. Net: ~0 ms to decide whether to spend ~166 ms.
+
+**Failure is always safe.** A timeout (`MEMORY_REWRITE_TIMEOUT_S`, default 1 s), a provider error,
+or a reply that does not look like a question all fall back to the user's original words — which is
+exactly what the pipeline used before memory existed.
+
+`rewrite_queries=false` keeps memory on (history still reaches the prompt) and only removes the
+extra LLM call.
 
 ---
 

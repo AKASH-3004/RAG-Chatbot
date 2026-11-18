@@ -164,7 +164,8 @@ class TestSmalltalkDetection:
 
         # Checked on the code, not the text: the docstring mentions thresholds precisely to say
         # it does not use one, so a substring search over the source reports the wrong thing.
-        tree = ast.parse(inspect.getsource(embedder.is_smalltalk).lstrip())
+        # `_nearer_to` holds the comparison, shared by every nearest-set classifier in this module.
+        tree = ast.parse(inspect.getsource(embedder._nearer_to).lstrip())
         compares = [n for n in ast.walk(tree) if isinstance(n, ast.Compare)]
         # The decisive comparison has a float() call on both sides — two similarities, no constant
         assert any(isinstance(c.left, ast.Call) and all(isinstance(x, ast.Call) for x in c.comparators)
@@ -195,3 +196,88 @@ class TestSmalltalkDetection:
         from rag.embedder import is_smalltalk
 
         assert is_smalltalk(question) is False
+
+
+class TestDependsOnHistory:
+    """The rewrite gate. Measured at 29/32 on held-out cases; these pin the behaviour that matters
+    and document the known limit rather than asserting a score."""
+
+    @pytest.mark.parametrize("question", [
+        "and the Pro plan?", "what about theirs?", "and theirs?", "why?", "what about that?",
+        "and the second one?", "is that also true for staging?", "can you explain that further?",
+        "and what happens if I exceed it?", "and what is its timeout?",
+    ])
+    def test_detects_a_question_that_cannot_stand_alone(self, question):
+        from rag.embedder import depends_on_history
+
+        assert depends_on_history(question) is True
+
+    @pytest.mark.parametrize("question", [
+        "そして Pro プランは?",      # ja: "and the Pro plan?"
+        "那么专业版呢?",             # zh: "and the Pro plan?"
+    ])
+    def test_works_in_languages_no_anchor_contains(self, question):
+        """The anchors are English; the embedder is multilingual, so the gate must generalise."""
+        from rag.embedder import depends_on_history
+
+        assert depends_on_history(question) is True
+
+    @pytest.mark.parametrize("question", [
+        "What is the rate limit for the AcmeCart API?", "How do I roll back a deployment?",
+        "What are the support hours?", "Which document is authoritative?",
+        "List the required environment variables.", "Explain the incident response policy.",
+        "How long is the hardware warranty?", "Who approves a production release?",
+        "返金はいつまで申請できますか?", "退款窗口期是多久?",
+    ])
+    def test_a_self_contained_question_skips_the_rewrite(self, question):
+        """The main optimisation: 10.8 ms to decide not to spend 166 ms."""
+        from rag.embedder import depends_on_history
+
+        assert depends_on_history(question) is False
+
+    @pytest.mark.parametrize("question", ["", "   "])
+    def test_empty_input_needs_nothing_resolved(self, question):
+        from rag.embedder import depends_on_history
+
+        assert depends_on_history(question) is False
+
+    def test_anchors_are_english_only(self):
+        """Same reason as the small-talk anchors: a non-ASCII anchor stops the claim being tested."""
+        from rag.embedder import _DEPENDENT_ANCHORS, _SELF_CONTAINED_ANCHORS
+
+        for anchor in _DEPENDENT_ANCHORS + _SELF_CONTAINED_ANCHORS:
+            assert anchor.isascii(), anchor
+
+    def test_the_known_false_negative_is_asserted_not_hidden(self):
+        """A full question whose only dangling word is an object pronoun.
+
+        It sits semantically among self-contained questions. Anchors that catch it started pulling
+        real questions in with it, so this is a documented limit of nearest-set, not an oversight.
+        The cost is bounded: the history is still in the prompt, so the model can often resolve it
+        even when retrieval ran on the literal text.
+        """
+        from rag.embedder import depends_on_history
+
+        assert depends_on_history("what does it say about refunds?") is False
+
+    @pytest.mark.parametrize("question", [
+        "What is the timeout for the deployment job?", "What is the JWT expiry time?",
+    ])
+    def test_the_known_false_positives_are_the_cheap_kind(self, question):
+        """Deliberately traded for: these cost one 166 ms call that the rewriter declines.
+
+        Without the possessive-pronoun anchors the gate scored the same 0.906 with 3 *false
+        negatives* instead — the kind that can answer the wrong question.
+        """
+        from rag.embedder import depends_on_history
+
+        assert depends_on_history(question) is True
+
+    def test_the_gate_reuses_the_shared_anchor_cache(self):
+        """Not a second copy of the small-talk machinery (CLAUDE.md: factor out the shared part)."""
+        import inspect
+
+        from rag import embedder
+
+        assert "_nearer_to" in inspect.getsource(embedder.depends_on_history)
+        assert "_nearer_to" in inspect.getsource(embedder.is_smalltalk)

@@ -65,6 +65,9 @@ MEMORY_TTL_S = int(os.getenv("MEMORY_TTL_S", str(7 * 24 * 3600)))
 # generous against that p95; its job is to stop a provider stall turning a 1.4 s query into a 30 s
 # one. On timeout retrieval uses the original question, which is always a valid query.
 MEMORY_REWRITE_TIMEOUT_S = float(os.getenv("MEMORY_REWRITE_TIMEOUT_S", "1.0"))
+# A standalone question is the original with its references spelled out, so this is generous.
+# Capping it also bounds the latency: there is nothing useful past a question's length.
+MEMORY_REWRITE_MAX_TOKENS = 80
 MEMORY_SUMMARY_MAX_WORDS = 120
 # How much history the rewriter is shown. A rewrite only needs the last exchange or two to resolve
 # a reference; more history makes it likelier to pull in a stale topic.

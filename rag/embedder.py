@@ -135,23 +135,92 @@ SMALLTALK_MAX_WORDS = 4
 # answer. Coverage was traded for never breaking a real question; revisit with labelled traffic.
 
 
-@lru_cache(maxsize=2)
-def _anchor_vectors(_model_name: str) -> tuple:
-    """Anchor embeddings, computed once per process. Keyed on the model name so switching
-    EMBED_MODEL cannot reuse the previous model's vectors."""
-    return (embed_passages(list(_SMALLTALK_ANCHORS)), embed_passages(list(_QUESTION_ANCHORS)))
+@lru_cache(maxsize=8)
+def _anchor_vectors(anchors: tuple[str, ...], _model_name: str) -> np.ndarray:
+    """Embeddings for one anchor set, computed once per process.
+
+    Keyed on the anchors themselves and the model name, so a second classifier (see
+    `depends_on_history`) reuses this instead of growing its own copy, and switching EMBED_MODEL
+    cannot reuse the previous model's vectors.
+    """
+    return embed_passages(list(anchors))
+
+
+def _nearer_to(question: str, anchors: tuple[str, ...], than: tuple[str, ...]) -> bool:
+    """Whether a question sits closer to one anchor set than to another.
+
+    Nearest-set classification rather than a similarity threshold. The threshold approach was
+    measured and does not work: the classes overlap on absolute similarity, so no cutoff separates
+    them (see the note above `_SMALLTALK_ANCHORS`). Costs one query embedding, which retrieval
+    would have paid for anyway.
+    """
+    vector = embed_query(question)
+    mine = _anchor_vectors(anchors, config.EMBED_MODEL)
+    theirs = _anchor_vectors(than, config.EMBED_MODEL)
+    return float(max(mine @ vector)) > float(max(theirs @ vector))
 
 
 def is_smalltalk(question: str) -> bool:
-    """True when a question is a greeting or pleasantry rather than something to look up.
-
-    Nearest-set classification, not a threshold: the question is embedded once and compared with
-    both anchor sets. Costs one query embedding, which retrieval would have paid for anyway, and
-    the anchors are embedded once per process.
-    """
+    """True when a question is a greeting or pleasantry rather than something to look up."""
     words = question.split()
     if not words or len(words) > SMALLTALK_MAX_WORDS:
         return False
-    greetings, questions = _anchor_vectors(config.EMBED_MODEL)
-    vector = embed_query(question)
-    return float(max(greetings @ vector)) > float(max(questions @ vector))
+    return _nearer_to(question, _SMALLTALK_ANCHORS, _QUESTION_ANCHORS)
+
+
+# Questions that cannot be answered without the conversation: a pointing word with no referent of
+# its own, or an ellipsis that omits the subject entirely. Same technique and the same reason as
+# the small-talk anchors — a pronoun list ("it", "that", "they") would cover only the languages
+# somebody thought to type, and this gate has to work for every language the embedder supports.
+#
+# Measured on 32 held-out cases (16 dependent, 16 self-contained, including Japanese and Chinese):
+# 29/32 = 0.906. The gate is deliberately a **pre-filter, not the decision**, because the two kinds
+# of error cost very different things: a false negative skips the rewrite and can answer the wrong
+# question, while a false positive costs one 166 ms call that the rewriter then declines (verified:
+# both false positives below come back unchanged). So the anchors are chosen to trade false
+# negatives *for* false positives, not to maximise accuracy.
+#
+# The gate is nearly free, which is what makes a pre-filter worth having: the two matmuls are
+# ~0.01 ms, and its one query embedding (~16 ms) is not an extra cost at all — retrieval embeds the
+# same query, and `embed_query` is LRU-cached, so the gate warms the cache and retrieval takes a
+# hit. Net: ~0 ms to decide whether to spend 166 ms.
+#
+# That trade is what the last two anchors buy. Without them the gate scored the same 0.906 but with
+# 3 false negatives and 0 false positives, all three being grammatically complete questions whose
+# subject is a possessive pronoun ("and what is its timeout?"). With them it is 1 false negative and
+# 2 false positives ("What is the timeout for the deployment job?", "What is the JWT expiry time?").
+# Same accuracy, cheaper failures.
+#
+# Known residual miss: "what does it say about refunds?" — a full question whose only dangling word
+# is an object pronoun. Adding anchors for that shape started pulling in self-contained questions,
+# so it is left as a limit of nearest-set rather than tuned around.
+#
+# Rejected after measuring: scoring the question against the previous turn instead. The classes
+# interleaved completely, and the single closest match was a *self-contained* question that merely
+# repeated the earlier topic.
+_DEPENDENT_ANCHORS = (
+    "and the Pro plan?", "what about theirs?", "and the second one?", "why is that?",
+    "what about that?", "and after that?",
+    # A pronoun as the object of a verb, which the fragments above do not cover
+    "what happens if I exceed it?", "what does it say about that?",
+    # A complete question whose subject is a possessive pronoun — structurally it looks
+    # self-contained, which is exactly why it needs its own anchors
+    "what is its timeout?", "how long does its token last?",
+)
+_SELF_CONTAINED_ANCHORS = (
+    "what is the refund window?", "how long is the warranty?", "where is the documentation?",
+    "what does this error mean?", "how do I configure the timeout?",
+    "what is the rate limit for the API?",
+)
+
+
+def depends_on_history(question: str) -> bool:
+    """True when a question cannot be understood on its own, so retrieval needs it resolved first.
+
+    A pre-filter for the query rewrite, which is the only LLM call memory makes on the request
+    path. Favours recall on purpose: see the note above `_DEPENDENT_ANCHORS` for what each kind of
+    error costs.
+    """
+    if not question.strip():
+        return False
+    return _nearer_to(question, _DEPENDENT_ANCHORS, _SELF_CONTAINED_ANCHORS)

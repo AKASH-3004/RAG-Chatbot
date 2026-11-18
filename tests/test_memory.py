@@ -382,7 +382,12 @@ class TestThroughThePipeline:
 
     @pytest.fixture
     def stub_llm(self, monkeypatch):
-        """Record the messages each turn sent, and answer without calling a provider."""
+        """Record the messages each turn sent, and answer without calling a provider.
+
+        The rewriter is stubbed separately, to the identity: it also goes through `llm.chat`, so a
+        single stub would feed its canned reply back as the retrieval query — which is how the
+        first version of this fixture made a prompt-shape test depend on rewriter behaviour.
+        """
         sent = []
 
         def fake_chat(messages, *_args, **_kwargs):
@@ -390,6 +395,7 @@ class TestThroughThePipeline:
             return f"answer {len(sent)}", {"prompt_tokens": 1, "completion_tokens": 1}
 
         monkeypatch.setattr("rag.pipeline.llm.chat", fake_chat)
+        monkeypatch.setattr("rag.memory.rewrite_question", lambda question, *a: question)
         return sent
 
     def test_the_first_turn_carries_no_history(self, settings, stub_llm, session_id):
@@ -462,3 +468,119 @@ class TestThroughThePipeline:
         result = answer("What is the rate limit?", settings, session_id=session_id, log_trace=False)
         recorded = memory.turns_of(session_id)[0]
         assert recorded.cited == result.citations["cited"]
+
+
+class TestAcceptRewrite:
+    """A rewriter is a model asked for one line, so its reply is checked rather than trusted:
+    whatever comes back becomes the retrieval query."""
+
+    def test_a_plain_rewrite_is_accepted(self):
+        assert memory._accept_rewrite("and the Pro plan?",
+                                      "What is the refund window for the Pro plan?") == \
+               "What is the refund window for the Pro plan?"
+
+    def test_surrounding_quotes_are_stripped(self):
+        assert memory._accept_rewrite("and theirs?", '"What is their refund window?"') == \
+               "What is their refund window?"
+
+    @pytest.mark.parametrize("reply", [None, "", "   "])
+    def test_an_empty_reply_falls_back_to_the_question(self, reply):
+        assert memory._accept_rewrite("and the Pro plan?", reply) == "and the Pro plan?"
+
+    def test_a_multi_line_reply_is_refused(self):
+        """A preamble or an explanation, not a question."""
+        assert memory._accept_rewrite("and theirs?", "Sure!\nWhat is their refund window?") == "and theirs?"
+
+    def test_a_reply_far_longer_than_the_question_is_refused(self):
+        """The model summarising the conversation instead of rewriting one question."""
+        assert memory._accept_rewrite("why?", "Here is everything we discussed: " + "x" * 200) == "why?"
+
+    def test_a_long_question_may_grow_proportionally(self):
+        """The cap is relative, so resolving a long question is not refused for being long."""
+        question = "and what does it say about the deployment rollback procedure for staging?"
+        rewritten = ("and what does the AcmeCart deployment playbook say about the deployment "
+                     "rollback procedure for staging?")
+        assert memory._accept_rewrite(question, rewritten) == rewritten
+
+
+class TestRewriteQuestion:
+    def test_no_history_means_no_rewrite_and_no_llm_call(self, monkeypatch):
+        """The first turn of a conversation has nothing to resolve against."""
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a: pytest.fail("should not call the LLM without history"))
+        conversation = Conversation("s")
+        assert memory.rewrite_question("and the Pro plan?", conversation, "model") == "and the Pro plan?"
+
+    def test_a_timeout_falls_back_to_the_original_question(self, monkeypatch):
+        """A provider stall must not turn a 1.4 s query into a 30 s one."""
+        from concurrent.futures import TimeoutError as FutureTimeout
+
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a: (_ for _ in ()).throw(FutureTimeout()))
+        conversation = Conversation("s", turns=[Turn(0, "What is the refund window?", "30 days.")])
+        assert memory.rewrite_question("and the Pro plan?", conversation, "m") == "and the Pro plan?"
+
+    def test_a_provider_error_falls_back_to_the_original_question(self, monkeypatch):
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a: (_ for _ in ()).throw(RuntimeError("502")))
+        conversation = Conversation("s", turns=[Turn(0, "q", "a")])
+        assert memory.rewrite_question("and theirs?", conversation, "m") == "and theirs?"
+
+    def test_the_history_reaches_the_prompt(self, monkeypatch):
+        sent = {}
+
+        def capture(messages, _model):
+            sent["messages"] = messages
+            return "What is the refund window for the Pro plan?", {}
+
+        monkeypatch.setattr(memory, "_chat_with_timeout", capture)
+        conversation = Conversation("s", turns=[Turn(0, "What is the refund window?", "30 days.")])
+        memory.rewrite_question("and the Pro plan?", conversation, "m")
+        user = sent["messages"][-1]["content"]
+        assert "What is the refund window?" in user and "30 days." in user
+        assert "Latest question: and the Pro plan?" in user
+
+    def test_the_timeout_is_bounded_by_config(self):
+        """The knob is honoured, not decorative."""
+        import inspect
+
+        source = inspect.getsource(memory._chat_with_timeout)
+        assert "MEMORY_REWRITE_TIMEOUT_S" in source
+
+
+@pytest.mark.skipif(not config.LLM_API_KEY, reason="no LLM key configured")
+class TestRewriteAgainstTheRealModel:
+    """The three failure modes the prompt was built around. Each was observed before being fixed,
+    so these are regression tests, not hopes."""
+
+    HISTORY = Conversation("s", turns=[
+        Turn(0, "What is the rate limit for the AcmeCart API?", "The rate limit is 100 requests per minute."),
+    ])
+
+    @pytest.mark.parametrize("question", ["and what happens if I exceed it?", "and what is its timeout?"])
+    def test_a_reference_is_resolved(self, question):
+        rewritten = memory.rewrite_question(question, self.HISTORY, config.LLM_MODEL)
+        assert rewritten != question
+        assert "acmecart" in rewritten.lower() or "rate limit" in rewritten.lower()
+
+    def test_an_unresolvable_reference_is_never_invented(self):
+        """Measured before the prompt was fixed: "and what about Zephyr's policy?" came back as
+        "What is the rate limit for Zephyr's policy?" — confident retrieval against a fabrication."""
+        question = "and what about Zephyr's policy?"
+        assert memory.rewrite_question(question, self.HISTORY, config.LLM_MODEL) == question
+
+    @pytest.mark.parametrize("question", [
+        "How long is the hardware warranty?", "What are the support hours?",
+    ])
+    def test_a_self_contained_question_is_returned_unchanged(self, question):
+        """Rewriting an already-clean query measurably hurts retrieval."""
+        assert memory.rewrite_question(question, self.HISTORY, config.LLM_MODEL) == question
+
+    def test_the_question_language_is_preserved(self):
+        """Measured: the first version answered a Japanese follow-up in English, which would send a
+        Japanese question at English passages and undo the cross-lingual work."""
+        from evals.metrics import script_of
+
+        rewritten = memory.rewrite_question("そして Pro プランは?", self.HISTORY, config.LLM_MODEL)
+        assert rewritten != "そして Pro プランは?"
+        assert script_of(rewritten) == "kana"

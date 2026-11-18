@@ -103,7 +103,8 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   generate themselves from), `llm` (provider-agnostic chat), `store` (vector-store backends),
   `cache` (shared Redis query cache), `loaders` (any format → Markdown), `chunking`, `embedder`,
   `retrieval`, `reranker`, `context`, `prompts`,
-  `embedder` (also classifies small talk without a word list — see `is_smalltalk`),
+  `embedder` (also holds the nearest-set classifiers, which use no word list in any language —
+  `is_smalltalk`, `depends_on_history`; both share `_nearer_to`),
   `ingest` (also scans documents for injected instructions — see `scan_for_injection`), `pipeline`,
   `memory` (conversation state: the verbatim window, the rolling summary, session lifecycle —
   Postgres is the record, Redis the hot read; summarising happens in a worker, never in a request),
