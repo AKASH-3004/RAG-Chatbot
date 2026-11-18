@@ -320,12 +320,17 @@ def _load_memory(question: str, settings: RagSettings, session_id: str | None,
 
     if not settings.rewrite_queries:
         return conversation, question
+    # Nothing to resolve a reference against. Checked before the gate because it is free and
+    # decides the same thing: the first turn of every conversation takes this path.
+    if conversation.empty and not conversation.previous_session_id:
+        return conversation, question
     t = time.perf_counter()
     dependent = depends_on_history(question)
     timings["gate_s"] = time.perf_counter() - t
     if not dependent:
-        # The common case. 10.8 ms to decide not to spend 166 ms, which is what keeps memory off
-        # the latency budget of a self-contained question.
+        # The common case, and the whole point of the gate: deciding this costs ~0 ms (the query
+        # embedding it needs is one retrieval reuses from the LRU cache) and saves the rewrite's
+        # ~166 ms, which keeps memory off the latency budget of a self-contained question.
         return conversation, question
 
     # A rolled-over session has no history of its own, but the question needs some: recover the

@@ -262,15 +262,24 @@ def _chat_with_timeout(messages: list[dict], model: str) -> tuple[str, dict]:
 
     A thread rather than the SDK's own timeout: `llm.chat` is shared by every caller, and the
     rewrite is the only one that would rather have no answer than a slow one.
+
+    The pool is deliberately *not* used as a context manager. `ThreadPoolExecutor.__exit__` joins
+    its workers, so a `with` block waits for the very call the timeout just abandoned — measured
+    under a loaded provider: a 1 s timeout still took 2.2–4.2 s, which is exactly the stall the
+    timeout exists to prevent. Shutting down without waiting lets the request move on; the
+    orphaned thread finishes into nothing and the pool is collected with it.
     """
     from concurrent.futures import ThreadPoolExecutor
 
     from rag import llm
 
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
         return pool.submit(llm.chat, messages, model, 0.0,
                            config.MEMORY_REWRITE_MAX_TOKENS).result(
                                timeout=config.MEMORY_REWRITE_TIMEOUT_S)
+    finally:
+        pool.shutdown(wait=False)
 
 
 def _accept_rewrite(question: str, rewritten: str | None) -> str:

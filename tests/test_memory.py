@@ -547,6 +547,27 @@ class TestRewriteQuestion:
         source = inspect.getsource(memory._chat_with_timeout)
         assert "MEMORY_REWRITE_TIMEOUT_S" in source
 
+    def test_a_stalled_provider_does_not_hold_the_request(self, monkeypatch):
+        """The timeout must bound the *caller's* wall time, not just abandon the result.
+
+        Regression test for a real bug: `_chat_with_timeout` used the thread pool as a context
+        manager, and `ThreadPoolExecutor.__exit__` joins its workers — so the call waited for the
+        very request the timeout had given up on. Measured under a loaded provider, a 1 s timeout
+        took 2.2-4.2 s, which is the stall the timeout exists to prevent.
+        """
+        import time
+
+        slow = 2.0
+        monkeypatch.setattr(config, "MEMORY_REWRITE_TIMEOUT_S", 0.1)
+        monkeypatch.setattr("rag.llm.chat", lambda *a, **k: (time.sleep(slow), ("x", {}))[1])
+        conversation = Conversation("s", turns=[Turn(0, "q", "a")])
+
+        started = time.perf_counter()
+        assert memory.rewrite_question("and theirs?", conversation, "m") == "and theirs?"
+        elapsed = time.perf_counter() - started
+        # Generous bound: the point is that it returns on the timeout, not after the 2 s call
+        assert elapsed < slow / 2, f"waited {elapsed:.2f}s for an abandoned {slow}s call"
+
 
 @pytest.mark.skipif(not config.LLM_API_KEY, reason="no LLM key configured")
 class TestRewriteAgainstTheRealModel:
@@ -556,6 +577,55 @@ class TestRewriteAgainstTheRealModel:
     HISTORY = Conversation("s", turns=[
         Turn(0, "What is the rate limit for the AcmeCart API?", "The rate limit is 100 requests per minute."),
     ])
+
+    @pytest.fixture(autouse=True)
+    def _skip_when_the_provider_is_unavailable(self):
+        """Skip rather than pass when the rewrite cannot actually run.
+
+        `rewrite_question` degrades to returning the question unchanged on any failure, which is
+        the right behaviour and makes every "unchanged" assertion here pass *vacuously*. Found the
+        hard way: the daily token budget ran out mid-session and these tests kept passing while
+        measuring nothing, which also invalidated two prompt comparisons made at the same time.
+
+        The probe sends a prompt of the same order as a real rewrite rather than one token: the
+        budget that runs out is tokens-per-day, so a 1-token ping still succeeds while a 360-token
+        rewrite is refused — which is exactly the gap that made the first version of this guard
+        useless.
+
+        The probe alone is still not enough right at the budget's edge, where it can succeed and
+        the test's own call then fail, so `rewrite_question` is also wrapped: whatever it logged as
+        a failure becomes a skip rather than an assertion about nothing.
+        """
+        from rag import llm
+
+        try:
+            llm.chat([{"role": "system", "content": memory._REWRITE_PROMPT},
+                      {"role": "user", "content": "Conversation:\nQ: ping\nA: pong\n"
+                                                  "Latest question: and theirs?\nOutput:"}],
+                     config.LLM_MODEL, 0.0, config.MEMORY_REWRITE_MAX_TOKENS)
+        except Exception as e:
+            pytest.skip(f"provider unavailable, so a fallback would look like a pass: "
+                        f"{type(e).__name__}")
+
+    @pytest.fixture(autouse=True)
+    def _skip_if_a_rewrite_falls_back(self, monkeypatch):
+        """Turn a mid-test provider failure into a skip, for the same reason as the probe above.
+
+        This works because `pytest.skip` raises an `OutcomeException`, which derives from
+        `BaseException` rather than `Exception` — so `rewrite_question`'s blanket `except
+        Exception` does not swallow it. Verified directly, since the whole guard would be silently
+        useless otherwise.
+        """
+        real = memory._chat_with_timeout
+
+        def guarded(*args, **kwargs):
+            try:
+                return real(*args, **kwargs)
+            except Exception as e:
+                pytest.skip(f"the rewrite could not run, so its fallback proves nothing: "
+                            f"{type(e).__name__}")
+
+        monkeypatch.setattr(memory, "_chat_with_timeout", guarded)
 
     @pytest.mark.parametrize("question", ["and what happens if I exceed it?", "and what is its timeout?"])
     def test_a_reference_is_resolved(self, question):
@@ -568,6 +638,33 @@ class TestRewriteAgainstTheRealModel:
         "What is the rate limit for Zephyr's policy?" — confident retrieval against a fabrication."""
         question = "and what about Zephyr's policy?"
         assert memory.rewrite_question(question, self.HISTORY, config.LLM_MODEL) == question
+
+    @pytest.mark.xfail(reason="known, reproducible: a bare possessive is resolved to the previous "
+                              "turn's topic instead of being declined. See LEARNINGS session 27.",
+                       strict=False)
+    def test_a_bare_possessive_has_no_owner_to_resolve_to(self):
+        """The same fabrication as the test above, in the shape the prompt does not yet catch.
+
+        Measured 6 times out of 6: with a one-turn history about list endpoints,
+        *"and what about theirs?"* came back as *"and what about the maximum page size for list
+        endpoints?"*. "Theirs" needs an owner, and a topic is not an owner — so this is a
+        fabricated referent, which is the failure mode that retrieves confidently against the
+        wrong thing.
+
+        Marked xfail rather than fixed because the fix is not yet *validated*: adding a declining
+        few-shot example fixed this case and broke resolvable ones, and the provider turned out to
+        be non-deterministic at temperature 0 (the same input resolved 3/5, 1/5 and 0/5), so a
+        prompt change cannot be judged on single-shot probes. It needs repeated trials over the
+        eval set, which the daily token budget cut short.
+
+        `strict=False` on purpose: the provider's non-determinism means this can pass by luck, and
+        a surprise pass must not fail the suite.
+        """
+        history = Conversation("s", turns=[
+            Turn(0, "What is the maximum page size for list endpoints?", "The maximum is 200 items."),
+        ])
+        question = "and what about theirs?"
+        assert memory.rewrite_question(question, history, config.LLM_MODEL) == question
 
     @pytest.mark.parametrize("question", [
         "How long is the hardware warranty?", "What are the support hours?",

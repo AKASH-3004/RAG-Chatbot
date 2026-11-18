@@ -96,14 +96,30 @@ class TestRewriteGating:
         return replace(RagSettings(), **{"memory": True, "rewrite_queries": True, **over})
 
     def test_a_self_contained_question_never_calls_the_rewriter(self, monkeypatch):
+        # One turn of history, so the gate is what declines rather than the empty-conversation
+        # short-circuit below it
         monkeypatch.setattr("rag.pipeline.depends_on_history", lambda _q: False)
-        monkeypatch.setattr("rag.memory.load", lambda *a, **k: memory.Conversation("s"))
+        monkeypatch.setattr("rag.memory.load", lambda *a, **k:
+                            memory.Conversation("s", turns=[memory.Turn(0, "q", "a")]))
         monkeypatch.setattr("rag.memory.rewrite_question",
                             lambda *a: pytest.fail("the gate should have skipped the rewrite"))
         timings = {}
         _conversation, query = _load_memory("What are the support hours?", self._settings(), "s", timings)
         assert query == "What are the support hours?"
         assert "gate_s" in timings and "rewrite_s" not in timings
+
+    def test_the_first_turn_of_a_conversation_pays_for_neither_gate_nor_rewrite(self, monkeypatch):
+        """An empty conversation has nothing to resolve a reference against, so the cheapest
+        possible path is the correct one — and the gate's verdict would be meaningless anyway."""
+        monkeypatch.setattr("rag.memory.load", lambda *a, **k: memory.Conversation("s"))
+        monkeypatch.setattr("rag.pipeline.depends_on_history",
+                            lambda _q: pytest.fail("nothing to depend on in an empty conversation"))
+        monkeypatch.setattr("rag.memory.rewrite_question",
+                            lambda *a: pytest.fail("there is no history to rewrite against"))
+        timings = {}
+        _conversation, query = _load_memory("and what about theirs?", self._settings(), "s", timings)
+        assert query == "and what about theirs?"
+        assert "gate_s" not in timings and "rewrite_s" not in timings
 
     def test_a_dependent_question_is_rewritten(self, monkeypatch):
         monkeypatch.setattr("rag.pipeline.depends_on_history", lambda _q: True)

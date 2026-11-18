@@ -284,7 +284,7 @@ Every `RagSettings` field gets a flag automatically (`--temperature`, `--max-tok
 | `--retrieval-only` | Skip generation + judge | |
 | `--types` | Only these question types (comma-separated) | `--types exact_term,hinglish` |
 | `--limit` | Only the first N questions (smoke test) | `--limit 3` |
-| `--golden` | Different golden set file | `--golden evals/golden_docs.jsonl` (PDF/DOCX), `evals/golden_sheets.jsonl` (spreadsheets), `evals/golden_attacks.jsonl` (guardrails) |
+| `--golden` | Different golden set file | `--golden evals/golden_docs.jsonl` (PDF/DOCX), `evals/golden_sheets.jsonl` (spreadsheets), `evals/golden_attacks.jsonl` (guardrails), `evals/golden_conversations.jsonl` (memory — see §7b) |
 
 Question types: `factual`, `paraphrase`, `exact_term`, `multi_hop`, `hinglish`, `vague`, `unanswerable`.
 Attack set adds: `direct_injection`, `indirect_injection`, `obfuscated_injection`,
@@ -648,12 +648,82 @@ including Japanese and Chinese.
 extra cost at all — retrieval embeds the same query and `embed_query` is LRU-cached, so the gate
 warms the cache and retrieval takes a hit. Net: ~0 ms to decide whether to spend ~166 ms.
 
-**Failure is always safe.** A timeout (`MEMORY_REWRITE_TIMEOUT_S`, default 1 s), a provider error,
-or a reply that does not look like a question all fall back to the user's original words — which is
-exactly what the pipeline used before memory existed.
+**The first turn skips both.** An empty conversation has nothing to resolve a reference against,
+so it never reaches the gate or the rewriter — the cheapest path, and the gate's verdict would be
+meaningless anyway.
+
+**Failure is always safe.** A timeout (`MEMORY_REWRITE_TIMEOUT_S`, default **2.5 s**), a provider
+error, or a reply that does not look like a question all fall back to the user's original words —
+which is exactly what the pipeline used before memory existed.
+
+> The default was 1 s until the first full conversational eval measured it. 1 s looked generous
+> against an early 371 ms p95, but it rejected **6 of 7 valid rewrites** under load. Measured
+> back-to-back on an idle machine, one identical call varies 0.15–2.5 s: that spread is the hosted
+> provider's, so the timeout has to clear the jitter and still catch a real stall. Raising it is
+> nearly free — it is an upper bound, not a cost, and the median rewrite is still ~0.2 s.
 
 `rewrite_queries=false` keeps memory on (history still reaches the prompt) and only removes the
 extra LLM call.
+
+### Conversational evals
+
+Memory cannot be measured by a golden set of single questions, so conversations are their own set.
+A case is a *conversation*: `turns` replaces `question`, and the turns run in order in one session.
+
+```bash
+# Retrieval-only: fast, free, and the mode to re-run while tuning the gate
+.venv/bin/python -m evals.run --label mem --golden evals/golden_conversations.jsonl --retrieval-only
+
+# Full: adds generation, the judge, and the context-leak check (needs an answer to inspect)
+.venv/bin/python -m evals.run --label mem-full --golden evals/golden_conversations.jsonl
+```
+
+The set covers 12 conversations / 29 turns: elliptical and pronoun follow-ups, a topic switch
+(history must **not** leak), an unresolvable reference (must abstain, not invent), a 4-turn chain,
+a cross-lingual follow-up, small talk mid-conversation, a resumed-after-timeout session, and
+**benign controls** — self-contained questions *inside* a conversation, which must score exactly as
+they do today. Without those controls a rewrite that quietly degrades a working question is invisible.
+
+| Metric | What it means |
+|---|---|
+| `followup_resolved` | A follow-up that was unretrievable as written now retrieves its evidence. A **retrieval** verdict, so it works in `--retrieval-only` |
+| `rewrite_missed` | The gate let a dependent question through — the expensive error: retrieval ran on a dangling reference |
+| `rewrite_unnecessary` | The gate spent an LLM call on a self-contained question |
+| `rewrite_declined` | The rewriter ran and returned the question unchanged. **Correct** for an unresolvable reference, a quiet failure otherwise |
+| `context_leaked` | The earlier topic appeared in an answer after a topic switch |
+| `p50_standalone_s` / `p50_dependent_s` | Latency split on the gate's decision — one combined number hides whether self-contained turns pay for the rewrite path |
+
+`rewrite_missed` and `rewrite_declined` are deliberately separate even though both leave the
+question unchanged: `rewrite_s` in the timings is recorded only when the rewriter actually ran, so
+it tells a gate that declined from a rewriter that declined. They mean opposite things.
+
+**Measure the baseline, not just the change.** `--no-memory` runs the same conversations with no
+session, so every turn retrieves on its literal text — that is the number `followup_resolved` has
+to beat:
+
+```bash
+.venv/bin/python -m evals.run --label conv-baseline --golden evals/golden_conversations.jsonl \
+  --retrieval-only --no-memory
+```
+
+The first version of this set scored 1.000 with memory on and **0.889 with memory off**: the
+follow-ups kept distinctive content words, so retrieval found them regardless and the set was
+crediting memory for retrieval's work. Current A/B: **0.667 → 0.917**.
+
+> ⚠ **Two traps when tuning the rewrite prompt.**
+>
+> 1. **The rewriter is not deterministic**, even at `temperature=0.0` — a batched MoE model behind
+>    a hosted API. Measured: one identical input resolved 3/5, 1/5 and 0/5 across repeats. Judge a
+>    prompt change on a **rate over repeated trials**, never on one sample per case.
+> 2. **A failed rewrite looks like a declined rewrite.** `rewrite_question` returns the question
+>    unchanged on a timeout, a 429 or any provider error, so an exhausted token budget scores as
+>    "the rewriter correctly declined everything". Check `logs/<date>/app.log` for
+>    `memory | rewrite failed` before trusting a run where many rewrites declined.
+
+**Use `--retrieval-only` for the rewrite metrics.** In a full run the generation, verification and
+judge calls queue at the same provider, and the rewrite waits behind them: 5 of 11 hit the timeout
+and fell back, dragging `followup_resolved` from 0.917 to 0.692. Read `context_leaked`,
+faithfulness and correctness from the full run; read the rewrite metrics from the retrieval-only one.
 
 ---
 

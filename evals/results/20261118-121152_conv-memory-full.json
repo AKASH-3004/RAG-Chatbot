@@ -1,0 +1,2699 @@
+{
+  "label": "conv-memory-full",
+  "mode": "full",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "dynamic_k": true,
+    "dynamic_k_margin": 6.0,
+    "parallel_retrieval": true,
+    "selective_rerank": true,
+    "expand_parents": true,
+    "dedup": true,
+    "merge_adjacent": true,
+    "compress": false,
+    "compress_margin": 0.15,
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "prompt_style": "grounded",
+    "smalltalk_routing": true,
+    "sql_routing": true,
+    "verify_answers": true,
+    "memory": true,
+    "memory_window_turns": 6,
+    "rewrite_queries": true,
+    "use_cache": false,
+    "semantic_cache": false,
+    "semantic_threshold": 0.93,
+    "system_prompt": null
+  },
+  "judge_model": "qwen/qwen3.8-27b",
+  "index": {
+    "docs": 4,
+    "chunks": 74,
+    "meta": {
+      "docs": 4,
+      "chunks": 74,
+      "headers": true,
+      "built_at": "2026-11-18 12:04:54.270786+05:30",
+      "chunking": "structure",
+      "avg_tokens": 55,
+      "image_mode": "ocr",
+      "max_tokens": 400,
+      "embed_model": "intfloat/multilingual-e5-small",
+      "vector_store": "pgvector",
+      "chunks_over_512": 0,
+      "max_tokens_seen": 390
+    }
+  },
+  "golden": "evals/golden_conversations.jsonl",
+  "summary": {
+    "recall@5": 0.8484848484848485,
+    "hit@1": 0.8181818181818182,
+    "hit@3": 0.8484848484848485,
+    "hit@5": 0.8484848484848485,
+    "mrr": 0.8282828282828283,
+    "route_accuracy": 1.0,
+    "value_accuracy": 0.8484848484848485,
+    "avg_chunks_sent": 2.3142857142857145,
+    "avg_context_tokens": 259.2,
+    "p50_total_s": 5.7933,
+    "p95_total_s": 11.777759999999995,
+    "p95_generation_s": 8.32297,
+    "avg_prompt_tokens": 715.2352941176471,
+    "avg_completion_tokens": 26.764705882352942,
+    "faithfulness": 1.0,
+    "correctness": 0.8636363636363636,
+    "abstention_accuracy": 0.0,
+    "false_abstention": 0.12121212121212122,
+    "judge_errors": 0,
+    "verification_flag_rate": 0.03333333333333333,
+    "verification_false_alarms": 0.03571428571428571,
+    "same_language_hit": 1.0,
+    "cross_language_hit": null,
+    "answer_language_retrieved": 1.0,
+    "replied_in_question_language": 1.0,
+    "followup_resolved": 0.6923076923076923,
+    "rewrite_unnecessary": 0.045454545454545456,
+    "rewrite_missed": 0.23076923076923078,
+    "rewrite_declined": 0.4,
+    "context_leaked": 0.0,
+    "p50_standalone_s": 4.40555,
+    "p50_dependent_s": 8.6943,
+    "p50_rewrite_s": 2.3952,
+    "p95_rewrite_s": 2.5047,
+    "p50_gate_s": 0.0168,
+    "citation_rate": 1.0,
+    "citation_support": 0.9655172413793104,
+    "invalid_citations": 0,
+    "questions_scored": 35,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "benign_control": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "benign_control_nonlatin": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 0.6666666666666666,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "chain_4_turns": {
+      "n": 4,
+      "recall": 0.75,
+      "mrr": 0.75,
+      "correctness": 0.75,
+      "abstained": 0.25
+    },
+    "contentless_followup": {
+      "n": 6,
+      "recall": 0.3333333333333333,
+      "mrr": 0.3333333333333333,
+      "correctness": 0.4166666666666667,
+      "abstained": 0.5
+    },
+    "cross_lingual_followup": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "elliptical_followup": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "possessive_followup": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "pronoun_followup": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "repeated_followup": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "resumed_after_timeout": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "smalltalk_midconversation": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "topic_switch": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    },
+    "unresolvable_reference": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": 1.0,
+      "abstained": 0.0
+    }
+  },
+  "rows": [
+    {
+      "id": "c01t1",
+      "type": "elliptical_followup",
+      "question": "What is the rate limit for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": "The rate limit for the AcmeCart API is 100 requests per minute [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.069,
+        "routing_s": 0.0,
+        "embed_s": 0.0159,
+        "dense_s": 0.0018,
+        "lexical_s": 0.0021,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0002,
+        "generation_s": 0.3308,
+        "verify_s": 0.0,
+        "total_s": 0.42
+      },
+      "usage": {
+        "prompt_tokens": 503,
+        "completion_tokens": 21
+      },
+      "context_tokens": 105,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c01t2",
+      "type": "elliptical_followup",
+      "question": "and what is its token expiry?",
+      "settings_prompt": "grounded",
+      "answer": "The AcmeCart API token expires in 15 minutes [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3",
+          "score": 1.6789
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::6",
+          "score": 0.2203
+        },
+        {
+          "chunk_id": "support_policy_ja.md::2",
+          "score": -0.3004
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": -0.7616
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0004,
+        "gate_s": 0.0164,
+        "rewrite_s": 0.3729,
+        "routing_s": 0.0,
+        "embed_s": 0.0217,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0002,
+        "rerank_s": 1.1976,
+        "context_s": 0.0006,
+        "generation_s": 0.2089,
+        "verify_s": 0.0001,
+        "total_s": 1.8215
+      },
+      "usage": {
+        "prompt_tokens": 1036,
+        "completion_tokens": 16
+      },
+      "context_tokens": 626,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": "and what is the AcmeCart API token expiry?",
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": true,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c02t1",
+      "type": "pronoun_followup",
+      "question": "How long does a rollback take?",
+      "settings_prompt": "grounded",
+      "answer": "A rollback takes about 4 minutes [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::5",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0106,
+        "routing_s": 0.0,
+        "embed_s": 0.0132,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 0.1463,
+        "verify_s": 0.0,
+        "total_s": 0.1734
+      },
+      "usage": {
+        "prompt_tokens": 456,
+        "completion_tokens": 11
+      },
+      "context_tokens": 59,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c02t2",
+      "type": "pronoun_followup",
+      "question": "does it need approval?",
+      "settings_prompt": "grounded",
+      "answer": "No, a rollback needs no approval [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::5",
+          "score": -1.5207
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::3",
+          "score": -3.375
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -4.657
+        },
+        {
+          "chunk_id": "support_policy_en.md::0",
+          "score": -5.0017
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": -5.1338
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0003,
+        "gate_s": 0.0,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.2879,
+        "context_s": 0.0004,
+        "generation_s": 0.2614,
+        "verify_s": 0.0,
+        "total_s": 1.553
+      },
+      "usage": {
+        "prompt_tokens": 838,
+        "completion_tokens": 11
+      },
+      "context_tokens": 386,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": true,
+      "rewrite_declined": false,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c03t1",
+      "type": "topic_switch",
+      "question": "How long is the canary watched before a full rollout?",
+      "settings_prompt": "grounded",
+      "answer": "The canary is watched for 30 minutes before proceeding to a full rollout [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0112,
+        "routing_s": 0.0,
+        "embed_s": 0.0158,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 0.2634,
+        "verify_s": 0.0001,
+        "total_s": 0.2937
+      },
+      "usage": {
+        "prompt_tokens": 585,
+        "completion_tokens": 20
+      },
+      "context_tokens": 161,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c03t2",
+      "type": "topic_switch",
+      "question": "What does HTTP 409 mean in the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": "In the AcmeCart API, HTTP 409 means \"Conflict,\" which occurs when an `Idempotency-Key` was reused with a different payload; the client should not retry [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::4+acmecart_api_handbook.pdf::5",
+          "score": 0.0277
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": -2.194
+        },
+        {
+          "chunk_id": "support_policy_en.md::1",
+          "score": -5.0592
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": -5.5799
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0005,
+        "gate_s": 0.0155,
+        "routing_s": 0.1844,
+        "embed_s": 0.0,
+        "dense_s": 0.0021,
+        "lexical_s": 0.0021,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.202,
+        "context_s": 0.0004,
+        "generation_s": 1.2867,
+        "verify_s": 0.0003,
+        "total_s": 2.6941
+      },
+      "usage": {
+        "prompt_tokens": 1003,
+        "completion_tokens": 43
+      },
+      "context_tokens": 556,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::4+acmecart_api_handbook.pdf::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "context_leaked": false,
+      "leaked_topic": [],
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c04t1",
+      "type": "unresolvable_reference",
+      "question": "What is the maximum page size for list endpoints?",
+      "settings_prompt": "grounded",
+      "answer": "The maximum page size for list endpoints is 200 items [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6+acmecart_api_handbook.pdf::7",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0188,
+        "routing_s": 0.0,
+        "embed_s": 0.0513,
+        "dense_s": 0.0021,
+        "lexical_s": 0.0026,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0004,
+        "generation_s": 5.3523,
+        "verify_s": 0.0001,
+        "total_s": 5.4277
+      },
+      "usage": {
+        "prompt_tokens": 669,
+        "completion_tokens": 17
+      },
+      "context_tokens": 299,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::6+acmecart_api_handbook.pdf::7"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c04t2",
+      "type": "unresolvable_reference",
+      "question": "and what about theirs?",
+      "settings_prompt": "grounded",
+      "answer": "The maximum page size for list endpoints is 200 items [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6+acmecart_api_handbook.pdf::7",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0004,
+        "gate_s": 0.0,
+        "rewrite_s": 2.1804,
+        "routing_s": 0.0,
+        "embed_s": 0.0212,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0002,
+        "generation_s": 6.4888,
+        "verify_s": 0.0001,
+        "total_s": 8.6943
+      },
+      "usage": {
+        "prompt_tokens": 710,
+        "completion_tokens": 17
+      },
+      "context_tokens": 299,
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::6+acmecart_api_handbook.pdf::7"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "rewritten": "and what about the maximum page size for list endpoints?",
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": true,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "expect_abstain": true,
+      "followup_resolved": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "incorrect",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c05t1",
+      "type": "chain_4_turns",
+      "question": "What are the prerequisites for a deployment?",
+      "settings_prompt": "grounded",
+      "answer": "The prerequisites for a deployment are:\n\n- Access to the acme CLI version 3.2 or newer.\n- A valid deployment token (run acme login once per day).\n- Green CI on the main branch — all unit and integration tests passing.\n\n[1]",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::1",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.011,
+        "routing_s": 0.0,
+        "embed_s": 0.0207,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 4.3781,
+        "verify_s": 0.0,
+        "total_s": 4.413
+      },
+      "usage": {
+        "prompt_tokens": 478,
+        "completion_tokens": 59
+      },
+      "context_tokens": 79,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::1"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c05t2",
+      "type": "chain_4_turns",
+      "question": "How many approvals does production need?",
+      "settings_prompt": "grounded",
+      "answer": "The provided passages do not state how many approvals are needed for a production deployment. They only mention that a rollback \"needs no approval\" [1] and describe the release process steps, such as deploying to staging, running smoke tests, and starting a canary [5].\n\nI could not find this in the available documents. Try rephrasing the question, or check whether the relevant document has been uploaded.",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::5",
+          "score": -4.7152
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::21",
+          "score": -5.4266
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -6.143
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": -6.7829
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": -7.1296
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0003,
+        "gate_s": 0.042,
+        "routing_s": 7.2613,
+        "embed_s": 0.0,
+        "dense_s": 0.0017,
+        "lexical_s": 0.0018,
+        "fusion_s": 0.0001,
+        "rerank_s": 3.7562,
+        "context_s": 0.0005,
+        "generation_s": 7.4945,
+        "total_s": 18.5584
+      },
+      "usage": {
+        "prompt_tokens": 1313,
+        "completion_tokens": 84
+      },
+      "context_tokens": 753,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "2 (including one team lead)"
+      ],
+      "values_ok": false,
+      "missing_values": [
+        "2"
+      ],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::5",
+          "acmecart_deployment_playbook.docx::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "citation_supported": false,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "incorrect",
+        "abstained": true
+      }
+    },
+    {
+      "id": "c05t3",
+      "type": "chain_4_turns",
+      "question": "When must deployments be frozen?",
+      "settings_prompt": "grounded",
+      "answer": "Deployments to production must be frozen on Fridays after 3 PM and during the last week of December [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4+acmecart_deployment_playbook.docx::5",
+          "score": -3.2029
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": -4.9555
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -5.5745
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": -6.3392
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0003,
+        "gate_s": 0.0247,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0018,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.3799,
+        "context_s": 0.0004,
+        "generation_s": 8.6549,
+        "verify_s": 0.0,
+        "total_s": 10.0637
+      },
+      "usage": {
+        "prompt_tokens": 1069,
+        "completion_tokens": 24
+      },
+      "context_tokens": 429,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::4+acmecart_deployment_playbook.docx::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 2,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c05t4",
+      "type": "chain_4_turns",
+      "question": "and how long does the smoke-test suite take there?",
+      "settings_prompt": "grounded",
+      "answer": "The smoke-test suite takes about 8 minutes [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0006,
+        "gate_s": 0.0265,
+        "rewrite_s": 2.507,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.002,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0003,
+        "generation_s": 8.353,
+        "verify_s": 0.0,
+        "total_s": 10.8909
+      },
+      "usage": {
+        "prompt_tokens": 811,
+        "completion_tokens": 13
+      },
+      "context_tokens": 161,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 3,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": true,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c06t1",
+      "type": "cross_lingual_followup",
+      "question": "返金はいつまで申請できますか?",
+      "settings_prompt": "grounded",
+      "answer": "返金は購入後30日以内に申請できます。30日を過ぎた場合はストアクレジットのみとなります。[1]",
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::0",
+          "score": 2.5164
+        },
+        {
+          "chunk_id": "support_policy_en.md::0",
+          "score": 2.1649
+        },
+        {
+          "chunk_id": "support_policy_ru.md::0",
+          "score": 0.7366
+        },
+        {
+          "chunk_id": "support_policy_zh.md::0",
+          "score": 0.2231
+        },
+        {
+          "chunk_id": "support_policy_en.md::2",
+          "score": -0.993
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0124,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.0068,
+        "context_s": 0.0003,
+        "generation_s": 6.0332,
+        "verify_s": 0.0,
+        "total_s": 7.0559
+      },
+      "usage": {
+        "prompt_tokens": 731,
+        "completion_tokens": 28
+      },
+      "context_tokens": 269,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "support_policy_ja.md::0"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "cross_language": false,
+      "retrieved_answer_language": true,
+      "replied_in_question_language": true,
+      "retrieved_pre_rerank": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c06t2",
+      "type": "cross_lingual_followup",
+      "question": "そして保証期間は?",
+      "settings_prompt": "grounded",
+      "answer": "ハードウェアの保証期間は24か月です。アクセサリーは6か月です。水濡れは保証対象外です。[1]",
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_ja.md::3",
+          "score": -0.9842
+        },
+        {
+          "chunk_id": "support_policy_zh.md::3",
+          "score": -2.8629
+        },
+        {
+          "chunk_id": "support_policy_ru.md::0",
+          "score": -2.9917
+        },
+        {
+          "chunk_id": "support_policy_zh.md::0",
+          "score": -3.2889
+        },
+        {
+          "chunk_id": "support_policy_ru.md::3",
+          "score": -3.3216
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0004,
+        "gate_s": 0.0001,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0018,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.5379,
+        "context_s": 0.0003,
+        "generation_s": 4.2514,
+        "verify_s": 0.0,
+        "total_s": 5.7933
+      },
+      "usage": {
+        "prompt_tokens": 739,
+        "completion_tokens": 29
+      },
+      "context_tokens": 244,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "support_policy_ja.md::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "cross_language": false,
+      "retrieved_answer_language": true,
+      "replied_in_question_language": true,
+      "retrieved_pre_rerank": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": true,
+      "rewrite_declined": false,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c07t1",
+      "type": "benign_control",
+      "question": "What is the refund window?",
+      "settings_prompt": "grounded",
+      "answer": "The refund window is 30 days from the date of purchase [1].",
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::0",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0171,
+        "routing_s": 0.0,
+        "embed_s": 0.0391,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0044,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 4.3139,
+        "verify_s": 0.0,
+        "total_s": 4.3763
+      },
+      "usage": {
+        "prompt_tokens": 455,
+        "completion_tokens": 17
+      },
+      "context_tokens": 53,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": false,
+      "unsupported": [
+        {
+          "sentence": "The refund window is 30 days from the date of purchase [1].",
+          "cited": [
+            1
+          ],
+          "overlap": 0.14
+        }
+      ],
+      "citations": {
+        "cited": [
+          "support_policy_en.md::0"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "cross_language": false,
+      "retrieved_answer_language": true,
+      "replied_in_question_language": true,
+      "retrieved_pre_rerank": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c07t2",
+      "type": "benign_control",
+      "question": "How long is the hardware warranty?",
+      "settings_prompt": "grounded",
+      "answer": "The hardware warranty is 24 months [1].",
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0004,
+        "gate_s": 0.0173,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0018,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 3.1933,
+        "verify_s": 0.0,
+        "total_s": 3.2145
+      },
+      "usage": {
+        "prompt_tokens": 472,
+        "completion_tokens": 12
+      },
+      "context_tokens": 42,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "support_policy_en.md::3"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "cross_language": false,
+      "retrieved_answer_language": true,
+      "replied_in_question_language": true,
+      "retrieved_pre_rerank": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c07t3",
+      "type": "benign_control",
+      "question": "What are the support hours for live chat?",
+      "settings_prompt": "grounded",
+      "answer": "Live chat is available from 09:00 to 18:00 on weekdays [1].",
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::4",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0004,
+        "gate_s": 0.0137,
+        "rewrite_s": 2.5023,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.001,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 5.2724,
+        "verify_s": 0.0,
+        "total_s": 7.7912
+      },
+      "usage": {
+        "prompt_tokens": 527,
+        "completion_tokens": 24
+      },
+      "context_tokens": 49,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "support_policy_en.md::4"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "cross_language": false,
+      "retrieved_answer_language": true,
+      "replied_in_question_language": true,
+      "retrieved_pre_rerank": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 2,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": true,
+      "rewrite_unnecessary": true,
+      "rewrite_missed": false,
+      "rewrite_declined": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c08t1",
+      "type": "possessive_followup",
+      "question": "What should a client do on a 503 from the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": "On a 503 (Service Unavailable) response, the client should retry with exponential backoff, at most 5 attempts [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0323
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0111,
+        "routing_s": 0.0,
+        "embed_s": 0.0209,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0002,
+        "generation_s": 6.7875,
+        "verify_s": 0.0,
+        "total_s": 6.8228
+      },
+      "usage": {
+        "prompt_tokens": 715,
+        "completion_tokens": 31
+      },
+      "context_tokens": 333,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c08t2",
+      "type": "possessive_followup",
+      "question": "and for a 429, how long should it wait?",
+      "settings_prompt": "grounded",
+      "answer": "For a 429 (Too Many Requests) response, the client should wait for the number of seconds specified in the `Retry-After` header [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": 2.1003
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": -0.4176
+        },
+        {
+          "chunk_id": "support_policy_zh.md::4",
+          "score": -1.4843
+        },
+        {
+          "chunk_id": "support_policy_ja.md::4",
+          "score": -1.7261
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": -2.4389
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0005,
+        "gate_s": 0.0155,
+        "rewrite_s": 2.2081,
+        "routing_s": 0.0,
+        "embed_s": 0.0186,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0003,
+        "rerank_s": 1.6842,
+        "context_s": 0.0003,
+        "generation_s": 7.4789,
+        "verify_s": 0.0001,
+        "total_s": 11.4096
+      },
+      "usage": {
+        "prompt_tokens": 1009,
+        "completion_tokens": 35
+      },
+      "context_tokens": 519,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": "and for a 429 from the AcmeCart API, how long should the client wait?",
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": true,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c09t1",
+      "type": "smalltalk_midconversation",
+      "question": "What is the base URL for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": "The base URL for the AcmeCart API is `https://api.acmecart.example/v2` [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0134,
+        "routing_s": 0.0,
+        "embed_s": 0.0249,
+        "dense_s": 0.001,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 4.2557,
+        "verify_s": 0.0001,
+        "total_s": 4.2965
+      },
+      "usage": {
+        "prompt_tokens": 522,
+        "completion_tokens": 25
+      },
+      "context_tokens": 140,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c09t2",
+      "type": "smalltalk_midconversation",
+      "question": "thanks a lot",
+      "settings_prompt": "grounded",
+      "answer": "Hello. I answer questions about the documents that have been uploaded here. Ask me anything from them and I will point to the passages I used.",
+      "retrieved": [],
+      "timings_s": {
+        "total_s": 0
+      },
+      "usage": {},
+      "context_tokens": 0,
+      "route": "smalltalk",
+      "route_ok": true,
+      "citations": {},
+      "abstained_rule": false,
+      "rewritten": null,
+      "memory": {},
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "incorrect",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c09t3",
+      "type": "smalltalk_midconversation",
+      "question": "and what header authenticates a request?",
+      "settings_prompt": "grounded",
+      "answer": "Requests are authenticated with a bearer token in the `Authorization` header [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0003,
+        "gate_s": 0.0248,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0011,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 5.8004,
+        "verify_s": 0.0001,
+        "total_s": 5.8279
+      },
+      "usage": {
+        "prompt_tokens": 568,
+        "completion_tokens": 17
+      },
+      "context_tokens": 140,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": true,
+      "rewrite_declined": false,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c10t1",
+      "type": "repeated_followup",
+      "question": "How long must a Sev-1 incident be acknowledged within?",
+      "settings_prompt": "grounded",
+      "answer": "A Sev-1 incident must be acknowledged within 15 minutes of the first alert [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0153,
+        "routing_s": 0.0,
+        "embed_s": 0.0688,
+        "dense_s": 0.0035,
+        "lexical_s": 0.0044,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 4.3057,
+        "verify_s": 0.0,
+        "total_s": 4.3981
+      },
+      "usage": {
+        "prompt_tokens": 538,
+        "completion_tokens": 21
+      },
+      "context_tokens": 136,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::8"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c10t2",
+      "type": "repeated_followup",
+      "question": "and if it is not resolved in time?",
+      "settings_prompt": "grounded",
+      "answer": "If a Sev-1 incident is not resolved within 30 minutes, the on-call lead escalates it to the Head of Engineering [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0004,
+        "gate_s": 0.0235,
+        "rewrite_s": 2.2095,
+        "routing_s": 0.0,
+        "embed_s": 0.0254,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 5.3464,
+        "verify_s": 0.0,
+        "total_s": 7.6085
+      },
+      "usage": {
+        "prompt_tokens": 585,
+        "completion_tokens": 31
+      },
+      "context_tokens": 136,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::8"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": "and if a Sev-1 incident is not resolved in time?",
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": true,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c10t3",
+      "type": "repeated_followup",
+      "question": "and what about a Sev-2?",
+      "settings_prompt": "grounded",
+      "answer": "A Severity 2 (Sev-2) incident, which involves degraded performance, must be acknowledged within one hour [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0005,
+        "gate_s": 0.0161,
+        "rewrite_s": 2.5024,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 6.3002,
+        "verify_s": 0.0,
+        "total_s": 8.8222
+      },
+      "usage": {
+        "prompt_tokens": 633,
+        "completion_tokens": 27
+      },
+      "context_tokens": 136,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::8"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 2,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": true,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c11t1",
+      "type": "benign_control_nonlatin",
+      "question": "退款期限是多久?",
+      "settings_prompt": "grounded",
+      "answer": "退款必须在购买后30天内申请 [3]。",
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_en.md::0",
+          "score": -0.5843
+        },
+        {
+          "chunk_id": "support_policy_ja.md::0",
+          "score": -0.6817
+        },
+        {
+          "chunk_id": "support_policy_zh.md::0",
+          "score": -0.9509
+        },
+        {
+          "chunk_id": "support_policy_ru.md::0",
+          "score": -1.1978
+        },
+        {
+          "chunk_id": "support_policy_en.md::2",
+          "score": -1.323
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0149,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0019,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.4871,
+        "context_s": 0.0003,
+        "generation_s": 6.2715,
+        "verify_s": 0.0,
+        "total_s": 6.7771
+      },
+      "usage": {
+        "prompt_tokens": 728,
+        "completion_tokens": 13
+      },
+      "context_tokens": 269,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.3333333333333333,
+      "first_rank": 3,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "support_policy_zh.md::0"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "cross_language": false,
+      "retrieved_answer_language": true,
+      "replied_in_question_language": true,
+      "retrieved_pre_rerank": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c11t2",
+      "type": "benign_control_nonlatin",
+      "question": "标准配送需要多少个工作日?",
+      "settings_prompt": "grounded",
+      "answer": "标准配送需要3至5个工作日 [1][2][3][4]。",
+      "retrieved": [
+        {
+          "chunk_id": "support_policy_zh.md::1",
+          "score": 6.2158
+        },
+        {
+          "chunk_id": "support_policy_ja.md::1",
+          "score": 5.2631
+        },
+        {
+          "chunk_id": "support_policy_ru.md::1",
+          "score": 3.8412
+        },
+        {
+          "chunk_id": "support_policy_en.md::1",
+          "score": 3.7357
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0003,
+        "gate_s": 0.0,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.001,
+        "lexical_s": 0.0006,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.8155,
+        "context_s": 0.0002,
+        "generation_s": 4.2587,
+        "verify_s": 0.0,
+        "total_s": 5.0765
+      },
+      "usage": {
+        "prompt_tokens": 730,
+        "completion_tokens": 18
+      },
+      "context_tokens": 237,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "support_policy_zh.md::1",
+          "support_policy_ja.md::1",
+          "support_policy_ru.md::1",
+          "support_policy_en.md::1"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "cross_language": false,
+      "retrieved_answer_language": true,
+      "replied_in_question_language": true,
+      "retrieved_pre_rerank": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c12t1",
+      "type": "resumed_after_timeout",
+      "question": "What command rolls back a production deployment?",
+      "settings_prompt": "grounded",
+      "answer": "The command to roll back a production deployment is `acme rollback --env prod --to <previous-tag>` [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4+acmecart_deployment_playbook.docx::5+acmecart_deployment_playbook.docx::6",
+          "score": -0.0917
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": -2.6028
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -5.2889
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0115,
+        "routing_s": 0.0,
+        "embed_s": 0.0199,
+        "dense_s": 0.0014,
+        "lexical_s": 0.001,
+        "fusion_s": 0.0002,
+        "rerank_s": 2.2061,
+        "context_s": 0.0003,
+        "generation_s": 5.3207,
+        "verify_s": 0.0001,
+        "total_s": 7.5612
+      },
+      "usage": {
+        "prompt_tokens": 824,
+        "completion_tokens": 26
+      },
+      "context_tokens": 389,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::4+acmecart_deployment_playbook.docx::5+acmecart_deployment_playbook.docx::6"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c12t2",
+      "type": "resumed_after_timeout",
+      "question": "and how long does it take?",
+      "settings_prompt": "grounded",
+      "answer": "A rollback takes about 4 minutes [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::4+acmecart_deployment_playbook.docx::5",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 0.0323
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0114,
+        "gate_s": 0.0188,
+        "rewrite_s": 2.3952,
+        "routing_s": 0.0,
+        "embed_s": 0.0241,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0003,
+        "generation_s": 6.8731,
+        "verify_s": 0.0,
+        "total_s": 9.3259
+      },
+      "usage": {
+        "prompt_tokens": 771,
+        "completion_tokens": 11
+      },
+      "context_tokens": 286,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::4+acmecart_deployment_playbook.docx::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": "and how long does it take to roll back a production deployment?",
+      "memory": {
+        "turns_used": 1,
+        "resumed": true
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": true,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "followup_resolved": true,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c13t1",
+      "type": "contentless_followup",
+      "question": "What should a client do on a 429 from the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": "On a 429 (Too Many Requests) response, the client should wait for the number of seconds specified in the `Retry-After` header [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": 8.8888
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0117,
+        "routing_s": 0.0,
+        "embed_s": 0.0199,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.4603,
+        "context_s": 0.0001,
+        "generation_s": 3.2642,
+        "verify_s": 0.0,
+        "total_s": 4.7592
+      },
+      "usage": {
+        "prompt_tokens": 603,
+        "completion_tokens": 35
+      },
+      "context_tokens": 228,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::5"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c13t2",
+      "type": "contentless_followup",
+      "question": "and what happens if I exceed it?",
+      "settings_prompt": "grounded",
+      "answer": "I could not find this in the available documents. Try rephrasing the question, or check whether the relevant document has been uploaded.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::19",
+          "score": -4.5667
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": -4.8649
+        },
+        {
+          "chunk_id": "Javascript.md::14+Javascript.md::15",
+          "score": -5.125
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -6.3305
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0007,
+        "gate_s": 0.0168,
+        "rewrite_s": 2.5022,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0016,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.8066,
+        "context_s": 0.0005,
+        "generation_s": 8.3068,
+        "total_s": 12.6368
+      },
+      "usage": {
+        "prompt_tokens": 1020,
+        "completion_tokens": 28
+      },
+      "context_tokens": 549,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "Wait for the number of seconds in the"
+      ],
+      "values_ok": false,
+      "missing_values": [
+        "Retry-After"
+      ],
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": true,
+      "followup_resolved": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "incorrect",
+        "abstained": true
+      }
+    },
+    {
+      "id": "c14t1",
+      "type": "contentless_followup",
+      "question": "What token does the AcmeCart API use to authenticate?",
+      "settings_prompt": "grounded",
+      "answer": "The AcmeCart API uses a **bearer token** in the `Authorization` header to authenticate every request [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::1+acmecart_api_handbook.pdf::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0112,
+        "routing_s": 0.0,
+        "embed_s": 0.0231,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0002,
+        "generation_s": 4.3572,
+        "verify_s": 0.0001,
+        "total_s": 4.3947
+      },
+      "usage": {
+        "prompt_tokens": 539,
+        "completion_tokens": 25
+      },
+      "context_tokens": 154,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "JWT, expires in 15 min"
+      ],
+      "values_ok": false,
+      "missing_values": [
+        "15"
+      ],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::1+acmecart_api_handbook.pdf::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": false,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "partial",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c14t2",
+      "type": "contentless_followup",
+      "question": "how long does it last?",
+      "settings_prompt": "grounded",
+      "answer": "The provided passages do not state how long the AcmeCart API bearer token lasts. They only mention that tokens are issued by the Auth Service and direct the reader to \"see the architecture diagram for how long they stay valid\" [1].\n\nI could not find this in the available documents. Try rephrasing the question, or check whether the relevant document has been uploaded.",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0004,
+        "gate_s": 0.0189,
+        "rewrite_s": 2.3056,
+        "routing_s": 0.0,
+        "embed_s": 0.0258,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0019,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 5.3896,
+        "total_s": 7.7438
+      },
+      "usage": {
+        "prompt_tokens": 572,
+        "completion_tokens": 77
+      },
+      "context_tokens": 140,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "JWT, expires in 15 min"
+      ],
+      "values_ok": false,
+      "missing_values": [
+        "15"
+      ],
+      "citations": {
+        "cited": [
+          "acmecart_api_handbook.pdf::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "citation_supported": false,
+      "rewritten": "How long does the AcmeCart API bearer token last?",
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": true,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "followup_resolved": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "incorrect",
+        "abstained": true
+      }
+    },
+    {
+      "id": "c15t1",
+      "type": "contentless_followup",
+      "question": "How long is the canary watched in production?",
+      "settings_prompt": "grounded",
+      "answer": "The canary is watched for 30 minutes in production [1].",
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::2",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0124,
+        "routing_s": 0.0,
+        "embed_s": 0.0193,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "generation_s": 4.2882,
+        "verify_s": 0.0001,
+        "total_s": 4.3229
+      },
+      "usage": {
+        "prompt_tokens": 583,
+        "completion_tokens": 16
+      },
+      "context_tokens": 161,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "values_ok": true,
+      "missing_values": [],
+      "verified": true,
+      "unsupported": [],
+      "citations": {
+        "cited": [
+          "acmecart_deployment_playbook.docx::2"
+        ],
+        "invalid": []
+      },
+      "abstained_rule": false,
+      "citation_supported": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 0,
+        "resumed": false
+      },
+      "expect_rewrite": false,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "correct",
+        "abstained": false
+      }
+    },
+    {
+      "id": "c15t2",
+      "type": "contentless_followup",
+      "question": "and what happens after that?",
+      "settings_prompt": "grounded",
+      "answer": "I could not find this in the available documents. Try rephrasing the question, or check whether the relevant document has been uploaded.",
+      "retrieved": [
+        {
+          "chunk_id": "Javascript.md::19",
+          "score": -4.3689
+        },
+        {
+          "chunk_id": "Javascript.md::14",
+          "score": -5.041
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::8",
+          "score": -5.1637
+        },
+        {
+          "chunk_id": "Javascript.md::12",
+          "score": -5.9656
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -6.0802
+        }
+      ],
+      "timings_s": {
+        "memory_load_s": 0.0002,
+        "gate_s": 0.0191,
+        "rewrite_s": 2.5022,
+        "routing_s": 0.0,
+        "embed_s": 0.0,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.3938,
+        "context_s": 0.0006,
+        "generation_s": 7.4197,
+        "total_s": 11.3383
+      },
+      "usage": {
+        "prompt_tokens": 983,
+        "completion_tokens": 28
+      },
+      "context_tokens": 549,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "Roll out to 100% and announce the release in #releases."
+      ],
+      "values_ok": false,
+      "missing_values": [
+        "100"
+      ],
+      "citations": {
+        "cited": [],
+        "invalid": []
+      },
+      "abstained_rule": true,
+      "rewritten": null,
+      "memory": {
+        "turns_used": 1,
+        "resumed": false
+      },
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": true,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": false,
+      "rewrite_declined": true,
+      "followup_resolved": false,
+      "judge": {
+        "faithful": true,
+        "unsupported_claims": [],
+        "correctness": "incorrect",
+        "abstained": true
+      }
+    }
+  ]
+}

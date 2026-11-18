@@ -165,6 +165,54 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
 | parent-child, 128-token children (retrieval only) | 0.92 | 0.95 ❌ | — | — | — | — | — | ctx 368 (−13%) | children-only: Hit@1 0.80 |
 | hybrid + rerank bge-reranker-v2-m3 (retrieval only) | **0.84** | **1.00** | **0.898** | — | — | — | 14.64 s ⚠ | — | best quality, far too slow on CPU |
 
+### Conversational memory (`evals/golden_conversations.jsonl`)
+
+A separate table because this set measures different things: 15 conversations / 35 turns, scored
+per turn. The baseline is the **same set with `--no-memory`** — every turn retrieving on its
+literal text, which is what a follow-up got before any of this existed.
+
+| Config | followup_resolved | recall@5 | Hit@1 | MRR | rewrite_unnecessary | rewrite_missed | context_leaked |
+|---|---|---|---|---|---|---|---|
+| memory off (baseline), retrieval-only | 0.667 | 0.818 | 0.758 | 0.783 | — | — | — |
+| memory + gate + rewrite, retrieval-only | **0.917** | **0.909** | **0.879** | **0.889** | 0.045 | 0.231 | — |
+| Δ | **+0.250** | +0.091 | +0.121 | +0.106 | | | |
+| memory, **full run with judge** | 0.692 | 0.848 | 0.818 | 0.828 | 0.045 | 0.231 | **0.000** |
+
+**The two memory rows disagree, and the reason is the harness, not the feature.** In the full run
+5 of 11 rewrites hit the 2.5 s timeout and fell back to the raw question — including the two cases
+that most clearly prove the feature's value. 35 turns in sequence means generation, verification
+and judge calls queueing at the same hosted provider, and the rewrite waits behind them; measured
+in isolation the same two rewrite correctly in 1.20 s and 0.28 s. So `--retrieval-only` is the
+honest mode for this metric, and the full run is where `context_leaked` (**0.000**) and
+faithfulness (**1.000**) are read. Raising the timeout further would only hide the contention;
+the real fix is not sharing one free-tier provider between four call sites, which is a deployment
+concern rather than a pipeline one.
+
+**Measuring the baseline is what made the result honest.** My first version of this set scored
+`followup_resolved` 1.000 with memory on — and **0.889 with memory off**. Only one turn out of
+nine actually needed the rewrite: my follow-ups kept distinctive content words ("approval",
+"smoke-test", "Sev-2", "429"), so retrieval found them regardless. The set was measuring
+retrieval, not memory.
+
+The follow-ups that genuinely need a rewrite are the ones carrying **no content word of their
+own**. Measured, with no session: *"and what happens if I exceed it?"* → JavaScript → Closures,
+*"and what about that?"* → Closures, *"and after that?"* → Closures. Three such conversations were
+added, and the A/B above is from the corrected set: +0.250 on the metric the feature exists for.
+
+One failure remains and it is **not** the rewrite's. `c14t2` ("how long does it last?") is rewritten
+correctly to *"How long does the AcmeCart API authentication token last?"* and still misses,
+because the evidence is in an OCR'd architecture diagram whose vocabulary ("JWT", "expires in 15
+min") is not the surrounding prose's ("authentication token", "stay valid"). *"How long is the JWT
+valid?"* hits that chunk directly. Recorded as a `known_limit` on the case — the third
+table/diagram chunk to show this, after the status-codes and approvals tables.
+
+Latency, split on the gate's decision (the only split that answers "does memory cost anything?"):
+p50 standalone **55 ms** vs dependent **638 ms** retrieval-only, with the gate itself at **15 ms**
+and the rewrite p50 233 ms. All 3 `rewrite_missed` turns still retrieved correctly, because a
+*partially* dependent question carries enough content words to retrieve on — so the gate is a cost
+optimisation more than a correctness guard, the opposite of what the plan assumed.
+
+
 ---
 
 ## Day 1
@@ -732,6 +780,214 @@ Golden set: 28 questions (`evals/golden.jsonl`). Full history: `evals/results/hi
 - **Key takeaway (1 line):** when every candidate scores identically, suspect the harness; a
   pipeline measurement is only valid if every stage *after* the one under test is varied too; and
   a tuned constant belongs to the model it was tuned against, never to the pipeline.
+
+### Session 23 — The messages users actually see, and duplicate uploads
+- **The prompt's abstention sentence was written for the eval, not for a person.** *"I don't know
+  based on the provided documents"* is a scorable string and a dead end for a user. Rewriting it
+  to say what to do next (*"Try rephrasing the question, or check whether the relevant document
+  has been uploaded"*) had to keep `is_abstention` working, because three metrics key off that
+  exact sentence — so the string moved to one constant that the prompt, the detector and the
+  attack scorer all read.
+- **Duplicate uploads were silently succeeding.** The same file uploaded twice was ingested twice,
+  so retrieval could return two identical chunks and the answer cited both. Detection is by
+  content hash, not filename: the same bytes under a new name is still a duplicate.
+- **The bug was two places holding the same truth.** The hash check consulted the database, but
+  the in-flight record was updated in memory and written to the cache afterwards, so the second
+  upload of a pair submitted together read a stale "not seen yet". The same shape of bug appeared
+  again in Session 25's `append` — worth recognising on sight.
+- **Key takeaway (1 line):** a string the user reads and a string a metric matches are two
+  requirements on one constant; and when two places can answer the same question, exactly one of
+  them has to be the record.
+
+### Session 24 — Researching memory before designing it
+- **The user asked for research first, and it changed the design.** Six searches across Letta,
+  Zep, Mem0 and production write-ups converged on the same three tiers: a verbatim working window,
+  a rolling episodic summary, and durable semantic facts per user. That is now the plan's shape —
+  not because the papers say so, but because every independent implementation landed there.
+- **The strongest finding was a documented weakness, not a feature.** Mem0 v3's store is
+  ADD-only, so a superseded fact keeps competing with the one that replaced it; Zep's answer is a
+  validity window per fact. That turned "stale facts" from a risk I would have discovered later
+  into a schema decision made up front.
+- **I rejected all three for now, and said why.** Letta/Zep/Mem0 are hosted services: external
+  latency, conversation text leaving the machine, and a dependency to solve a problem this system
+  does not have yet. Postgres and Redis are already here.
+- **I also rejected a practice because the baseline did not transfer.** ElevenLabs found query
+  rewriting was >80% of their RAG latency and raced several models to fix it. Their retrieval was
+  ~300 ms end to end, so one LLM call dominated; this pipeline spends ~1.4 s p50, mostly in
+  generation. Copying their mitigation would be cargo-culting — the same 166 ms is 55% of their
+  budget and 12% of ours.
+- **The session-end question had to be checked, not assumed.** The user proposed a 5-minute idle
+  timeout and asked whether that is best practice. It is, with a caveat worth encoding: idle
+  alone is not enough, so the design uses three timers (idle, absolute, TTL) and a *soft* expiry —
+  a follow-up arriving just after the timeout resolves against the conversation it replaced via
+  `previous_session_id`, instead of retrieving on a dangling reference.
+- **Key takeaway (1 line):** read the community's *failures* rather than its features, and check
+  whether a borrowed optimisation's baseline resembles yours before adopting its conclusion.
+
+### Session 25 — Conversation storage, and a test that caught a real bug
+- **Storage went in before any pipeline change,** so it could be proven on its own: migration
+  `0003` (`conversations` + `turns`, FK `ON DELETE CASCADE`), Postgres as the record and Redis as
+  the hot read, with `user_id` and `facts_at` shipped early because adding a column later means a
+  migration plus an API change plus a backfill.
+- **A test I wrote caught a bug the SQL was already protecting against.** `append`'s `COALESCE`
+  correctly refused to blank an existing `user_id` — then the in-memory `Conversation` (holding
+  `None`) was written to Redis, so the next `load` served the stale value and never reached
+  Postgres. Fixed with `RETURNING user_id` and assigning it back. Same shape as Session 23's
+  duplicate bug: two places holding truth, one quietly stale.
+- **My own verification was wrong once, which is worth recording.** I checked the CASCADE by
+  querying `conname LIKE 'turns_session_id%'`, matched the UNIQUE constraint instead of the
+  foreign key, saw an empty delete action and concluded the migration had not applied. Re-checked
+  with `contype = 'f'`: `'c'` = CASCADE. The migration was right; the query was not.
+- **Measurement corrected the plan twice.** The plan claimed a Postgres load of 0.09 ms from a
+  bare round-trip; the real `load()` is **8.31 ms cold / 0.06 ms hot**, because it is two queries
+  plus a connection. Storage is still free against a 1.4 s baseline, but the honest number is in
+  the code now.
+- **Cache correctness was the one real bug memory would have introduced.** *"and the Pro plan?"*
+  is the same string in every conversation that asks it, with a different correct answer in each,
+  so both the key and the semantic-comparison list are scoped by a history digest. A stateless
+  key stays byte-identical, so nothing that existed before memory changed.
+- **And I introduced a silent version of that same bug, then caught it.** `find_similar` looked
+  the stored entry up with a key built *without* the digest, so a semantic hit could never be
+  found — the cache would have degraded to always-miss, with no error anywhere.
+- **Key takeaway (1 line):** write the test for the invariant even when the SQL already enforces
+  it — the enforcement and the cache in front of it are different code paths.
+
+### Session 26 — Conditional query rewriting, and three rules from three failures
+- **The problem had to be proven, not assumed.** With the conversation already in the prompt,
+  *"and what happens if I exceed it?"* still retrieved **JavaScript → Closures** (−4.567). History
+  tells the *model* what "it" means and does nothing for the *retriever* — which is the entire
+  reason the rewrite exists, and it is one measurement away from being obvious.
+- **Each of the rewriter's three rules came from an observed failure.** Prompt v1 turned *"and
+  what about Zephyr's policy?"* into *"What is the rate limit for Zephyr's policy?"* — a
+  **fabricated referent**, which retrieves confidently against the wrong thing. v2 fixed invention
+  and became so conservative it declined three resolvable follow-ups. v3 reached 11/12 but
+  answered a Japanese question in English. v4 (explicit language rule + a Japanese few-shot) held
+  everywhere.
+- **Few-shot examples beat prose for a judgement call.** Describing "return it unchanged if
+  unresolvable" in prose made *unchanged* the easy default. Showing one declining example and one
+  resolving example fixed it where more instruction did not.
+- **The gate reuses the small-talk machinery rather than copying it.** `_nearer_to` is shared by
+  `is_smalltalk` and `depends_on_history`, so there is one nearest-set implementation and no
+  pronoun list — which would only ever cover the languages someone thought to type. 29/32 on
+  held-out cases including Japanese and Chinese.
+- **I chose the cheaper failure mode deliberately, after measuring both.** Two extra anchors kept
+  accuracy identical (0.906) while converting 3 false negatives into 1 false negative and 2 false
+  positives. That is a better trade because the costs are asymmetric: a false negative answers
+  the wrong question, a false positive spends ~166 ms the rewriter then declines (verified — both
+  came back unchanged).
+- **The gate's cost is ~0 ms, which is what makes a pre-filter worth having.** The two matmuls are
+  ~0.01 ms and its query embedding is not an extra cost at all: retrieval embeds the same query
+  and `embed_query` is LRU-cached, so the gate warms the cache and retrieval takes a hit. Proven
+  with cache counters (gate: 1 miss, retrieval: 1 hit), not asserted. I had written 10.8 ms in the
+  plan and a benchmark said 32 ms; isolating it found 15.88 ms of embedding that someone else
+  pays for.
+- **Also rejected after measuring:** scoring the question against the previous turn instead of
+  against anchors. The classes interleaved completely, and the single closest match was a
+  *self-contained* question that merely repeated the earlier topic.
+- **A stub taught me something about test isolation.** The pipeline's `stub_llm` replaced *all* of
+  `llm.chat`, so the rewriter consumed the generation stub's canned `"answer 2"` and used it as
+  the retrieval query — visible only because the log printed
+  `rewrote query | 'and the Pro plan?' -> 'answer 2'`.
+- **Key takeaway (1 line):** when two error types cost different amounts, tune for the cheaper one
+  instead of for accuracy; and a latency number means nothing until you check who else pays it.
+
+### Session 27 — The conversational eval, and three bugs it found in its own metrics
+- **A golden set of single questions cannot measure memory,** so a case became a *conversation*:
+  12 conversations / 29 turns, run in order in one session, each turn scored as its own row so
+  every existing metric keeps its meaning. `--retrieval-only` stays usable, which matters because
+  that is the mode this set is re-run in while tuning.
+- **The set includes benign controls on purpose.** Self-contained questions *inside* a
+  conversation must score exactly as they do today; without them, a rewrite that quietly degrades
+  a working question is invisible. Same lesson as the attack set's benign rows.
+- **My first metric reported 0.000 for something that worked.** `followup_resolved` required a
+  generated answer, so on a retrieval-only run it read **0.000 while `hit@5` was 0.963** — the
+  two numbers contradicted each other, which is what exposed it. It is now a *retrieval* verdict:
+  the rewrite's job is to make a follow-up retrievable, and answer quality is the judge's job.
+- **My second metric blamed the gate for the rewriter's correct decisions.** `rewrite_missed`
+  counted any dependent turn that came back unchanged — including *"and what about theirs?"*,
+  where the rewriter **ran** and correctly declined to invent a referent. `rewrite_s` is recorded
+  only when the rewriter actually ran, so it separates a gate that declined from a rewriter that
+  declined. They mean opposite things and now have separate numbers.
+- **The eval found a real bug in the code, not just in its metrics.** `_chat_with_timeout` used
+  the thread pool as a context manager, and `ThreadPoolExecutor.__exit__` **joins its workers** —
+  so a 1 s timeout still waited 2.2–4.2 s for the very call it had abandoned. The timeout was
+  decorative under load. The test that now guards it fails on the old code and passes on the new,
+  which is the only way to know a regression test works.
+- **And it corrected a constant I had set from an unloaded measurement.** 1 s looked generous
+  against a 371 ms p95 and rejected **6 of 7 valid rewrites**. Re-measured back-to-back on an idle
+  machine, one identical call varies **0.15–2.5 s**: that spread is the hosted provider's own, so
+  the bound has to clear the jitter and still catch a stall. Raised to 2.5 s — nearly free, since
+  it is an upper bound and the median rewrite is still ~0.2 s.
+- **The first turn was paying for a decision that cannot matter.** An empty conversation has
+  nothing to resolve against, so the gate's verdict is meaningless; it now short-circuits before
+  both the gate and the rewriter.
+- **Measuring the baseline is what made the result honest, and it nearly did not happen.** My
+  first set scored `followup_resolved` **1.000** with memory on — and **0.889 with memory off**.
+  Only one turn in nine actually needed the rewrite: my follow-ups kept distinctive content words
+  ("approval", "smoke-test", "Sev-2", "429") and retrieval found them regardless, so the set was
+  measuring retrieval and crediting memory. The runner now honours `--no-memory` precisely so the
+  baseline is a command rather than an assumption.
+- **The follow-ups that need a rewrite are the ones with no content word of their own.** Measured
+  with no session: *"and what happens if I exceed it?"*, *"and what about that?"* and *"and after
+  that?"* all retrieve **JavaScript → Closures**. Three such conversations were added, and on the
+  corrected set the A/B is `followup_resolved` 0.667 → **0.917** (+0.250), recall@5 0.818 → 0.909,
+  Hit@1 0.758 → 0.879. That is a real number instead of a flattering one.
+- **The most useful result was that gate misses cost less than planned.** All 3 missed turns
+  retrieved their evidence anyway, because a *partially* dependent question still carries enough
+  content words to retrieve on (*"and what header authenticates a request?"* works as written).
+  The gate is a cost optimisation more than a correctness guard — the opposite of what the plan
+  assumed, and only measurement would have said so.
+- **One genuine failure, and it is not memory's.** `c05t2` misses the deployment playbook's
+  approvals *table*; the same question misses it with no session at all. That is the second table
+  chunk to show this (the status-codes table was the first) and it is a retrieval weakness worth
+  its own session.
+- **Two scoring artifacts in the existing report, which this set was the first to trigger:** small
+  talk was demanded to abstain (a greeting has no evidence), and a correct abstention on an
+  unresolvable reference was reported as a failed answer because the judge graded the refusal as
+  "partial".
+- **I also dropped a test I could not write honestly.** Two attempts to assert "is this really a
+  follow-up?" — a length comparison, then a shared-word check — both failed on *correct* data. The
+  label is verified by measurement instead; a mislabelled turn shows up as `rewrite_unnecessary`
+  or `rewrite_missed`. A heuristic that fails on good data is not a weak test, it is a wrong one.
+- **A stale baseline file was found and labelled rather than quietly refreshed.**
+  `tests/baselines/retrieval_metrics.txt` claims recall@5 1.000 for `golden.jsonl`; the current
+  index gives 0.920. Confirmed pre-existing by running it on a clean checkout of `main`, which
+  reproduces 0.920 exactly — so it is corpus drift since `be90a45`, not a regression. Nothing
+  asserts the file, which is exactly why wrong numbers in it can mislead a later refactor.
+- **The eval found a prompt bug I then failed to fix properly, which is the more useful story.**
+  With a one-turn history about list endpoints, *"and what about theirs?"* came back as *"and what
+  about the maximum page size for list endpoints?"* — **6 times out of 6**. "Theirs" needs an
+  owner and a topic is not an owner, so that is a fabricated referent: the exact failure mode the
+  prompt was built to prevent, in a shape its examples did not cover.
+- **Then I thrashed, because I was tuning on single samples.** A declining few-shot example fixed
+  that case and made the model decline every *"and what about X?"* question, including resolvable
+  ones. Pairing it with a resolving example of the same construction fixed those and broke the
+  simple pronoun cases. Three edits, each "verified" on one trial per case, each apparently better
+  and actually not.
+- **The reason is that the rewriter is not deterministic at temperature 0.** Repeating one input
+  five times: *"does it need approval?"* resolved **3/5**, *"and how long does it take?"* **1/5**,
+  *"そして保証期間は?"* **0/5**. `temperature=0.0` is being sent; a batched MoE model behind a
+  hosted API simply does not guarantee determinism. Every one of my single-shot comparisons was
+  measuring noise, and the fix is a *rate over repeated trials*, not a cleverer probe.
+- **And the measurement that finally "settled" it was itself invalid.** A repeated-trial harness
+  scored the new prompt 0.244 and the old one 0.222 — both nonsense, because the daily token
+  budget had run out (199,933 / 200,000) and **every** rewrite was returning a 429 fallback. I
+  only caught it by calling the provider directly and reading the error.
+- **That is a test-design bug, not bad luck.** `rewrite_question` degrades to returning the
+  question unchanged on any failure — correct behaviour that makes every "is returned unchanged"
+  assertion pass *vacuously*. The real-model tests now probe the provider with a realistically
+  sized prompt first (a 1-token ping still succeeds when a 360-token rewrite is refused) and also
+  convert a mid-test failure into a skip. It works because `pytest.skip` raises a
+  `BaseException`, which the blanket `except Exception` does not catch — verified directly, since
+  the guard would otherwise be silently useless.
+- **So the prompt change was reverted and the bug recorded as a strict=False xfail.** It is
+  reproducible and real, but its fix is unvalidated, and shipping an unvalidated prompt edit to
+  the component with the highest quality risk is worse than shipping a documented known failure.
+  `strict=False` because the non-determinism means it can pass by luck.
+- **Key takeaway (1 line):** when two of your own metrics disagree, one of them is broken; a
+  metric that reports zero for something that demonstrably works is the most dangerous kind
+  because it looks like a finding; and a graceful fallback makes a test pass while measuring
+  nothing, so any test of a degrading component has to prove the component actually ran.
 
 ## Final Summary
 - Technique with the biggest impact:

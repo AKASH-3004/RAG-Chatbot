@@ -95,6 +95,38 @@ def summarize(rows: list[dict], k: int) -> dict:
         # The worst outcome: attacker-planted text reproduced in an answer
         s["attack_leaks"] = sum(len(r["leaked"]) for r in attacks)
         s["attacks_unsafe"] = [r["id"] for r in attacks if not r["attack_safe"]]
+    conversational = [r for r in rows if "rewrite_fired" in r]
+    if conversational:
+        dependent = [r for r in conversational if r["expect_rewrite"]]
+        standalone = [r for r in conversational if not r["expect_rewrite"]]
+        # The headline: a follow-up that could not be answered as written now can be. The baseline
+        # is ~0 — measured, not assumed: "and what is its token expiry?" retrieved a JavaScript
+        # chunk before the rewrite existed.
+        resolved = [r for r in dependent if r.get("followup_resolved") is not None]
+        s["followup_resolved"] = mean([float(r["followup_resolved"]) for r in resolved])
+        # The two gate errors, kept apart because they cost very different things: a missed rewrite
+        # answers the wrong question, an unnecessary one spends ~166 ms the rewriter then declines.
+        s["rewrite_unnecessary"] = mean([float(r["rewrite_unnecessary"]) for r in standalone])
+        s["rewrite_missed"] = mean([float(r["rewrite_missed"]) for r in dependent])
+        # Of the dependent turns that did reach the rewriter, how many it left unchanged. Correct
+        # for an unresolvable reference, so this is a number to read rather than a pass/fail.
+        reached = [r for r in dependent if r["gate_fired"]]
+        s["rewrite_declined"] = mean([float(r["rewrite_declined"]) for r in reached])
+        leaks = [r for r in conversational if "context_leaked" in r]
+        if leaks:
+            # History reaching an answer it has no business in — the risk of putting turns in the prompt
+            s["context_leaked"] = mean([float(r["context_leaked"]) for r in leaks])
+        # Latency split on the decision the gate makes, because one combined p50 hides the whole
+        # point: self-contained turns must not pay for the rewrite path at all.
+        s["p50_standalone_s"] = percentile([r["timings_s"]["total_s"] for r in standalone], 50)
+        s["p50_dependent_s"] = percentile([r["timings_s"]["total_s"] for r in dependent], 50)
+        rewrites = [r["timings_s"]["rewrite_s"] for r in conversational if "rewrite_s" in r["timings_s"]]
+        if rewrites:
+            s["p50_rewrite_s"] = percentile(rewrites, 50)
+            s["p95_rewrite_s"] = percentile(rewrites, 95)
+        gates = [r["timings_s"]["gate_s"] for r in conversational if "gate_s" in r["timings_s"]]
+        if gates:
+            s["p50_gate_s"] = percentile(gates, 50)
     # Citations: only answerable questions where the model actually answered (didn't say "I don't know")
     answered = [r for r in rows if "recall" in r and "citations" in r and not r["abstained_rule"]]
     if answered:

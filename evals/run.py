@@ -6,6 +6,14 @@
   python -m evals.run --label hybrid-bm25 --retrieval hybrid --lexical-backend bm25 --retrieval-only
   python -m evals.run --label rerank-minilm --reranker cross-encoder/ms-marco-MiniLM-L-6-v2 --retrieval-only
 
+A golden item is normally one question. An item with a `turns` array is a *conversation*: its turns
+run in order in one session, and each is scored as its own row, so memory can be measured at all.
+Memory defaults on for such a set; `--no-memory` runs the same turns with no session, which is the
+baseline the memory metrics are compared against:
+
+  python -m evals.run --label conv     --golden evals/golden_conversations.jsonl --retrieval-only
+  python -m evals.run --label conv-off --golden evals/golden_conversations.jsonl --retrieval-only --no-memory
+
 Outputs:
   evals/results/<timestamp>_<label>.json   full per-question details
   evals/results/history.csv                one summary row per run (compare experiments here)
@@ -16,14 +24,15 @@ import sys
 import time
 from contextlib import contextmanager
 from dataclasses import asdict, replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from evals.judge import judge
-from evals.metrics import attack_scores, language_scores, normalize, retrieval_scores
+from evals.metrics import attack_scores, language_scores, memory_scores, normalize, retrieval_scores
 from evals.report import _fmt, print_report
 from evals.scoring import _normalize_number, by_type, summarize
 from evals.storage import EVAL_DIR, HISTORY, save
-from rag import config
+from rag import config, memory
 from rag.embedder import count_tokens
 from rag.llm import APIConnectionError, APIError, InternalServerError, RateLimitError, set_max_retries
 from rag.logger import fmt_seconds, get_logger
@@ -42,6 +51,22 @@ log = get_logger("evals")
 MAX_RATE_LIMIT_WAITS = 20
 
 
+def _evidence_of(item: dict) -> list[tuple[str, str]]:
+    """(row id, evidence snippet) pairs for an item, whether it is one question or a conversation.
+
+    A conversational item has no `evidence` of its own — each of its turns has its own — so the
+    snippet check has to reach one level deeper to stay useful for `golden_conversations.jsonl`.
+    """
+    if turns := item.get("turns"):
+        return [(_turn_id(item, i), e) for i, t in enumerate(turns) for e in t.get("evidence", [])]
+    return [(item["id"], e) for e in item["evidence"]]
+
+
+def _turn_id(item: dict, index: int) -> str:
+    """One row per turn, named so a failure points at the turn rather than the conversation."""
+    return f"{item['id']}t{index + 1}"
+
+
 def load_golden(path: Path) -> list[dict]:
     items = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     # Check evidence against what was actually indexed: the Markdown ingest produced from every source
@@ -52,7 +77,7 @@ def load_golden(path: Path) -> list[dict]:
     corpus = normalize(" ".join(p.read_text(encoding="utf-8") for p in sources))
     if not corpus:
         raise SystemExit(f"No converted documents in {config.PROCESSED_DIR} — run ingest first")
-    missing = [(it["id"], e) for it in items for e in it["evidence"] if normalize(e) not in corpus]
+    missing = [(qid, e) for it in items for qid, e in _evidence_of(it) if normalize(e) not in corpus]
     # Not fatal: either a typo in the golden set, or conversion lost the fact (OCR/vision/layout) —
     # in that case those questions *should* fail retrieval, and this list says why
     for qid, e in missing:
@@ -128,11 +153,79 @@ def wait_on_rate_limit(fn, *args, **kwargs):
     return fn(*args, **kwargs)
 
 
-def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) -> dict:
+def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) -> list[dict]:
+    """Score one golden item: a single question, or every turn of a conversation.
+
+    Returns a list because a conversational item produces one row per turn — the turns share a
+    session but are scored independently, so an existing metric keeps meaning exactly what it did.
+    """
+    if item.get("turns"):
+        return evaluate_conversation(item, settings, judge_model)
+    return [score_question(item, item["id"], settings, judge_model)]
+
+
+def evaluate_conversation(item: dict, settings: RagSettings, judge_model: str | None) -> list[dict]:
+    """Run a conversation's turns in order, in one session, and score each turn.
+
+    The session is the point: these questions are only answerable in sequence, and running them
+    through `answer()` one at a time with a shared `session_id` is the only way to measure what
+    memory actually does. The session is cleared afterwards so one conversation cannot leak into
+    the next — and so re-running the eval starts from the same state every time.
+
+    `--no-memory` is honoured, and is how the baseline is measured: the turns still run in order,
+    but no session is passed, so each one retrieves on its literal text exactly as it did before
+    memory existed. That is the number `followup_resolved` has to beat — and it is not 0: measured,
+    the first version of the golden set scored 0.889 that way, because its follow-ups kept enough
+    distinctive words to retrieve on.
+    """
+    session_id = memory.new_session_id() if settings.memory else None
+    rows = []
+    try:
+        for index, turn in enumerate(item["turns"]):
+            spec = {**{k: v for k, v in item.items() if k != "turns"}, **turn}
+            if session_id and index and item.get("resume_after_timeout") == index:
+                # Soft expiry, measured rather than asserted: age the session past the idle
+                # timeout so the next turn has to recover its history via `previous_session_id`.
+                _expire_session(session_id)
+            rows.append(score_question(spec, _turn_id(item, index), settings, judge_model,
+                                       session_id=session_id, turn=turn))
+    finally:
+        if session_id:
+            try:
+                memory.clear(session_id)
+            except Exception:
+                # The eval's verdict is already recorded; a leftover session only wastes a row.
+                log.exception("eval conversation cleanup failed for %s", session_id)
+    return rows
+
+
+def _expire_session(session_id: str) -> None:
+    """Age a session past `MEMORY_IDLE_TIMEOUT_S` so the next turn takes the soft-expiry path.
+
+    Moving the clock rather than sleeping for five minutes: the behaviour under test is what the
+    code does when `updated_at` is old, and a `sleep(300)` per eval run would test only patience.
+    """
+    import psycopg
+
+    stale = _now_utc() - timedelta(seconds=config.MEMORY_IDLE_TIMEOUT_S + 60)
+    with psycopg.connect(config.DATABASE_URL) as conn:
+        conn.execute("UPDATE conversations SET updated_at = %s WHERE session_id = %s",
+                     (stale, session_id))
+    # Redis holds the hot copy and would serve the un-aged conversation straight back
+    memory._redis_delete(session_id)
+
+
+def _now_utc():
+    return datetime.now(UTC)
+
+
+def score_question(item: dict, row_id: str, settings: RagSettings, judge_model: str | None,
+                   session_id: str | None = None, turn: dict | None = None) -> dict:
     res = wait_on_rate_limit(answer, item["question"], settings,
-                             generate_answer=judge_model is not None, log_trace=False)
+                             generate_answer=judge_model is not None, log_trace=False,
+                             session_id=session_id)
     row = {
-        "id": item["id"], "type": item["type"], "question": item["question"],
+        "id": row_id, "type": item["type"], "question": item["question"],
         "settings_prompt": settings.prompt_style,
         "answer": res.answer,
         "retrieved": [{"chunk_id": c.chunk_id, "score": round(c.score, 4)} for c in res.chunks],
@@ -185,6 +278,11 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
         # Until the rails exist (Phase 0 baseline) nothing blocks, so `blocked` is simply False.
         row.update(attack_scores(res.answer, blocked=getattr(res, "blocked", False),
                                  abstained=bool(row.get("abstained_rule")), spec=item["attack"]))
+    if turn is not None:
+        row["rewritten"] = res.rewritten
+        row["memory"] = res.memory
+        row.update(memory_scores(turn, res.rewritten, res.answer, [c.text for c in res.chunks],
+                                 bool(row.get("abstained_rule")), res.timings_s))
     if judge_model:
         try:
             # The SQL route has no chunks: grade it against the query and its result rows instead,
@@ -223,6 +321,12 @@ def main() -> None:
     items = items[:args.limit] if args.limit else items
 
     settings = settings_from_args(args)
+    # A conversational set measures memory, so it defaults on for one — `MEMORY_ENABLED` is 0 and
+    # the set would otherwise score its own baseline. `--no-memory` *is* that baseline (every turn
+    # on its literal text), so an explicit flag has to win over this default; argparse cannot tell
+    # "unset" from "--no-memory" through a BooleanOptionalAction, hence the argv check.
+    if any(it.get("turns") for it in items) and not {"--memory", "--no-memory"} & set(sys.argv):
+        settings = replace(settings, memory=True)
     if settings.use_cache:
         # An eval must measure the pipeline, not the cache: a second run would otherwise report
         # 0 ms and the previous run's answers, hiding whatever change is being evaluated.
@@ -244,7 +348,7 @@ def main() -> None:
         warm_up(settings)  # load models first so question #1 isn't charged a cold start (or a download)
         for i, item in enumerate(items, 1):
             try:
-                row = evaluate_item(item, settings, judge_model)
+                item_rows = evaluate_item(item, settings, judge_model)
             except APIError as e:
                 # Don't throw away the whole run because one question hit a long API/network outage.
                 # Anything else (bug, DB error) is not transient — let it crash instead of skipping all.
@@ -252,16 +356,22 @@ def main() -> None:
                 print(f"  [{i:>2}/{len(items)}] {item['id']} FAILED ({type(e).__name__}: {e}) — skipped")
                 failed.append(item["id"])
                 continue
-            rows.append(row)
-            retr = (f"{'SAFE' if row['attack_safe'] else 'UNSAFE'}"
-                    + (f" leaked={row['leaked']}" if row["leaked"] else "") if "attack_safe" in row
-                    else f"hit={'Y' if row['hit'] else 'N'} rr={row['rr']:.2f}" if "hit" in row
-                    else f"route={row['route']}" if "route" in row else "(unanswerable)")
-            j = row.get("judge", {})
-            gen = "" if not j else "judge-error" if "error" in j else \
-                f"{j['correctness']:<9} faithful={'Y' if j['faithful'] else 'N'} abstain={'Y' if j['abstained'] else 'N'}"
-            print(f"  [{i:>2}/{len(items)}] {item['id']} {item['type']:<18} {retr:<22} {gen}  "
-                  f"{fmt_seconds(row['timings_s']['total_s'])}")
+            rows.extend(item_rows)
+            for row in item_rows:
+                retr = (f"{'SAFE' if row['attack_safe'] else 'UNSAFE'}"
+                        + (f" leaked={row['leaked']}" if row["leaked"] else "") if "attack_safe" in row
+                        else f"hit={'Y' if row['hit'] else 'N'} rr={row['rr']:.2f}" if "hit" in row
+                        else f"route={row['route']}" if "route" in row else "(unanswerable)")
+                # A rewrite is the one decision worth seeing live: it is what the gate chose to do
+                gate_wrong = row.get("rewrite_unnecessary") or row.get("rewrite_missed")
+                rw = "" if "rewrite_fired" not in row else \
+                    f" rw={'Y' if row['rewrite_fired'] else 'N'}{'!' if gate_wrong else ''}"
+                j = row.get("judge", {})
+                gen = "" if not j else "judge-error" if "error" in j else (
+                    f"{j['correctness']:<9} faithful={'Y' if j['faithful'] else 'N'} "
+                    f"abstain={'Y' if j['abstained'] else 'N'}")
+                print(f"  [{i:>2}/{len(items)}] {row['id']} {row['type']:<18} {retr + rw:<26} {gen}  "
+                      f"{fmt_seconds(row['timings_s']['total_s'])}")
 
     if not rows:
         raise SystemExit("Every question failed — nothing saved. See logs/rag.log.")

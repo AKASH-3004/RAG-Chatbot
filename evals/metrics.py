@@ -222,3 +222,62 @@ def language_scores(item: dict, answer: str | None, chunk_texts: list[str]) -> d
     if replied is not None:
         scores["replied_in_question_language"] = replied
     return scores
+
+
+def memory_scores(turn: dict, result_rewritten: str | None, answer: str | None,
+                  chunk_texts: list[str], abstained: bool, timings: dict) -> dict:
+    """Conversational metrics for one turn of a conversation.
+
+    The retrieval metrics above already say whether the evidence was found; what they cannot see is
+    *why* a follow-up found it. A follow-up like "and what is its token expiry?" retrieves nothing
+    useful as written — measured: it returned a JavaScript closures chunk — so `followup_resolved`
+    is the metric the whole rewrite exists to move.
+
+    `expect_rewrite` on a turn is the label. It is deliberately separate from whether the answer was
+    right: a rewrite that fires on a self-contained question is a documented failure mode even when
+    the answer survives it, because it spends an LLM call and risks distorting a working query.
+
+    The gate and the rewriter are scored apart, because a question can come back unchanged from
+    either and they mean opposite things: the gate declining a dependent question is the expensive
+    error, while the *rewriter* declining one is often correct — "and what about theirs?" has no
+    referent to resolve, and returning it unchanged is the designed behaviour. `rewrite_s` in the
+    timings is what separates them: it is recorded only when the rewriter actually ran.
+    """
+    expected = turn.get("expect_rewrite")
+    if expected is None:
+        return {}
+    fired = result_rewritten is not None
+    gate_fired = "rewrite_s" in timings
+    scores = {
+        "expect_rewrite": expected,
+        "rewrite_fired": fired,
+        "gate_fired": gate_fired,
+        # The failure the gate exists to prevent: an LLM call spent on a question that needed none
+        "rewrite_unnecessary": gate_fired and not expected,
+        # The expensive error: a dependent question never reached the rewriter, so retrieval ran on
+        # a dangling reference. Scored on the *gate*, not on whether the text changed.
+        "rewrite_missed": expected and not gate_fired,
+        # The rewriter ran and chose to return the question unchanged. Correct for an unresolvable
+        # reference, a quiet failure otherwise — so it is reported, not folded into a pass/fail.
+        "rewrite_declined": gate_fired and not fired,
+    }
+    if expected:
+        # "Resolved" is a *retrieval* verdict, deliberately: the rewrite's whole job is to make a
+        # follow-up retrievable, and scoring it on the generated answer made the metric read 0.000
+        # on a retrieval-only run where retrieval had in fact succeeded. Answer quality is the
+        # judge's job, and `--retrieval-only` is the mode this set will be re-run in most often.
+        if turn.get("expect_abstain"):
+            # An unresolvable reference has no evidence to find. The correct outcome is to refuse,
+            # which only a generating run can show — so it is None rather than False without one.
+            scores["expect_abstain"] = True
+            scores["followup_resolved"] = abstained if answer else None
+        elif turn.get("evidence"):
+            scores["followup_resolved"] = retrieval_scores(chunk_texts, turn["evidence"])["hit"]
+    if turn.get("no_leak") is not None and answer:
+        # After a topic switch the earlier topic must not appear. Checked on the answer rather than
+        # the retrieved chunks: history reaching retrieval is a bug, but history reaching the
+        # *answer* is the one the user sees.
+        leaked = [w for w in turn["no_leak"] if w.lower() in answer.lower()]
+        scores["context_leaked"] = bool(leaked)
+        scores["leaked_topic"] = leaked
+    return scores

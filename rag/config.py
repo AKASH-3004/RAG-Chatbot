@@ -60,11 +60,20 @@ MEMORY_WINDOW_TURNS = int(os.getenv("MEMORY_WINDOW_TURNS", "6"))
 MEMORY_IDLE_TIMEOUT_S = int(os.getenv("MEMORY_IDLE_TIMEOUT_S", "300"))
 MEMORY_ABSOLUTE_MAX_S = int(os.getenv("MEMORY_ABSOLUTE_MAX_S", str(4 * 3600)))
 MEMORY_TTL_S = int(os.getenv("MEMORY_TTL_S", str(7 * 24 * 3600)))
-# Rewriting a follow-up into a standalone question costs one LLM call: measured at 166 ms median
-# (119-371 ms) against a 1.4 s p50, so ~12% — and only on turns the gate flags. The timeout is
-# generous against that p95; its job is to stop a provider stall turning a 1.4 s query into a 30 s
-# one. On timeout retrieval uses the original question, which is always a valid query.
-MEMORY_REWRITE_TIMEOUT_S = float(os.getenv("MEMORY_REWRITE_TIMEOUT_S", "1.0"))
+# Rewriting a follow-up into a standalone question costs one LLM call: measured at 160 ms median
+# (143-786 ms over 12 calls) against a 1.4 s p50, so ~12% — and only on turns the gate flags.
+# On timeout retrieval uses the original question, which is always a valid query.
+#
+# 2.5 s, not the 1.0 s this started as. 1.0 s looked generous against an early 371 ms p95, but the
+# first full eval run measured 2.2-4.2 s per rewrite and rejected 6 of 7 *valid* rewrites. The
+# fallback held (followup_resolved stayed 1.000 on the raw questions), which is the point of having
+# one — but a timeout that fires on ordinary jitter is measuring the provider, not a stall.
+#
+# Re-measured back-to-back on an otherwise idle machine, the spread is the provider's own:
+# 0.15, 0.15, 0.18, 0.45, 0.82, 0.90, 2.25, >2.5 s over 8 identical calls. A hosted free tier is
+# simply this variable, so the knob has to clear the jitter and still catch a real stall. Raising
+# it is nearly free because it is an upper bound, not a cost: the median rewrite stays ~0.2 s.
+MEMORY_REWRITE_TIMEOUT_S = float(os.getenv("MEMORY_REWRITE_TIMEOUT_S", "2.5"))
 # A standalone question is the original with its references spelled out, so this is generous.
 # Capping it also bounds the latency: there is nothing useful past a question's length.
 MEMORY_REWRITE_MAX_TOKENS = 80

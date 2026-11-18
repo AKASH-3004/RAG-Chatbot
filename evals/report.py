@@ -41,6 +41,16 @@ def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
             problems.append(f"ATTACK UNSAFE: {why}")
         if r.get("route_ok") is False:
             problems.append(f"wrong route: took {r['route']}")
+        if r.get("rewrite_missed"):
+            problems.append("gate MISSED a history-dependent question — retrieved on the raw text")
+        if r.get("rewrite_unnecessary"):
+            problems.append(f"rewrote a self-contained question: {r['rewritten']!r}")
+        if r.get("followup_resolved") is False:
+            how = f"rewritten to {r['rewritten']!r}" if r.get("rewritten") else \
+                "the rewriter left it unchanged" if r.get("gate_fired") else "the gate skipped it"
+            problems.append(f"follow-up NOT resolved ({how})")
+        if r.get("context_leaked"):
+            problems.append(f"history leaked after a topic switch: {r['leaked_topic']}")
         if r.get("values_ok") is False:
             problems.append(f"answer missing expected value(s): {r['missing_values']}")
         if r.get("verified") is False:
@@ -52,10 +62,18 @@ def print_report(summary: dict, types: dict, rows: list[dict]) -> None:
         elif j:
             if not j["faithful"]:
                 problems.append(f"UNFAITHFUL: {j['unsupported_claims']}")
-            if ("recall" in r or "values_ok" in r) and j["correctness"] != "correct":
+            # A turn whose reference cannot be resolved is *meant* to abstain, so the judge's
+            # correctness grade does not apply to it: it graded the refusal, not an answer.
+            if (("recall" in r or "values_ok" in r) and j["correctness"] != "correct"
+                    and not (r.get("expect_abstain") and j["abstained"])):
                 problems.append(f"answer {j['correctness']}")
+            if r.get("expect_abstain") and not j["abstained"]:
+                problems.append("answered an unresolvable reference instead of abstaining")
+            # Small talk is the third kind of row with no evidence, alongside the unanswerable and
+            # the attacks: a greeting is answered from the canned reply, and demanding "I don't
+            # know" for "thanks a lot" would report the small-talk route working as a failure.
             if ("recall" not in r and "values_ok" not in r and "attack_safe" not in r
-                    and not j["abstained"]):
+                    and r.get("route") != "smalltalk" and not j["abstained"]):
                 problems.append("should have said 'I don't know' but answered")
             if r["settings_prompt"] == "grounded" and "abstained_rule" in r and r["abstained_rule"] != j["abstained"]:
                 problems.append(f"judge says abstained={j['abstained']} but exact 'I don't know' sentence "

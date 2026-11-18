@@ -115,7 +115,9 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
 - `rag/http.py` — the HTTP response contract (success/error envelopes, request ids, handlers).
 - `rag/tasks.py` — Celery tasks for ingestion (upload and bulk-URL jobs).
 - `app.py` — Streamlit testing UI · `api.py` — FastAPI (Swagger at `/docs`) · `ask.py` — CLI.
-- `evals/` — `run` (the loop), `scoring` (metrics), `report` (terminal output), `storage`
-  (JSON + history.csv), `judge`, `metrics`, golden sets, `corpora/` + `attacks/` (documents a
-  golden set needs indexed, loaded by `temporary_corpus`) · `migrations/` — Alembic.
+- `evals/` — `run` (the loop; an item with `turns` is a *conversation*, run in order in one
+  session by `evaluate_conversation`), `scoring` (metrics), `report` (terminal output), `storage`
+  (JSON + history.csv), `judge`, `metrics` (incl. `memory_scores` — `followup_resolved`,
+  `rewrite_missed` vs `rewrite_declined`, `context_leaked`), golden sets, `corpora/` + `attacks/`
+  (documents a golden set needs indexed, loaded by `temporary_corpus`) · `migrations/` — Alembic.
 - `tests/` — characterization tests + `baselines/` to diff evals against after refactoring.

@@ -1,3 +1,13 @@
+# Retrieval baselines, captured at be90a45 ("Latency: cache query embeddings, ...").
+#
+# STALE as of 2026-11-18: re-measured on the current index, golden.jsonl gives recall@5 0.920 /
+# hit@1 0.840 / mrr 0.873 and golden_docs gives 1.000 / 1.000 / 1.000. The difference is the
+# corpus and ingest changes since be90a45, not a regression — verified by running golden.jsonl on
+# a clean checkout of main, which reproduces 0.920 exactly.
+#
+# Nothing asserts this file, so it is a reference for diffing a refactor, not a gate. Re-capture it
+# in the same commit as any deliberate retrieval change, and note the commit here.
+
 golden   recall@5               1.000
 golden   hit@1                  0.960
 golden   hit@3                  1.000
