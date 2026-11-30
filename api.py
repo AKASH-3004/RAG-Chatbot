@@ -11,7 +11,7 @@ import re
 import sys
 import uuid
 from contextlib import asynccontextmanager
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from pathlib import Path
 from typing import Literal
 
@@ -19,7 +19,7 @@ from celery.result import AsyncResult
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, HttpUrl, create_model, model_validator
 
-from rag import cache, config, http
+from rag import cache, config, http, memory
 from rag.embedder import embed_cache_info
 from rag.http import ErrorResponse, Meta
 from rag.ingest import IngestOptions, build_index, remove_documents
@@ -48,10 +48,29 @@ class Envelope[DataT](BaseModel):
     meta: Meta
 
 
+# Session and user ids become database keys and a Redis key, so they are constrained here rather
+# than trusted: the pattern matches `memory.valid_session_id`, and the length matches the column.
+_ID_PATTERN = r"^[A-Za-z0-9_-]+$"
+_ID_MAX = 128
+
+
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, description="The user's question.",
                           examples=["Does the spread operator create a deep copy?"])
     settings: SettingsOverride | None = Field(None, description="Optional per-request overrides.")
+    session_id: str | None = Field(
+        None, min_length=1, max_length=_ID_MAX, pattern=_ID_PATTERN,
+        description="Continue a conversation: earlier turns are loaded, a follow-up is resolved "
+                    "against them, and this turn is recorded. Omit it on the first request and "
+                    "use the `session_id` the response returns. An unknown id starts a fresh "
+                    "conversation rather than failing, so a client that lost its id keeps working.",
+        examples=["3f2a9c1d4e5b6a7c8d9e0f1a2b3c4d5e"])
+    user_id: str | None = Field(
+        None, min_length=1, max_length=_ID_MAX, pattern=_ID_PATTERN,
+        description="Who is asking. Stored with the conversation for Phase 2 per-user facts; "
+                    "nothing reads it yet. **There is no authentication**, so this is whatever "
+                    "the caller claims — do not treat it as an identity.",
+        examples=["akash"])
 
 
 class ChunkOut(BaseModel):
@@ -75,6 +94,31 @@ class AskResponse(BaseModel):
                                               "context, generation, total.")
     usage: dict = Field(..., description="LLM token usage.")
     settings: dict = Field(..., description="Effective settings after applying overrides.")
+    session_id: str | None = Field(
+        None, description="The conversation this turn belongs to; send it back to continue. Null "
+                          "when memory is off. It may differ from the id you sent: an idle session "
+                          "is rolled over to a new one, and `memory.resumed` says so.")
+    rewritten: str | None = Field(
+        None, description="The standalone question retrieval actually ran, set **only** when it "
+                          "differed from what the user typed. `answer` still answers their "
+                          "question — this is here so a bad rewrite is visible rather than silent.")
+    memory: dict = Field(default_factory=dict,
+                         description="{'turns_used': how many earlier turns reached the prompt, "
+                                     "'resumed': whether this id was rolled over after going idle}.")
+
+
+class TurnOut(BaseModel):
+    turn_index: int = Field(..., description="0-based position in the conversation.")
+    question: str = Field(..., description="What the user typed.")
+    answer: str | None = Field(..., description="The answer given, or null if generation was skipped.")
+    rewritten: str | None = Field(..., description="The standalone question retrieval ran, when it differed.")
+    cited: list[str] = Field(..., description="Chunk ids the answer cited.")
+    route: str = Field(..., description="'retrieval', 'sql' or 'smalltalk'.")
+
+
+class ConversationOut(BaseModel):
+    session_id: str
+    turns: list[TurnOut] = Field(..., description="Every stored turn, oldest first.")
 
 
 class ChunkingOptions(BaseModel):
@@ -197,7 +241,15 @@ async def upstream_error(request: Request, exc: APIStatusError):
 def _run(req: AskRequest, generate: bool) -> AskResponse:
     # exclude_unset (not exclude_none): an explicit null must reach the pipeline, e.g. {"reranker": null} = off
     overrides = req.settings.model_dump(exclude_unset=True) if req.settings else {}
-    result: RagResult = answer(req.question, RagSettings(**overrides), generate_answer=generate)
+    settings = RagSettings(**overrides)
+    # A session_id is a request to have a conversation, so it turns memory on for this request
+    # even when MEMORY_ENABLED is 0 — otherwise a client would send an id and silently get no
+    # memory. An explicit `settings.memory: false` still wins, so the knob can override the id.
+    if req.session_id and "memory" not in overrides:
+        settings = replace(settings, memory=True)
+    session_id = req.session_id or (memory.new_session_id() if settings.memory else None)
+    result: RagResult = answer(req.question, settings, generate_answer=generate,
+                               session_id=session_id, user_id=req.user_id)
     return AskResponse(
         answer=result.answer,
         route=result.route,
@@ -209,6 +261,9 @@ def _run(req: AskRequest, generate: bool) -> AskResponse:
         timings_s=result.timings_s,
         usage=result.usage,
         settings=asdict(result.settings),
+        session_id=result.session_id,
+        rewritten=result.rewritten,
+        memory=result.memory,
     )
 
 
@@ -223,6 +278,53 @@ def ask(req: AskRequest, request: Request):
 def retrieve(req: AskRequest, request: Request):
     """Same pipeline without generation — see which chunks would be sent, at zero token cost."""
     return http.success(_run(req, generate=False), request)
+
+
+def _session_id_or_422(session_id: str) -> str:
+    """Reject a malformed id before it reaches a query, with the same rule as `AskRequest`.
+
+    A path parameter cannot carry Pydantic's constraints, so the check is explicit here: the id
+    becomes a database key and a Redis key, and an unvalidated one is the SQL-injection shape the
+    API rules call out.
+    """
+    if not memory.valid_session_id(session_id):
+        raise HTTPException(422, "session_id must be 1-128 characters of letters, digits, '-' or '_'.")
+    return session_id
+
+
+@app.get("/conversations/{session_id}", response_model=Envelope[ConversationOut],
+         tags=["Conversations"], summary="Every turn of a conversation")
+def get_conversation(session_id: str, request: Request):
+    """The stored turns, oldest first — for a client rebuilding a chat view after a reload.
+
+    Returns every turn, unlike the prompt window `/ask` uses, which keeps only the last
+    `memory_window_turns`. A conversation that does not exist (or has expired) is a **404**: unlike
+    `/ask`, where an unknown id simply starts fresh, asking *for* a conversation that is not there
+    has no sensible empty answer.
+    """
+    turns = memory.turns_of(_session_id_or_422(session_id))
+    if not turns:
+        raise HTTPException(404, "No conversation with that id — it may have expired or been deleted.")
+    return http.success(ConversationOut(
+        session_id=session_id,
+        turns=[TurnOut(turn_index=t.turn_index, question=t.question, answer=t.answer,
+                       rewritten=t.rewritten, cited=t.cited, route=t.route) for t in turns],
+    ), request)
+
+
+@app.delete("/conversations/{session_id}", tags=["Conversations"], summary="Delete a conversation")
+def delete_conversation(session_id: str, request: Request):
+    """Erase a conversation and all of its turns, from Postgres and from the Redis hot copy.
+
+    **This exists for privacy, not convenience.** Turns are stored in plaintext — a follow-up
+    cannot be resolved against a redacted question — so a user has to be able to delete them.
+    `MEMORY_TTL_S` removes them eventually; this removes them now.
+
+    Idempotent: deleting a conversation that is already gone is a 200 with `deleted: false`, so a
+    retried delete does not fail.
+    """
+    deleted = memory.clear(_session_id_or_422(session_id))
+    return http.success({"session_id": session_id, "deleted": deleted}, request)
 
 
 @app.get("/index", tags=["Index"], summary="Current index stats")

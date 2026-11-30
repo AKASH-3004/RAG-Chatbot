@@ -40,7 +40,13 @@ _ID_MAX_LENGTH = 128
 
 @dataclass
 class Turn:
-    """One exchange. `rewritten` is kept apart from `question` so a bad rewrite stays visible."""
+    """One exchange. `rewritten` is kept apart from `question` so a bad rewrite stays visible.
+
+    `turn_index` is **overwritten by `append`** with the index the database assigned, so what a
+    caller passes for a new turn is ignored: a caller-computed index is stale the moment a second
+    request shares the session (see `_pg_append`). It is a real value on a turn read from storage,
+    and the field keeps its position because 30-odd call sites construct a Turn positionally.
+    """
     turn_index: int
     question: str
     answer: str | None = None
@@ -105,7 +111,12 @@ def load(session_id: str | None, user_id: str | None = None) -> Conversation:
 
 
 def append(conversation: Conversation, turn: Turn) -> None:
-    """Record one completed turn. Idempotent: replaying the same turn_index overwrites it."""
+    """Record one completed turn.
+
+    `turn.turn_index` is **assigned here**, by the database, and the caller's `Turn` is updated
+    with it: two concurrent requests on one session must not land on the same index (see
+    `_pg_append`). Whatever index the caller set is ignored.
+    """
     if not valid_session_id(conversation.session_id):
         return
     try:
@@ -401,20 +412,28 @@ def _pg_append(conversation: Conversation, turn: Turn) -> None:
     from psycopg.types.json import Jsonb
 
     with _connect() as conn, conn.transaction():
-        stored_user = conn.execute("""
+        # The database assigns the turn index, not the caller. `conversation.turn_count` was read
+        # when the conversation was loaded, so two concurrent requests on one session both compute
+        # the same index and the second `ON CONFLICT DO UPDATE` *overwrites* the first turn instead
+        # of appending. Measured: 5 concurrent requests on one session stored 1 turn.
+        #
+        # `turn_count` is incremented inside the same statement and returned, which serialises the
+        # two requests on that row's lock — so each gets a distinct index without a SELECT first.
+        stored_user, next_index = conn.execute("""
             INSERT INTO conversations (session_id, user_id, previous_session_id, turn_count)
-            VALUES (%s, %s, %s, %s)
+            VALUES (%s, %s, %s, 1)
             ON CONFLICT (session_id) DO UPDATE
                SET updated_at = now(),
-                   turn_count = GREATEST(conversations.turn_count, EXCLUDED.turn_count),
+                   turn_count = conversations.turn_count + 1,
                    -- Only fill user_id in; never let a later turn blank an existing one
                    user_id = COALESCE(EXCLUDED.user_id, conversations.user_id)
-            RETURNING user_id
+            RETURNING user_id, turn_count - 1
         """, (conversation.session_id, conversation.user_id,
-              conversation.previous_session_id, turn.turn_index + 1)).fetchone()[0]
+              conversation.previous_session_id)).fetchone()
         # Adopt what was actually persisted. The caller's object is about to be written to Redis,
         # and a stale None here would be served back by the next load instead of the stored id.
         conversation.user_id = stored_user
+        turn.turn_index = next_index
         conn.execute("""
             INSERT INTO turns (session_id, turn_index, question, rewritten, answer, cited, route)
             VALUES (%s, %s, %s, %s, %s, %s, %s)

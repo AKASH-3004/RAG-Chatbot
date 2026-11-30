@@ -198,14 +198,40 @@ class TestRoundTrip:
         _conversation(session_id, 3)
         assert [t.turn_index for t in memory.load(session_id).turns] == [0, 1, 2]
 
-    def test_replaying_a_turn_overwrites_rather_than_duplicates(self, session_id):
-        """A retried request must be idempotent (the UNIQUE (session_id, turn_index) constraint)."""
+    def test_each_append_gets_its_own_index_even_from_a_stale_conversation(self, session_id):
+        """Two appends are two turns, whatever index the caller thought was next.
+
+        This is the concurrency fix, stated as a property: the index comes from the database, so a
+        caller holding a stale `turn_count` — which every concurrent request does — cannot
+        overwrite an existing turn. Measured before the fix: 5 concurrent requests on one session
+        stored **1** turn, because all five computed index 0 and four `ON CONFLICT DO UPDATE`s
+        overwrote the first.
+
+        The cost of that is deliberate and worth naming: an append is no longer idempotent on
+        `turn_index`, so a retried request records a second turn. Real idempotency needs a
+        client-supplied request key, which this API does not have — and two identical questions in
+        one conversation are genuinely two turns, so appending is the safer default than silently
+        discarding the second.
+        """
         memory.append(Conversation(session_id), Turn(0, "q", "first answer"))
         memory._redis_delete(session_id)
         memory.append(Conversation(session_id), Turn(0, "q", "second answer"))
-        reloaded = memory.load(session_id)
-        assert len(reloaded.turns) == 1
-        assert reloaded.turns[0].answer == "second answer"
+        assert [t.turn_index for t in memory.turns_of(session_id)] == [0, 1]
+        assert [t.answer for t in memory.turns_of(session_id)] == ["first answer", "second answer"]
+
+    def test_concurrent_appends_on_one_session_all_survive(self, session_id):
+        """The bug this fixed, driven the way it actually happened: several requests that each
+        loaded the conversation before any of them wrote."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        # Every thread loads first, so all of them hold turn_count == 0
+        conversations = [memory.load(session_id) for _ in range(5)]
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            list(pool.map(lambda pair: memory.append(pair[1], Turn(pair[1].turn_count, f"q{pair[0]}", "a")),
+                          enumerate(conversations)))
+        stored = memory.turns_of(session_id)
+        assert len(stored) == 5, f"lost {5 - len(stored)} turn(s) to a stale index"
+        assert sorted(t.turn_index for t in stored) == [0, 1, 2, 3, 4]
 
     def test_only_the_window_is_loaded(self, session_id):
         """Older turns survive in the summary, not in the prompt."""

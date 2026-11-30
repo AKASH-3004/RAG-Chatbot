@@ -5,7 +5,7 @@ no pipeline code or config.py changes needed to experiment.
 """
 import streamlit as st
 
-from rag import config, reranker
+from rag import config, memory, reranker
 from rag.chunking import STRATEGIES as CHUNK_STRATEGIES
 from rag.embedder import embed_cache_info
 from rag.ingest import IngestOptions, build_index
@@ -39,6 +39,12 @@ DEFAULTS = {
 
 for key, value in DEFAULTS.items():
     st.session_state.setdefault(key, value)
+
+# Conversation state, kept out of DEFAULTS on purpose: it is not a setting, so "Reset to defaults"
+# must not erase a conversation. Streamlit re-runs the whole script on every interaction, so this
+# is where the transcript and its session id live between runs.
+st.session_state.setdefault("chat", [])
+st.session_state.setdefault("session_id", None)
 
 
 def render_setting(field, **overrides) -> None:
@@ -78,6 +84,28 @@ def settings_from_ui() -> RagSettings:
 def load_style_prompt():
     # Switching style loads that style's default system prompt into the editor
     st.session_state.system_prompt = SYSTEM_PROMPTS[st.session_state.prompt_style]
+
+
+def chat_session() -> str:
+    """The session id this browser tab is talking in, minted on first use.
+
+    `memory.new_session_id` rather than a name of our own: the UI is one client among several
+    against the same database, and a readable id like "streamlit" would be shared by every tab.
+    """
+    if not st.session_state.get("session_id"):
+        st.session_state.session_id = memory.new_session_id()
+    return st.session_state.session_id
+
+
+def new_conversation():
+    """Start a fresh conversation, leaving the old one in the database.
+
+    Deliberately not a delete: the turns are still there to inspect in the API or the query log,
+    and `MEMORY_TTL_S` clears them. "New conversation" is not "forget what I said".
+    """
+    st.session_state.session_id = memory.new_session_id()
+    st.session_state.chat = []
+    st.session_state.last = None
 
 
 def reset_defaults():
@@ -124,13 +152,16 @@ with st.sidebar:
         "dynamic_k_margin": {"disabled": no_reranker or not st.session_state.dynamic_k},
         "compress_margin": {"disabled": not st.session_state.compress},
         "prompt_style": {"on_change": load_style_prompt},
+        # Both are meaningless with memory off, and the chat view appears/disappears with it
+        "memory_window_turns": {"disabled": not st.session_state.memory},
+        "rewrite_queries": {"disabled": not st.session_state.memory},
     }
 
     st.subheader("Query")
     st.radio("Mode", ["Full RAG", "Retrieval only"], key="mode", horizontal=True,
              help="Retrieval only = no LLM call. Check which chunks come back without spending tokens.")
 
-    for group in ("Query", "Retrieval", "Context assembly", "Generation"):
+    for group in ("Query", "Retrieval", "Context assembly", "Generation", "Memory"):
         if group != "Query":
             st.subheader(group)
         for f in settings_fields(group=group):
@@ -188,16 +219,46 @@ st.title("🔎 RAG Playground")
 tab_ask, tab_log = st.tabs(["💬 Ask", "📜 Query log"])
 
 with tab_ask:
-    with st.form("ask"):
-        question = st.text_area("Question", height=80, placeholder="e.g. What is a closure in JavaScript?")
-        submitted = st.form_submit_button("Ask", type="primary")
+    settings = settings_from_ui()
+    # The chat view only exists when memory is on: without it every turn is independent, and a
+    # transcript would imply the assistant remembers what it has just forgotten.
+    chatting = settings.memory
+
+    if chatting:
+        session = chat_session()
+        c1, c2 = st.columns([4, 1])
+        c1.caption(f"Conversation `{session}` · {len(st.session_state.chat)} turn(s) so far. "
+                   f"Follow-ups are resolved against the turns above.")
+        c2.button("🗑 New conversation", on_click=new_conversation, width="stretch")
+        for turn in st.session_state.chat:
+            with st.chat_message("user"):
+                st.markdown(turn["question"])
+                if turn.get("rewritten"):
+                    # The searched-for question is shown, not hidden: a bad rewrite is a bug to see
+                    st.caption(f"searched for: {turn['rewritten']}")
+            with st.chat_message("assistant"):
+                st.markdown(turn["answer"] or "_(retrieval only — no answer generated)_")
+        question = st.chat_input("Ask a follow-up…")
+        submitted = bool(question)
+    else:
+        session = None
+        with st.form("ask"):
+            question = st.text_area("Question", height=80, placeholder="e.g. What is a closure in JavaScript?")
+            submitted = st.form_submit_button("Ask", type="primary")
 
     if submitted and question.strip():
-        settings = settings_from_ui()
         try:
             with st.spinner("Thinking..."):
                 st.session_state.last = answer(question.strip(), settings,
-                                               generate_answer=st.session_state.mode == "Full RAG")
+                                               generate_answer=st.session_state.mode == "Full RAG",
+                                               session_id=session)
+            if chatting:
+                result = st.session_state.last
+                # The server may hand back a different id: an idle session is rolled over
+                st.session_state.session_id = result.session_id or session
+                st.session_state.chat.append({"question": question.strip(), "answer": result.answer,
+                                              "rewritten": result.rewritten})
+                st.rerun()
         except Exception as e:
             st.error("Sorry — that question could not be answered just now. "
                      "Please try again in a moment.")
@@ -227,8 +288,11 @@ with tab_ask:
                 st.code(result.sql["query"], language="sql")
                 st.dataframe(result.sql["rows"], width="stretch")
         if result.answer is not None:
-            st.subheader("Answer")
-            st.markdown(result.answer)
+            # In chat mode the transcript above already shows the answer, so only the parts the
+            # transcript cannot show are repeated here — citations, chunks, timings
+            if not chatting:
+                st.subheader("Answer")
+                st.markdown(result.answer)
             cites = result.citations or {}
             if cites.get("cited"):
                 numbered = {c.chunk_id: i for i, c in enumerate(result.chunks, 1)}

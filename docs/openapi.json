@@ -170,6 +170,168 @@
         }
       }
     },
+    "/conversations/{session_id}": {
+      "get": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Every turn of a conversation",
+        "description": "The stored turns, oldest first \u2014 for a client rebuilding a chat view after a reload.\n\nReturns every turn, unlike the prompt window `/ask` uses, which keeps only the last\n`memory_window_turns`. A conversation that does not exist (or has expired) is a **404**: unlike\n`/ask`, where an unknown id simply starts fresh, asking *for* a conversation that is not there\nhas no sensible empty answer.",
+        "operationId": "get_conversation_conversations__session_id__get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ConversationOut_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Conversations"
+        ],
+        "summary": "Delete a conversation",
+        "description": "Erase a conversation and all of its turns, from Postgres and from the Redis hot copy.\n\n**This exists for privacy, not convenience.** Turns are stored in plaintext \u2014 a follow-up\ncannot be resolved against a redacted question \u2014 so a user has to be able to delete them.\n`MEMORY_TTL_S` removes them eventually; this removes them now.\n\nIdempotent: deleting a conversation that is already gone is a 200 with `deleted: false`, so a\nretried delete does not fail.",
+        "operationId": "delete_conversation_conversations__session_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/index": {
       "get": {
         "tags": [
@@ -945,6 +1107,42 @@
               }
             ],
             "description": "Optional per-request overrides."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "Continue a conversation: earlier turns are loaded, a follow-up is resolved against them, and this turn is recorded. Omit it on the first request and use the `session_id` the response returns. An unknown id starts a fresh conversation rather than failing, so a client that lost its id keeps working.",
+            "examples": [
+              "3f2a9c1d4e5b6a7c8d9e0f1a2b3c4d5e"
+            ]
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "Who is asking. Stored with the conversation for Phase 2 per-user facts; nothing reads it yet. **There is no authentication**, so this is whatever the caller claims \u2014 do not treat it as an identity.",
+            "examples": [
+              "akash"
+            ]
           }
         },
         "type": "object",
@@ -1016,6 +1214,36 @@
             "type": "object",
             "title": "Settings",
             "description": "Effective settings after applying overrides."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "The conversation this turn belongs to; send it back to continue. Null when memory is off. It may differ from the id you sent: an idle session is rolled over to a new one, and `memory.resumed` says so."
+          },
+          "rewritten": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewritten",
+            "description": "The standalone question retrieval actually ran, set **only** when it differed from what the user typed. `answer` still answers their question \u2014 this is here so a bad rewrite is visible rather than silent."
+          },
+          "memory": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Memory",
+            "description": "{'turns_used': how many earlier turns reached the prompt, 'resumed': whether this id was rolled over after going idle}."
           }
         },
         "type": "object",
@@ -1095,6 +1323,28 @@
         ],
         "title": "ChunkOut"
       },
+      "ConversationOut": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/TurnOut"
+            },
+            "type": "array",
+            "title": "Turns",
+            "description": "Every stored turn, oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "turns"
+        ],
+        "title": "ConversationOut"
+      },
       "DeleteDocumentsRequest": {
         "properties": {
           "documents": {
@@ -1135,6 +1385,28 @@
           "meta"
         ],
         "title": "Envelope[AskResponse]"
+      },
+      "Envelope_ConversationOut_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Always true here; failures set it to false.",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/ConversationOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[ConversationOut]"
       },
       "Envelope_JobAccepted_": {
         "properties": {
@@ -1486,7 +1758,7 @@
               }
             ],
             "title": "Result",
-            "description": "Documents ingested, chunks added, URLs that failed."
+            "description": "Documents ingested, chunks added, URLs that failed, and \u2014 when the same content was already indexed under another name \u2014 `duplicates` plus a readable `message`. A duplicate is reported, not rejected: re-uploading the *same* name is how an edited document is re-ingested."
           },
           "error": {
             "anyOf": [
@@ -1734,6 +2006,18 @@
             "title": "Prompt Style",
             "description": "naive | grounded (answer only from context, [n] citations)."
           },
+          "smalltalk_routing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smalltalk Routing",
+            "description": "Answer greetings from a fixed reply instead of running retrieval."
+          },
           "sql_routing": {
             "anyOf": [
               {
@@ -1757,6 +2041,42 @@
             ],
             "title": "Verify Answers",
             "description": "Check each cited sentence against the passage it cites (local, no extra LLM call)."
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory",
+            "description": "Remember earlier turns of the conversation (needs a session id)."
+          },
+          "memory_window_turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Window Turns",
+            "description": "Turns kept verbatim in the prompt; older ones only via the summary."
+          },
+          "rewrite_queries": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewrite Queries",
+            "description": "Rewrite a follow-up into a standalone question before retrieval (only when it depends on the conversation)."
           },
           "use_cache": {
             "anyOf": [
@@ -1809,6 +2129,67 @@
         },
         "type": "object",
         "title": "SettingsOverride"
+      },
+      "TurnOut": {
+        "properties": {
+          "turn_index": {
+            "type": "integer",
+            "title": "Turn Index",
+            "description": "0-based position in the conversation."
+          },
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "What the user typed."
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer",
+            "description": "The answer given, or null if generation was skipped."
+          },
+          "rewritten": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewritten",
+            "description": "The standalone question retrieval ran, when it differed."
+          },
+          "cited": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cited",
+            "description": "Chunk ids the answer cited."
+          },
+          "route": {
+            "type": "string",
+            "title": "Route",
+            "description": "'retrieval', 'sql' or 'smalltalk'."
+          }
+        },
+        "type": "object",
+        "required": [
+          "turn_index",
+          "question",
+          "answer",
+          "rewritten",
+          "cited",
+          "route"
+        ],
+        "title": "TurnOut"
       }
     }
   }

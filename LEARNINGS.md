@@ -989,6 +989,62 @@ optimisation more than a correctness guard, the opposite of what the plan assume
   because it looks like a finding; and a graceful fallback makes a test pass while measuring
   nothing, so any test of a degrading component has to prove the component actually ran.
 
+### Session 28 — Wiring memory to the three clients, and a lost-update bug
+- **Three clients, three places a session id comes from, and the rule is the same each time:**
+  whoever can collide must not choose it. The API mints ids (two users would both pick "test"), the
+  Streamlit app mints one per browser tab, and the CLI takes `--session NAME` — one terminal has no
+  one to collide with, and a name you choose is the only thing that survives between commands.
+- **A `session_id` on the API turns memory on for that request.** `MEMORY_ENABLED` is 0, so without
+  this a client would send an id and silently get no memory — the worst of the three outcomes. An
+  explicit `settings.memory: false` still wins, so the knob can override the id.
+- **Driving the real UI found what a lint pass could not.** `settings_from_ui()` had to move above
+  the chat view, "Reset to defaults" would have wiped the conversation (chat state was in the
+  settings dictionary — it is not a setting), and the answer rendered twice: once in the transcript
+  and once under the old "Answer" heading. All three are invisible in a syntax check and obvious
+  the moment a browser renders it.
+- **The Memory settings group had no widgets at all.** `rag/settings.py` declared three knobs under
+  `group="Memory"` and `app.py` looped over four hard-coded group names, so they had existed since
+  session 25 with no way to reach them from the UI. A loop over a literal list silently drops a
+  group someone adds later.
+- **The real bug: five concurrent requests on one session stored one turn.** `turn_index` came from
+  `conversation.turn_count`, read when the conversation was *loaded*, so every concurrent request
+  computed the same index and `ON CONFLICT (session_id, turn_index) DO UPDATE` made four of them
+  **overwrite** the first instead of appending. Verified through the live API, not just in a test:
+  1 turn stored out of 5, and the one survivor was not even the first request.
+- **The fix is to stop computing it.** `turn_count = conversations.turn_count + 1 ... RETURNING
+  turn_count - 1` increments and returns the index in one statement, so the two requests serialise
+  on that row's lock and each gets a distinct index without a SELECT first. After: 5 of 5 stored.
+- **It cost the idempotency the old code had, and that is the right trade.** An append is no longer
+  idempotent on `turn_index`, so a retried request records a second turn. Real idempotency needs a
+  client-supplied request key, which this API does not have — and two identical questions in one
+  conversation genuinely *are* two turns, so appending beats silently discarding the second. The
+  test that used to assert overwriting now asserts the distinct-index property and says why.
+- **A test can pass for the wrong reason.** `test_replaying_a_turn_overwrites_rather_than_duplicates`
+  still passed after the fix — because the *window* hid the extra turn, not because the turn was
+  overwritten. Reading the indices (`[1]`, not `[0]`) is what showed it. A green test whose
+  mechanism changed is a test that has stopped testing.
+- **Two of my own verifications were wrong before the code was.** I read `user_id` as unpersisted
+  when my shell had queried before the write committed, and I read the OpenAPI constraints as
+  missing when they were nested under `anyOf` because the field is nullable. Both times the code
+  was right and the check was wrong — the same mistake as session 25's CASCADE query.
+- **And I repeated a mistake I had already written down.** A `pkill -f "uvicorn api:app"` pattern
+  matched the shell running it and killed the command. Session 22 recorded exactly this; the fix is
+  `pgrep -f "[u]vicorn"`, where the bracket stops the pattern matching itself.
+- **Also corrected: an error envelope carries its `request_id` inside `error`, not `meta`.** My new
+  test asserted `meta` and failed. That is RFC 9457 — the problem object holds the details — so the
+  test was wrong, not the contract. What matters is that the body's id matches the `X-Request-Id`
+  header, and it does.
+- **These are the first tests in the project to drive the real `api.py`.** Everything before used a
+  synthetic FastAPI app to test `rag/http.py`'s contract, which meant the endpoints themselves had
+  no regression guard. 24 tests now cover the plumbing, both ids' validation (including the
+  SQL-injection and path-traversal shapes), 404 vs 422, and delete idempotency.
+- **Zero drift, memory off:** multilingual recall@5 0.938, hit@1 0.625, mrr 0.734, cross-language
+  0.750, routing 1.000/1.000 — unchanged since step 4. Conversational metrics also unchanged
+  (`followup_resolved` 0.917), and with the token budget restored `p95_rewrite_s` is 0.278 s against
+  the 2.5 s timeout, which confirms session 27's raise had the headroom it was meant to.
+- **Key takeaway (1 line):** an index read before a write is a lost update waiting for a second
+  request — let the database assign it; and a UI change is not verified until something renders it.
+
 ## Final Summary
 - Technique with the biggest impact:
 - What didn't work and why:

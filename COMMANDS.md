@@ -153,6 +153,8 @@ Pinecone indexes cannot be resized: delete the index or set a new `PINECONE_INDE
 - Runs the full pipeline with the defaults from `config.py` (currently hybrid retrieval + MiniLM reranker + grounded prompt).
 - Prints the retrieved chunks with scores, the answer, per-stage timings (seconds) and token usage.
 - The query is logged to `logs/rag.log` and `logs/queries.jsonl`.
+- `--session NAME` makes it a conversation, so a follow-up resolves against the turn before it;
+  `--history` prints one and `--forget` deletes it. See §7b.
 
 ### Testing UI (Streamlit)
 ```bash
@@ -202,6 +204,8 @@ Pinecone indexes cannot be resized: delete the index or set a new `PINECONE_INDE
 | `POST /documents/urls` | **Bulk ingest** from URLs. Returns `202` + job id |
 | `DELETE /documents` | Remove named documents from the index (inline, no job) |
 | `GET /jobs/{job_id}` | Progress and result of a queued job |
+| `GET /conversations/{session_id}` | Every turn of a conversation, for rebuilding a chat view (§7b) |
+| `DELETE /conversations/{session_id}` | Erase a conversation and its turns (privacy — §7b) |
 | `GET /index` | Doc/chunk counts and how the index was built |
 | `POST /ingest` | **Rebuild** the whole index from `data/raw/` (replaces everything) |
 | `GET /models` | Models available to the configured LLM provider |
@@ -595,7 +599,7 @@ MEMORY_ENABLED=1              # or pass settings.memory per request
 # MEMORY_IDLE_TIMEOUT_S=300   # 5 min: a gap this long ends the conversation
 # MEMORY_ABSOLUTE_MAX_S=14400 # 4 h: caps a session the user never goes idle in
 # MEMORY_TTL_S=604800         # 7 days: when turns are actually deleted
-# MEMORY_REWRITE_TIMEOUT_S=1.0
+# MEMORY_REWRITE_TIMEOUT_S=2.5  # see "Query rewriting" for why this is not 1.0
 ```
 
 Schema comes from the Alembic migration, like every other table:
@@ -622,6 +626,63 @@ answered, without history.
 standalone question retrieval actually ran, only when it differed) and `memory`
 (`{"turns_used": n, "resumed": bool}`). Per-stage seconds appear in `timings_s` as `memory_load_s`,
 `gate_s` and `rewrite_s`.
+
+### Having a conversation
+
+Each client gets its session id from a different place, for the same reason: whoever can collide
+must not choose it.
+
+| Client | Where the id comes from |
+|---|---|
+| API | The server mints it and returns it; the client echoes it back |
+| Streamlit (`app.py`) | Minted per browser tab, held in `st.session_state`; "New conversation" mints another |
+| CLI (`ask.py`) | `--session NAME`, chosen by you — one terminal, no one to collide with |
+
+**API.** Sending a `session_id` turns memory on for that request, so a client never asks for a
+conversation and silently gets none. `settings.memory: false` still overrides it.
+
+```bash
+# Turn 1 — no id yet; memory on, so the server mints one and returns it
+curl -s localhost:8000/ask -H 'content-type: application/json' \
+  -d '{"question":"What is the rate limit for the AcmeCart API?","settings":{"memory":true}}' \
+  | jq -r '.data.session_id'
+
+# Turn 2 — send that id back. No `settings` needed: the id implies memory.
+curl -s localhost:8000/ask -H 'content-type: application/json' \
+  -d '{"question":"and what is its token expiry?","session_id":"<id>"}' \
+  | jq '{answer: .data.answer, rewritten: .data.rewritten, memory: .data.memory}'
+
+curl -s localhost:8000/conversations/<id>          # every turn, for rebuilding a chat view
+curl -s -X DELETE localhost:8000/conversations/<id>   # erase it (privacy, not convenience)
+```
+
+`GET /conversations/{id}` returns **every** stored turn, not the prompt window — a client redrawing
+a chat after a reload needs the whole thing. An unknown id is a **404** there, while on `/ask` it
+simply starts a fresh conversation: a client that lost its id keeps working, but asking *for* a
+conversation that is not there has no sensible empty answer. `DELETE` is idempotent (`deleted:
+false` the second time).
+
+Both ids are constrained at the edge to `[A-Za-z0-9_-]{1,128}`, because each becomes a Postgres and
+a Redis key. `user_id` is stored for Phase 2's per-user facts and nothing reads it yet — **there is
+no authentication**, so it is whatever the caller claims.
+
+**CLI.** A `--session` name survives between commands, which is the whole point:
+
+```bash
+.venv/bin/python ask.py --session notes "What is the rate limit for the AcmeCart API?"
+.venv/bin/python ask.py --session notes "and what is its token expiry?"   # resolved against turn 1
+.venv/bin/python ask.py --session notes --history    # print the conversation
+.venv/bin/python ask.py --session notes --forget     # delete it
+```
+
+Without `--session` the CLI behaves exactly as it did before memory existed.
+
+**Streamlit.** Tick **Memory** in the sidebar and the Ask tab becomes a chat: a transcript, a
+`st.chat_input` for follow-ups, and a "New conversation" button. The rewritten question is printed
+under your own words whenever it differed, so a bad rewrite is visible rather than silent. The
+retrieval metrics, chunks and prompt still appear below the transcript — it is still a dev tool.
+"New conversation" starts a fresh session and leaves the old turns in the database; `--forget` and
+`DELETE` are what erase them.
 
 ### Query rewriting
 

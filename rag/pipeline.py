@@ -194,11 +194,13 @@ def answer_sql(question: str, settings: RagSettings, timings: dict) -> RagResult
 
 
 def answer(question: str, settings: RagSettings | None = None, generate_answer: bool = True,
-           log_trace: bool = True, session_id: str | None = None) -> RagResult:
+           log_trace: bool = True, session_id: str | None = None,
+           user_id: str | None = None) -> RagResult:
     """generate_answer=False runs retrieval only (no LLM call) — useful for debugging retrieval.
     log_trace=False keeps eval runs out of the query log.
     session_id turns on conversational memory: earlier turns are loaded, a follow-up is resolved
-    against them, and this turn is recorded."""
+    against them, and this turn is recorded.
+    user_id is stored with the conversation for Phase 2's per-user facts; nothing reads it yet."""
     settings = settings or RagSettings()
     timings = {}
 
@@ -222,7 +224,7 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
             _log(result, generate_answer, None)
         return result
 
-    conversation, search_query = _load_memory(question, settings, session_id, timings)
+    conversation, search_query = _load_memory(question, settings, session_id, timings, user_id)
     # Keyed on the history as well: "and the Pro plan?" is the same string in every conversation
     # that asks it, with a different correct answer in each.
     digest = memory.history_digest(conversation) if conversation else None
@@ -305,7 +307,7 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
 
 
 def _load_memory(question: str, settings: RagSettings, session_id: str | None,
-                 timings: dict) -> tuple[memory.Conversation | None, str]:
+                 timings: dict, user_id: str | None = None) -> tuple[memory.Conversation | None, str]:
     """Load the conversation and resolve the question against it.
 
     Returns (conversation, search_query). `conversation` is None when memory is off or no session
@@ -315,7 +317,7 @@ def _load_memory(question: str, settings: RagSettings, session_id: str | None,
     if not settings.memory or not session_id:
         return None, question
     t = time.perf_counter()
-    conversation = memory.load(session_id)
+    conversation = memory.load(session_id, user_id)
     timings["memory_load_s"] = time.perf_counter() - t
 
     if not settings.rewrite_queries:
@@ -360,6 +362,8 @@ def _record_turn(conversation: memory.Conversation | None, result: RagResult) ->
     if conversation is None:
         return
     memory.append(conversation, memory.Turn(
+        # Overwritten by `append` with the index the database assigns — a value computed here
+        # would be stale as soon as a second request shares this session.
         turn_index=conversation.turn_count,
         question=result.question,
         answer=result.answer,
