@@ -802,6 +802,58 @@ faithfulness and correctness from the full run; read the rewrite metrics from th
 
 ---
 
+## 7c. Long-term memory: facts about a user
+
+The third tier, and the one with real privacy weight. A conversation is scoped to a session and
+expires with it; a **fact** is scoped to a *user* and lives until something contradicts it.
+
+> **Status:** storage only (`rag/facts.py`, migration `0004`). Nothing reads facts into a prompt
+> yet, and nothing extracts them — those are the next steps. Until then this table stays empty in
+> normal use, so the sections above are unaffected.
+
+```bash
+.venv/bin/alembic upgrade head     # creates `user_facts`
+```
+
+```bash
+# .env
+# MEMORY_MAX_FACTS=20   # live facts read back for a user, newest first
+```
+
+The cap exists for one reason: a long-running user's facts must never crowd out the retrieved
+passages, which are the only thing an answer may actually be built from. Newest-first means
+whatever is dropped to fit is the oldest.
+
+**Superseding, not overwriting.** *"I'm in Delhi"*, later *"I moved to Pune"* — the first fact gets
+a `valid_to` and stays on the record. Add-only stores have a documented failure here:
+contradicting facts pile up and the newest does not reliably win. Keeping the window also means
+the change is auditable and *"how do you know that?"* has an answer, which a delete destroys.
+
+| Call | What it does |
+|---|---|
+| `facts.live(user_id)` | Currently-true facts, newest first — what a prompt gets. **Degrades to `[]`** if Postgres is down |
+| `facts.all_of(user_id)` | Every fact including superseded ones — the "what do you know about me?" view. **Raises** rather than claiming to be empty |
+| `facts.record(user_id, [Fact(...)])` | Writes, superseding only what each fact *says* it replaces. Idempotent: a re-run writes 0 |
+| `facts.supersede(user_id, fact)` | Ends one fact's validity window, keeping it on the record |
+| `facts.forget(user_id)` | A real `DELETE`, for an erasure request — the history included |
+
+**`supersede` and `forget` are different acts.** Superseding is for a fact that stopped being
+true; forgetting is for a fact that must stop existing. An erasure request is the second, so it
+takes the audit history with it — keeping that history is precisely what is being refused.
+
+**Which fact contradicts which is a question about meaning, so this module does not guess.** A
+`Fact` carries `supersedes` — the exact earlier text it replaces — and only that fact's window is
+closed. Inferring it from `kind` was tried first and is wrong: it made two unrelated preferences
+rivals, so recording *"prefers short answers"* and *"prefers Python examples"* together left only
+one live. Saying what a fact contradicts is the extractor's job.
+
+**Provenance outlives the conversation.** Every fact records the session and turn that produced
+it, and the foreign key is `ON DELETE SET NULL`, not `CASCADE`: clearing a chat history must not
+silently erase the preferences it taught, because a fact's lifetime is the user's, not the
+session's. After the conversation goes, the fact remains and its `session_id` reads `NULL`.
+
+---
+
 ## 8. Logs
 
 One directory per day, one file per concern. Every line is a JSON object (structlog), so the

@@ -88,7 +88,7 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 - [x] **Semantic caching** — done (Session 16), opt-in with a threshold measured from the corpus.
 - [x] **Parallel retrieval** — done (Session 16), though worth <1 ms locally; it matters with a remote vector store.
 - [x] **Conversational memory, Phase 1** — done (Sessions 25-29): session storage, the three timers, conditional query rewriting behind a semantic gate, a conversational eval set, and API/UI/CLI wiring. `followup_resolved` 0.667 → **0.917** against a measured memory-off baseline.
-- [ ] **Conversational memory, Phase 2 — per-user facts** — planned, not started: `user_facts` migration, a `extract_user_facts` worker, preamble injection, and `golden_personalization.jsonl`. Gated on Phase 1's numbers (see the gate review in Session 29).
+- [ ] **Conversational memory, Phase 2 — per-user facts** — in progress. Done (Session 30): migration `0004` + `rag/facts.py` (read/write/supersede/forget) + 45 tests. Remaining: the `extract_user_facts` worker, preamble injection in `build_messages`, `golden_personalization.jsonl`, and the fact endpoints/UI.
 
 
 ---
@@ -1136,6 +1136,78 @@ weakness is retrieval's own backlog item, not memory's.
 
 - **Key takeaway (1 line):** docs drift into *claims*, so checking them against the code is a
   cheap audit — and a validator that only checks an output's shape has not validated its meaning.
+
+
+### Session 30 — The semantic tier's storage, and a supersede rule that was wrong
+
+Phase 1's gate passed in session 29, so Phase 2 starts: durable facts per *user*. Step 8 is storage
+only, deliberately — the same order Phase 1 used, because a storage layer nothing imports yet can
+be proven correct without a pipeline in the way. Verified: nothing on the request path imports
+`rag/facts.py`, so there is no drift to measure.
+
+**Why a new module rather than more of `memory.py`.** Same scope test CLAUDE.md asks for: a session
+is bounded by time and expires; a fact is bounded by *contradiction* and belongs to a person. The
+triggers differ too (a worker at session end vs the request path). `memory.py` was already 554
+lines and its own docstring says *"what was said earlier in this session"* — a fact is not that.
+`migrations/0003` had already shipped `facts_at` and its partial index for exactly this, so the
+column cost nothing to pick up.
+
+**The bug I wrote, then measured.** My first `_supersede` closed every live fact of the same
+`kind`, reasoning that a new preference replaces the old preference. Recording two preferences in
+one batch:
+
+```
+written: 2
+live now: prefers examples in Python      # "prefers short answers" was already gone
+```
+
+`record` reported success and silently lost half its input. Two unrelated true things about a
+person are not rivals — "prefers short answers" and "prefers Python examples" are both true at
+once. The rule was guessing at *meaning* from a type tag.
+
+The fix refuses to guess: `Fact.supersedes` carries the exact earlier text a fact replaces, and only
+that window closes. Which fact contradicts which is a semantic question, and the extractor (step 9)
+is the only part of this that reads meaning. A `Fact` with no `supersedes` is simply added.
+
+**Then the fix didn't work, for a reason worth recording.** The supersede stayed a no-op:
+`_clean` rebuilt the Fact **positionally** and dropped the new field.
+
+```python
+return Fact(text, kind, fact.session_id, fact.turn_index)   # supersedes: silently lost
+return replace(fact, fact=text, kind=kind)                  # every field survives
+```
+
+This is the second time this shape has bitten this project — session 28 noted that reordering
+`Turn`'s fields would swap `question` and `turn_index` across 36 positional call sites. A
+positional rebuild inside a normaliser is a trap that stays quiet: the write succeeded, the count
+was right, and only the *behaviour* was missing. `dataclasses.replace` makes adding a field safe
+by construction.
+
+**Two deliberate asymmetries, both tested.**
+
+- `live()` degrades to `[]` when Postgres is down; `all_of()` raises. `live` feeds a prompt, where
+  a missing preamble costs personalisation and a raise would cost the answer. `all_of` answers
+  *"what do you know about me?"* — an empty list there is a false answer, not a degraded one.
+- `supersede` keeps the row; `forget` deletes it. Superseding is for a fact that stopped being
+  true; forgetting answers an erasure request, where the auditable history is exactly what is
+  being refused. So `forget` takes the history with it.
+
+**`ON DELETE SET NULL`, not `CASCADE`.** A fact's lifetime is the user's, not the session's: a user
+who clears their chat history must not silently lose the preferences it taught. Tested — after the
+conversation is deleted the fact survives with `session_id` NULL, so provenance degrades while the
+fact does not.
+
+**Atomicity needed an explicit transaction,** which is not obvious because `_connect` is
+autocommit: without `conn.transaction()`, a crash between a supersede and its replacement leaves
+the user with *neither* fact live. Verified by a test that raises mid-batch, and confirmed to fail
+without the transaction.
+
+- **45 new tests, 701 passing overall**, 1 xfailed. Four were verified to fail on the broken code
+  first — 3 on the dropped `supersedes`, 1 on the missing transaction, and
+  `test_two_unrelated_facts_are_not_rivals` on the original `kind`-scoped rule.
+- **Key takeaway (1 line):** a type tag is not a statement of meaning, so do not infer contradiction
+  from it — and a normaliser that rebuilds a record positionally will quietly drop the next field
+  somebody adds.
 
 
 ## Final Summary

@@ -82,6 +82,15 @@ MEMORY_SUMMARY_MAX_WORDS = 120
 # a reference; more history makes it likelier to pull in a stale topic.
 MEMORY_REWRITE_HISTORY_CHARS = 1200
 
+# ---- Long-term memory: durable facts per user (the semantic tier) ----
+# How many live facts are read back for a user, newest first. A cap because a long-running user's
+# facts must never crowd out the retrieved passages, which are the only thing an answer may
+# actually be built from — and newest-first means the thing dropped to fit is the oldest.
+MEMORY_MAX_FACTS = int(os.getenv("MEMORY_MAX_FACTS", "20"))
+# A fact is one short sentence about the user. The cap is a storage guard, not a style rule: an
+# extraction that returns a paragraph has summarised the conversation instead of stating a fact.
+MEMORY_FACT_MAX_CHARS = 200
+
 # ---- Latency & cost ----
 # Query-embedding cache: the same question is embedded once (see rag/embedder.embed_query)
 EMBED_CACHE_SIZE = 512
