@@ -281,3 +281,64 @@ class TestDependsOnHistory:
 
         assert "_nearer_to" in inspect.getsource(embedder.depends_on_history)
         assert "_nearer_to" in inspect.getsource(embedder.is_smalltalk)
+
+
+class TestRestatesTopic:
+    """Guards what the length checks cannot: a refusal is one plausible line, so without this it
+    becomes the retrieval query. Nearest-set rather than a threshold, same as the two classifiers
+    above — the classes overlap on absolute similarity (valid rewrites 0.886-0.959 against their
+    topic, refusals 0.766-0.837)."""
+
+    TOPIC = ("and what about that?\n"
+             "Q: What is the rate limit for the AcmeCart API?\nA: 100 requests per minute.")
+
+    @pytest.mark.parametrize("reply", [
+        "I cannot help with that request.",
+        "I am sorry, but I am unable to assist with that.",
+        "As an AI language model, I do not have access to that information.",
+        "Sure! Here is the rewritten question.",
+        "Rate limit exceeded. Please try again later.",
+        "Error: service unavailable.",
+        "I do not have enough context to rewrite this question.",
+    ])
+    def test_a_reply_about_the_model_is_not_a_restatement(self, reply):
+        from rag.embedder import restates_topic
+
+        assert restates_topic(reply, self.TOPIC) is False
+
+    @pytest.mark.parametrize("reply", [
+        "and what happens if I exceed the rate limit for the AcmeCart API?",
+        "and what about the rate limit for the AcmeCart API?",
+        "What is the rate limit for the AcmeCart API?",
+    ])
+    def test_a_real_rewrite_restates_the_topic(self, reply):
+        from rag.embedder import restates_topic
+
+        assert restates_topic(reply, self.TOPIC) is True
+
+    @pytest.mark.parametrize("reply,topic", [
+        ("Pro プランの返金期限は?",
+         "そして Pro プランは?\nQ: What is the refund window?\nA: 30 days from purchase."),
+        ("और अगर मैं AcmeCart API की rate limit पार कर जाऊं तो क्या होगा?",
+         "और अगर मैं इसे पार कर जाऊं?\nQ: AcmeCart API की rate limit क्या है?\nA: 100 per minute."),
+    ])
+    def test_a_rewrite_in_another_language_survives(self, reply, topic):
+        """The anchors are English and a rewrite answers in the question's language, so this is the
+        case a word list would fail (see memory: no hardcoded language lists)."""
+        from rag.embedder import restates_topic
+
+        assert restates_topic(reply, topic) is True
+
+    @pytest.mark.parametrize("reply,topic", [("", "a topic"), ("   ", "a topic"), ("a reply", "")])
+    def test_empty_input_restates_nothing(self, reply, topic):
+        from rag.embedder import restates_topic
+
+        assert restates_topic(reply, topic) is False
+
+    def test_anchors_are_english_only(self):
+        """Same reason as the other two anchor sets: a non-ASCII anchor stops the claim being
+        tested, because then it is no longer generalisation doing the work."""
+        from rag.embedder import _NON_ANSWER_ANCHORS
+
+        for anchor in _NON_ANSWER_ANCHORS:
+            assert anchor.isascii(), anchor

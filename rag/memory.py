@@ -26,7 +26,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from rag import config
+from rag import config, embedder
 from rag.logger import get_logger
 
 log = get_logger("memory")
@@ -265,7 +265,7 @@ def rewrite_question(question: str, conversation: Conversation, model: str) -> s
         # Includes the timeout. A provider stall must not turn a 1.4 s query into a 30 s one.
         log.warning("memory | rewrite failed, using the original question | %s: %s", type(e).__name__, e)
         return question
-    return _accept_rewrite(question, rewritten)
+    return _accept_rewrite(question, rewritten, f"{question}\n{history}")
 
 
 def _chat_with_timeout(messages: list[dict], model: str) -> tuple[str, dict]:
@@ -293,7 +293,7 @@ def _chat_with_timeout(messages: list[dict], model: str) -> tuple[str, dict]:
         pool.shutdown(wait=False)
 
 
-def _accept_rewrite(question: str, rewritten: str | None) -> str:
+def _accept_rewrite(question: str, rewritten: str | None, topic: str) -> str:
     """The rewrite if it looks like one, else the original.
 
     A rewriter is a model asked to return one line, so it can also return an apology, a preamble,
@@ -304,6 +304,16 @@ def _accept_rewrite(question: str, rewritten: str | None) -> str:
     if not candidate or "\n" in candidate:
         return question
     if len(candidate) > max(len(question) * _REWRITE_MAX_GROWTH, 120):
+        return question
+    if candidate == question.strip():
+        # The prompt's "return it EXACTLY as written" path. Nothing changed, so there is nothing to
+        # verify — and checking it anyway would risk rejecting a correct decline.
+        return question
+    # The length checks above pass any plausible one-liner, including "I cannot help with that",
+    # which then becomes the retrieval query. A rewrite restates the question it was given, so a
+    # reply that has stopped being about the topic is the model talking about itself.
+    if not embedder.restates_topic(candidate, topic):
+        log.warning("memory | rewrite ignored, reply was not about the question | %r", candidate)
         return question
     return candidate
 

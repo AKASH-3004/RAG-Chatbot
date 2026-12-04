@@ -692,13 +692,14 @@ visible to the model, the follow-up *"and what happens if I exceed it?"* still r
 resolved question retrieves the API handbook instead. So a follow-up is rewritten into a standalone
 question **before** retrieval runs.
 
-Three rules, each from a failure that was observed before it was fixed:
+Four rules, each from a failure that was observed before it was fixed:
 
 | Rule | Why |
 |---|---|
 | Only rewrite when the question needs it | Rewriting an already-clean query measurably hurts retrieval, and repeated rewriting drifts |
 | Return the question unchanged if the reference cannot be resolved | *"and what about Zephyr's policy?"* came back as *"What is the rate limit for Zephyr's policy?"* — a fabricated referent retrieves confidently against the wrong thing |
 | Keep the question's language | The first version answered a Japanese follow-up in English, which would send a Japanese question at English passages |
+| Never search a reply that stopped being about the question | A refusal is one plausible line, so *"I cannot help with that request."* passed the length checks and became the retrieval query |
 
 **The gate** (`rag.embedder.depends_on_history`) decides whether to rewrite. Same nearest-set
 technique as small-talk routing, and no keyword list for the same reason — a pronoun list ("it",
@@ -716,6 +717,17 @@ meaningless anyway.
 **Failure is always safe.** A timeout (`MEMORY_REWRITE_TIMEOUT_S`, default **2.5 s**), a provider
 error, or a reply that does not look like a question all fall back to the user's original words —
 which is exactly what the pipeline used before memory existed.
+
+**The reply is checked for being about the question, not just for being one line.** Whatever the
+rewriter returns becomes the retrieval query, and length and line-count checks pass any plausible
+one-liner: *"I cannot help with that request."* was embedded and searched. So the reply is also
+compared against the question-plus-history it was asked to restate
+(`rag.embedder.restates_topic`) and ignored when it has stopped being about the topic — logged as
+`memory | rewrite ignored`. Nearest-set again rather than a similarity cutoff, and no list of
+refusal phrases, because a refusal arrives in whatever language the provider chooses. A reply that
+is *identical* to the question skips the check: that is the "return it unchanged" path, where
+there is nothing to verify. Cost: **~12 ms**, only on the rewrite path, against the ~230 ms LLM
+call it is checking — and nothing at all for a self-contained question, which never gets that far.
 
 > The default was 1 s until the first full conversational eval measured it. 1 s looked generous
 > against an early 371 ms p95, but it rejected **6 of 7 valid rewrites** under load. Measured
@@ -739,7 +751,7 @@ A case is a *conversation*: `turns` replaces `question`, and the turns run in or
 .venv/bin/python -m evals.run --label mem-full --golden evals/golden_conversations.jsonl
 ```
 
-The set covers 12 conversations / 29 turns: elliptical and pronoun follow-ups, a topic switch
+The set covers 15 conversations / 35 turns: elliptical and pronoun follow-ups, a topic switch
 (history must **not** leak), an unresolvable reference (must abstain, not invent), a 4-turn chain,
 a cross-lingual follow-up, small talk mid-conversation, a resumed-after-timeout session, and
 **benign controls** — self-contained questions *inside* a conversation, which must score exactly as
@@ -778,8 +790,10 @@ crediting memory for retrieval's work. Current A/B: **0.667 → 0.917**.
 >    prompt change on a **rate over repeated trials**, never on one sample per case.
 > 2. **A failed rewrite looks like a declined rewrite.** `rewrite_question` returns the question
 >    unchanged on a timeout, a 429 or any provider error, so an exhausted token budget scores as
->    "the rewriter correctly declined everything". Check `logs/<date>/app.log` for
->    `memory | rewrite failed` before trusting a run where many rewrites declined.
+>    "the rewriter correctly declined everything". Check **`logs/<date>/db.log`** (the `memory`
+>    logger is registered to the `db` category in `rag/logger.py`, not `app`) for
+>    `memory | rewrite failed` before trusting a run where many rewrites declined. A run whose
+>    retrieval metrics equal the `--no-memory` baseline *is* that failure, not a null result.
 
 **Use `--retrieval-only` for the rewrite metrics.** In a full run the generation, verification and
 judge calls queue at the same provider, and the rewrite waits behind them: 5 of 11 hit the timeout

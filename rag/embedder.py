@@ -224,3 +224,37 @@ def depends_on_history(question: str) -> bool:
     if not question.strip():
         return False
     return _nearer_to(question, _DEPENDENT_ANCHORS, _SELF_CONTAINED_ANCHORS)
+
+
+# What a model returns *instead* of rewriting: an apology, a preamble, a provider error. Each is
+# one plausible line, so length and line-count checks pass it through and it becomes the retrieval
+# query. Phrasings rather than copies of any observed reply — and no word list, because a refusal
+# arrives in whatever language the provider feels like (see memory: no hardcoded language lists).
+_NON_ANSWER_ANCHORS = (
+    "I cannot help with that.",
+    "I'm sorry, I am unable to assist.",
+    "As an AI model, I do not have access to that.",
+    "Sure! Here is the rewritten question.",
+    "There is not enough context to resolve the reference.",
+    "Rate limit exceeded, please try again later.",
+    "Error: service unavailable.",
+)
+
+
+def restates_topic(reply: str, topic: str) -> bool:
+    """Whether a reply is still about `topic` rather than about the model's own difficulties.
+
+    Nearest-set again, not a similarity threshold, and for the same measured reason as
+    `is_smalltalk`: the two classes overlap on absolute similarity (valid rewrites measured
+    0.886-0.959 against their topic, refusals 0.766-0.837 — a 0.05 gap no cutoff survives), but
+    each sits clearly nearer to one of the two *sets*. Measured 14/14 on refusals and real
+    rewrites across English, Japanese and Hindi.
+
+    `topic` is the caller's own text — the question plus its history — so the comparison needs no
+    anchor set of valid rewrites: a rewrite restates the thing it was given.
+    """
+    if not reply.strip() or not topic.strip():
+        return False
+    vector = embed_query(reply)
+    theirs = _anchor_vectors(_NON_ANSWER_ANCHORS, config.EMBED_MODEL)
+    return float(embed_query(topic) @ vector) > float(max(theirs @ vector))

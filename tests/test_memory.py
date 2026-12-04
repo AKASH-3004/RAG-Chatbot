@@ -496,37 +496,73 @@ class TestThroughThePipeline:
         assert recorded.cited == result.citations["cited"]
 
 
+_REFUND_TOPIC = ("and the Pro plan?\n"
+                 "Q: What is the refund window?\nA: 30 days from purchase.")
+
+
 class TestAcceptRewrite:
     """A rewriter is a model asked for one line, so its reply is checked rather than trusted:
     whatever comes back becomes the retrieval query."""
 
     def test_a_plain_rewrite_is_accepted(self):
         assert memory._accept_rewrite("and the Pro plan?",
-                                      "What is the refund window for the Pro plan?") == \
+                                      "What is the refund window for the Pro plan?",
+                                      _REFUND_TOPIC) == \
                "What is the refund window for the Pro plan?"
 
     def test_surrounding_quotes_are_stripped(self):
-        assert memory._accept_rewrite("and theirs?", '"What is their refund window?"') == \
-               "What is their refund window?"
+        assert memory._accept_rewrite("and theirs?", '"What is their refund window?"',
+                                      _REFUND_TOPIC) == "What is their refund window?"
 
     @pytest.mark.parametrize("reply", [None, "", "   "])
     def test_an_empty_reply_falls_back_to_the_question(self, reply):
-        assert memory._accept_rewrite("and the Pro plan?", reply) == "and the Pro plan?"
+        assert memory._accept_rewrite("and the Pro plan?", reply,
+                                      _REFUND_TOPIC) == "and the Pro plan?"
 
     def test_a_multi_line_reply_is_refused(self):
         """A preamble or an explanation, not a question."""
-        assert memory._accept_rewrite("and theirs?", "Sure!\nWhat is their refund window?") == "and theirs?"
+        assert memory._accept_rewrite("and theirs?", "Sure!\nWhat is their refund window?",
+                                      _REFUND_TOPIC) == "and theirs?"
 
     def test_a_reply_far_longer_than_the_question_is_refused(self):
         """The model summarising the conversation instead of rewriting one question."""
-        assert memory._accept_rewrite("why?", "Here is everything we discussed: " + "x" * 200) == "why?"
+        assert memory._accept_rewrite("why?", "Here is everything we discussed: " + "x" * 200,
+                                      _REFUND_TOPIC) == "why?"
 
     def test_a_long_question_may_grow_proportionally(self):
         """The cap is relative, so resolving a long question is not refused for being long."""
         question = "and what does it say about the deployment rollback procedure for staging?"
         rewritten = ("and what does the AcmeCart deployment playbook say about the deployment "
                      "rollback procedure for staging?")
-        assert memory._accept_rewrite(question, rewritten) == rewritten
+        topic = f"{question}\nQ: Where is the deployment playbook?\nA: In the ops handbook."
+        assert memory._accept_rewrite(question, rewritten, topic) == rewritten
+
+    @pytest.mark.parametrize("reply", [
+        "I cannot help with that request.",
+        "I am sorry, but I am unable to assist with that.",
+        "As an AI language model, I do not have access to that information.",
+        "Rate limit exceeded. Please try again later.",
+        "Error: service unavailable.",
+        "I do not have enough context to rewrite this question.",
+    ])
+    def test_a_reply_about_the_model_instead_of_the_topic_is_refused(self, reply):
+        """The length and line-count checks pass any plausible one-liner, so a refusal used to
+        become the retrieval query — measured: it embedded and searched "I cannot help with that".
+
+        These are the replies a rate-limited or guard-railed provider actually returns. Each is one
+        short line, so only the topic check rejects them.
+        """
+        assert memory._accept_rewrite("and the Pro plan?", reply,
+                                      _REFUND_TOPIC) == "and the Pro plan?"
+
+    def test_an_unchanged_reply_is_never_topic_checked(self, monkeypatch):
+        """The prompt's "return it EXACTLY as written" path. Nothing changed, so there is nothing
+        to verify — and a short dangling fragment scores close enough to the refusal anchors that
+        checking it would risk rejecting a correct decline."""
+        monkeypatch.setattr(memory.embedder, "restates_topic",
+                            lambda *a: pytest.fail("an unchanged reply needs no embedding"))
+        assert memory._accept_rewrite("and theirs?", "and theirs?",
+                                      _REFUND_TOPIC) == "and theirs?"
 
 
 class TestRewriteQuestion:

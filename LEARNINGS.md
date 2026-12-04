@@ -87,6 +87,8 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 - [ ] Confidence routing — measured and **not** implemented: retrieval score does not predict answer quality here (correct answers median 4.04, wrong ones 5.34, ranges overlapping).
 - [x] **Semantic caching** — done (Session 16), opt-in with a threshold measured from the corpus.
 - [x] **Parallel retrieval** — done (Session 16), though worth <1 ms locally; it matters with a remote vector store.
+- [x] **Conversational memory, Phase 1** — done (Sessions 25-29): session storage, the three timers, conditional query rewriting behind a semantic gate, a conversational eval set, and API/UI/CLI wiring. `followup_resolved` 0.667 → **0.917** against a measured memory-off baseline.
+- [ ] **Conversational memory, Phase 2 — per-user facts** — planned, not started: `user_facts` migration, a `extract_user_facts` worker, preamble injection, and `golden_personalization.jsonl`. Gated on Phase 1's numbers (see the gate review in Session 29).
 
 
 ---
@@ -177,6 +179,13 @@ literal text, which is what a follow-up got before any of this existed.
 | memory + gate + rewrite, retrieval-only | **0.917** | **0.909** | **0.879** | **0.889** | 0.045 | 0.231 | — |
 | Δ | **+0.250** | +0.091 | +0.121 | +0.106 | | | |
 | memory, **full run with judge** | 0.692 | 0.848 | 0.818 | 0.828 | 0.045 | 0.231 | **0.000** |
+| ⚠ a budget-exhausted run (`conv-final`) | 0.667 | 0.818 | 0.758 | 0.783 | 0.045 | 0.231 | — |
+
+**The last row is not a result — it is the shape of a failed run,** kept because it is the easiest
+mistake to make twice. Every retrieval number equals the memory-off baseline, because **all 11**
+rewrites fell back — 21 logged failures across them (12 × 429, 6 timeouts, 3 × 502), more than one
+per turn because the client retries. `rewrite_declined` **1.000** and
+`p50_rewrite_s` **0.050 s** are the giveaways: a real rewrite takes ~0.2 s. See session 29.
 
 **The two memory rows disagree, and the reason is the harness, not the feature.** In the full run
 5 of 11 rewrites hit the 2.5 s timeout and fell back to the raw question — including the two cases
@@ -1044,6 +1053,90 @@ optimisation more than a correctness guard, the opposite of what the plan assume
   the 2.5 s timeout, which confirms session 27's raise had the headroom it was meant to.
 - **Key takeaway (1 line):** an index read before a write is a lost update waiting for a second
   request — let the database assign it; and a UI change is not verified until something renders it.
+
+### Session 29 — Docs as an audit: a dead eval run and a refusal used as a search query
+
+Step 7 was supposed to be bookkeeping — `COMMANDS.md`, Swagger, `LEARNINGS.md` were all written
+during steps 5 and 6. Checking each claim against the code instead of re-reading it found three
+things wrong, one of them a real bug.
+
+- **The run named `conv-final` measured nothing.** Its retrieval metrics are *identical* to the
+  memory-off baseline (recall@5 0.818, hit@1 0.758, `followup_resolved` 0.667) with
+  `rewrite_declined` **1.000** and `p50_rewrite_s` 0.050 s — far too fast to be an LLM call. The
+  log says why: in that 4-minute window, **12 rate-limit 429s, 6 timeouts and 3 upstream 502s**
+  across the 11 turns that reached the rewriter — more than one each, because the client retries. A
+  test suite had run in between and exhausted the daily budget. The numbers in this file came from
+  the right run (`conv-memory`, 0.917/0.909/0.879), but the file called "final" was the broken one.
+  *This is exactly the trap session 27 documented, and I still had to catch it by arithmetic rather
+  than by reading the warning I wrote.* The tell is now written down: **a memory run whose
+  retrieval metrics equal the `--no-memory` baseline is a failed run, not a null result.**
+- **The troubleshooting instruction pointed at the wrong file.** `COMMANDS.md` said to grep
+  `logs/<date>/app.log` for `memory | rewrite failed`. There were zero matches — because
+  `rag/logger.py` maps the `memory` logger to the **`db`** category. The 170 lines were in
+  `db.log` all along. A diagnostic that sends you to an empty file is worse than none: it reads as
+  evidence of health.
+- **A refusal became the retrieval query.** `_accept_rewrite` checked the reply for being empty,
+  multi-line, or far longer than the question. `"I cannot help with that request."` is none of
+  those, so it passed every check and got embedded and searched. The docstring claimed the reply was
+  "checked rather than trusted"; it was checked for *shape*, never for *topic*.
+
+**The fix, and the approach I rejected first.** A list of refusal phrases is the obvious answer and
+the wrong one — it would cover only the languages I thought to type, which is the rule this project
+already has written down. First attempt: classify the reply as question-vs-refusal with the existing
+`_nearer_to`. It failed, 3 false positives out of 12 — and a false positive here *rejects a correct
+rewrite*, which is worse than the bug. The signal that works is **topic preservation**: a rewrite
+restates the question it was given, so the caller's own question-plus-history is the comparison set
+and no anchor set of "valid rewrites" is needed.
+
+```python
+def restates_topic(reply: str, topic: str) -> bool:
+    vector = embed_query(reply)
+    theirs = _anchor_vectors(_NON_ANSWER_ANCHORS, config.EMBED_MODEL)
+    return float(embed_query(topic) @ vector) > float(max(theirs @ vector))
+```
+
+Nearest-set, not a threshold — for the measured reason the small-talk classifier found: valid
+rewrites score 0.886–0.959 against their topic and refusals 0.766–0.837, a 0.05 gap no cutoff
+survives, but each sits clearly nearer one *set*. 14/14 on refusals and real rewrites across
+English, Japanese and Hindi.
+
+One free guarantee worth having: when the reply **equals** the question, skip the check entirely.
+That is the "return it unchanged" path, so there is nothing to verify — and short dangling
+fragments ("and theirs?", 0.8489 vs 0.8393) score close enough to the refusal anchors that checking
+them would risk rejecting a correct decline.
+
+- **Measured:** `followup_resolved` 0.917, recall@5 0.909, hit@1 0.879, every rewrite metric
+  unchanged — the guard costs nothing on valid rewrites, it only rejects junk. Zero drift on all
+  four sets, the attack set verified by stashing the change and re-running rather than assumed:
+  golden 0.920/0.840/0.873, multilingual 0.938/0.625/0.734 (cross-language 0.750), attacks
+  0.900/0.700/0.800 (benign 0.889) identical before and after.
+- **657 tests pass**, 1 xfailed. The 6 refusal tests were verified to **fail on the old code**
+  before being kept.
+**The Phase 1 gate, scored.** The plan (§3.10) made turning memory on by default conditional on
+named numbers, so step 7 is where they get checked rather than assumed:
+
+| Criterion | Target | Measured | |
+|---|---|---|---|
+| Benign controls don't regress (multilingual recall@5) | 0.938 | 0.938 | ✅ |
+| `cross_language_hit` | 0.750 | 0.750 | ✅ |
+| `rewrite_unnecessary` stays low | low | 0.045 (1 turn of 22) | ✅ |
+| `followup_resolved` beats the baseline | > 0.667 | **0.917** | ✅ |
+| p50 on self-contained questions | ~1.4 s | 0.030 s | ✅ |
+| p95 overall | ≤ 2.6 s | 1.517 s | ✅ |
+| `context_leaked` | 0.000 | 0.000 | ✅ |
+| `false_abstention` | 0.000 | 0.037 | ⚠ |
+
+The one miss is **pre-existing, and I verified it rather than claiming it**: the single false
+abstention is `c05t2` ("How many approvals does production need?"), whose evidence is in an
+approvals *table*. Retrieving that question with no session at all returns the identical five
+chunks in the identical order, so memory neither caused nor worsened it — it is the same
+table/diagram retrieval weakness as the status-codes table and `c14t2`'s OCR'd diagram. The gate
+is met on every criterion memory is responsible for, so **Phase 2 is unblocked**; the table
+weakness is retrieval's own backlog item, not memory's.
+
+- **Key takeaway (1 line):** docs drift into *claims*, so checking them against the code is a
+  cheap audit — and a validator that only checks an output's shape has not validated its meaning.
+
 
 ## Final Summary
 - Technique with the biggest impact:
