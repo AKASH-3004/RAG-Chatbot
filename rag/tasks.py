@@ -1,8 +1,15 @@
-"""Background ingestion: Celery tasks that take documents out of the request path.
+"""Background work: Celery tasks for anything too slow to run inside a request.
 
-Ingesting is seconds of work — converting, OCR or a vision call per image, embedding — far longer
-than an HTTP request should live. The API accepts the upload, returns `202` with a job id, and one
-of these tasks does the work; the client polls `/jobs/{id}`.
+Two kinds, for the same reason (CLAUDE.md: long work does not belong in a request):
+
+*Ingestion*, on demand. Converting, OCR or a vision call per image, then embedding — seconds of
+work. The API accepts the upload, returns `202` with a job id, and one of these tasks does it; the
+client polls `/jobs/{id}`.
+
+*The memory sweep*, on a schedule. Fact extraction and the conversation summary fold are both LLM
+calls that nobody is waiting on, and neither has a request to hang off: a conversation ends by
+*going quiet*, which is not an HTTP event. So a beat task looks for the quiet ones (see
+`beat_schedule` below).
 
 Running the pipeline in a worker also keeps the API process free of the models: the worker loads
 the embedder once at startup (see `warm_worker`) and reuses it for every job.
@@ -45,6 +52,22 @@ celery_app.conf.update(
     worker_redirect_stdouts=False,
 )
 
+# The schedule lives beside the task it runs, so there is one place to read "what happens
+# unprompted". It needs `celery -A rag.tasks beat` alongside the worker; without beat the sweep
+# simply never fires, and memory keeps working — the verbatim window bounds every prompt on its
+# own, so an unrun fold costs compression and an unrun extraction costs personalisation, not
+# correctness.
+celery_app.conf.beat_schedule = {
+    "memory-sweep": {
+        "task": "rag.memory_sweep",
+        "schedule": float(config.MEMORY_SWEEP_INTERVAL_S),
+        # A sweep that is already running must not be queued again behind itself: with a 5-minute
+        # schedule and a batch of LLM calls, a slow provider would otherwise build a backlog of
+        # identical tasks all claiming nothing.
+        "options": {"expires": float(config.MEMORY_SWEEP_INTERVAL_S)},
+    },
+}
+
 
 @worker_ready.connect
 def warm_worker(**_):
@@ -52,6 +75,46 @@ def warm_worker(**_):
     from rag.pipeline import warm_up
 
     log.info("worker | warm-up | %s", warm_up())
+
+
+@celery_app.task(name="rag.memory_sweep")
+def memory_sweep() -> dict:
+    """Extract facts from conversations that have gone quiet, and fold their summaries.
+
+    Both halves are the same shape — claim rows, do an LLM call per row — and both are keyed on the
+    same partial index (`conversations_pending_idx`), so they share one task rather than two beat
+    entries competing for the same workers.
+
+    One session's failure never stops the sweep: `memory.extract_facts` and `memory.fold_summary`
+    each swallow their own errors and mark the row done, so this loop sees a count, not an
+    exception. What it does catch is the claim itself failing — a sweep with no database has
+    nothing to report and must not crash a worker that is also serving ingestion.
+    """
+    from rag import memory
+
+    stats = {"sessions": 0, "facts": 0, "summaries": 0}
+    try:
+        claimed = memory.claim_for_extraction()
+        pending = memory.claim_for_summary()
+    except Exception as e:
+        log.warning("memory sweep | could not claim | %s: %s", type(e).__name__, e)
+        return stats
+
+    # `config.LLM_MODEL`, not a knob of its own: a worker has no caller's RagSettings, and the
+    # rewriter already uses the configured chat model rather than a second one. Two more model
+    # knobs would be two more things to keep in step with .env for no measured gain.
+    for session_id, user_id in claimed:
+        stats["sessions"] += 1
+        stats["facts"] += memory.extract_facts(session_id, user_id, config.LLM_MODEL)
+    for session_id in pending:
+        stats["summaries"] += int(memory.fold_summary(session_id, config.LLM_MODEL))
+
+    # Pruning rides along: it is the third thing that has to happen on a timer and has no request
+    # to hang off, and it is a single DELETE rather than a batch of LLM calls.
+    stats["pruned"] = memory.prune_expired()
+    if any(stats.values()):
+        log.info("memory sweep", **stats)
+    return stats
 
 
 @celery_app.task(bind=True, name="rag.ingest_paths")

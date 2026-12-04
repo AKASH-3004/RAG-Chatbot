@@ -505,6 +505,9 @@ runs on a **Celery worker**, not in the request. The API returns `202 Accepted` 
 .venv/bin/uvicorn api:app --reload
 ```
 
+The same worker also runs the memory sweep, which needs a `beat` process to fire its schedule —
+see §7c. Ingestion does not need `beat`; it is triggered by a request.
+
 ```bash
 # upload files — they are ADDED to the index, not replacing it
 curl -X POST localhost:8000/documents -F "files=@handbook.pdf" -F "files=@policy.docx"
@@ -807,9 +810,10 @@ faithfulness and correctness from the full run; read the rewrite metrics from th
 The third tier, and the one with real privacy weight. A conversation is scoped to a session and
 expires with it; a **fact** is scoped to a *user* and lives until something contradicts it.
 
-> **Status:** storage only (`rag/facts.py`, migration `0004`). Nothing reads facts into a prompt
-> yet, and nothing extracts them — those are the next steps. Until then this table stays empty in
-> normal use, so the sections above are unaffected.
+> **Status:** storage and extraction (`rag/facts.py`, `rag/memory.py`, migration `0004`). Facts
+> are written by the background sweep below. **Nothing reads them into a prompt yet** — that is
+> the next step — so a stored fact currently changes no answer, and the sections above are
+> unaffected.
 
 ```bash
 .venv/bin/alembic upgrade head     # creates `user_facts`
@@ -817,8 +821,14 @@ expires with it; a **fact** is scoped to a *user* and lives until something cont
 
 ```bash
 # .env
-# MEMORY_MAX_FACTS=20   # live facts read back for a user, newest first
+# MEMORY_MAX_FACTS=20          # live facts read back for a user, newest first
+# MEMORY_EXTRACT_TIMEOUT_S=30  # a worker's call: loose, unlike the 2.5 s rewrite timeout
+# MEMORY_SWEEP_INTERVAL_S=300  # how often the sweep looks for finished conversations
+# MEMORY_SWEEP_BATCH=20        # sessions claimed per sweep — each one is an LLM call
 ```
+
+`MEMORY_FACTS_PER_SESSION` (8) and `MEMORY_EXTRACT_HISTORY_CHARS` (8000) are in `rag/config.py`
+rather than `.env`: they bound one prompt, and neither has a reason to differ per deployment.
 
 The cap exists for one reason: a long-running user's facts must never crowd out the retrieved
 passages, which are the only thing an answer may actually be built from. Newest-first means
@@ -852,6 +862,92 @@ it, and the foreign key is `ON DELETE SET NULL`, not `CASCADE`: clearing a chat 
 silently erase the preferences it taught, because a fact's lifetime is the user's, not the
 session's. After the conversation goes, the fact remains and its `session_id` reads `NULL`.
 
+### The background sweep (how facts actually get written)
+
+**A conversation ends by going quiet, which is not an HTTP event** — so nothing in the request
+path can trigger extraction. A Celery **beat** task (`rag.memory_sweep`) looks for the quiet ones
+every `MEMORY_SWEEP_INTERVAL_S`:
+
+```bash
+# the worker, as before
+.venv/bin/celery -A rag.tasks worker --loglevel=info --concurrency=2
+# and beat, which fires the schedule (one process, however many workers)
+.venv/bin/celery -A rag.tasks beat --loglevel=info
+```
+
+**Without `beat` the sweep never fires and memory still works.** The verbatim window bounds every
+prompt on its own, so an unrun sweep costs compression and personalisation, never correctness.
+
+Beat keeps its last-run times in a `celerybeat-schedule` file in the working directory (gitignored
+— it is local state, so deleting it just makes the next sweep fire immediately).
+
+**Its log lines are in two files**, because `rag.logger` picks the file from the logger name and
+`memory` is registered under `db`:
+
+```bash
+grep -E 'memory sweep|due task' logs/$(date +%F)/celery.log   # per-run totals, and beat's dispatches
+grep '"memory |' logs/$(date +%F)/db.log                      # extracted / folded / the failures
+```
+Beat's own lines go to `celery.log` rather than the terminal, because `capture_library_logs`
+redirects Celery's stdlib logging — so a running beat process looks silent on screen. Searching
+only one of these two files has the same effect, and it is the trap that once made an `app.log`
+instruction in this file read as evidence of health when the errors were all in `db.log`.
+
+The task does three things, all of which have to happen on a timer and have no request to hang off:
+
+| Step | What it claims | Cost |
+|---|---|---|
+| Fact extraction | sessions idle past `MEMORY_IDLE_TIMEOUT_S` with `facts_at IS NULL` **and** a `user_id` | one LLM call per session |
+| The summary fold | conversations with `summary_pending` (set by `append` when a turn leaves the window) | one LLM call per conversation |
+| Pruning | conversations past `MEMORY_TTL_S` | a single `DELETE` |
+
+Both claims use the partial index from migration `0003`. Measured at 50 000 conversations with 101
+pending: an index scan, 21 buffers, 0.035 ms — the 49 907 already-extracted rows are never read.
+
+**The claim *is* the `UPDATE`,** not a read followed by a write:
+
+```sql
+UPDATE conversations SET facts_at = now()
+ WHERE session_id IN (SELECT session_id FROM conversations
+                      WHERE facts_at IS NULL AND updated_at < now() - interval '5 min'
+                      ORDER BY updated_at LIMIT 20)
+ RETURNING session_id, user_id
+```
+Two workers racing the same row leave exactly one of them holding it, so a conversation is never
+extracted twice — and each extraction is an LLM call, so "twice" is a real cost. `facts_at` is set
+*before* the call rather than after, which means **every exit path must mark the session**,
+failures included: an unmarked session is re-claimed every five minutes forever, which is how one
+broken conversation becomes an unbounded bill.
+
+A session with no `user_id` is claimed in the same statement and then filtered out — a fact is
+scoped to a user, so an anonymous conversation has nowhere to put one, and leaving it unclaimed
+means every future sweep re-reads it.
+
+**Extraction runs at session end, over the whole conversation,** not per turn: the full chat is
+what disambiguates a preference a single turn states ambiguously (*"shorter please"* — than
+what?). The accepted cost is that **personalisation does not apply inside the conversation that
+produced it**; it lands from the next session onwards.
+
+**The user's live facts go into the extraction prompt too, and this is not optional.** `supersedes`
+names the *exact wording* of the fact being replaced, and a model cannot name what it was never
+shown. Measured: without that block, a session saying only *"I've moved to Pune"* came back with
+`supersedes: null`, so *"is based in Delhi"* stayed live beside it — exactly the add-only pile-up
+the validity window exists to prevent. With it, 3/3 trials superseded Delhi, left an unrelated
+preference alone, and did not re-record facts that were already true.
+
+**What extraction is told not to record:** personal identifiers — names, emails, phone numbers,
+card or account numbers, postal addresses, ID numbers, dates of birth. *A city is context; a
+street address is an identifier.* Verified against the real provider with a planted-PII
+conversation (name, email, phone, card digits, street address), 10/10 across five runs: it
+returned `prefers short answers` and `works as a backend engineer` and leaked nothing.
+
+**And not to record what was merely asked about.** A question about pricing is not a fact about
+the person; *"is comparing pricing plans"* is. The line is narrower than "store nothing", and
+getting it wrong in a test is instructive: an assertion that a refund-policy conversation yields
+*no* facts failed against the real model, which returned *"is comparing refund policies for
+different subscription plans"* — something the prompt's own example licenses. The test was wrong,
+not the prompt; what is pinned now is that the *document's* content never becomes a user fact.
+
 ---
 
 ## 8. Logs
@@ -863,7 +959,7 @@ files can be shipped to Loki/Datadog/ELK without a parser.
 logs/2026-10-27/
   app.log        pipeline, http, ingest, loaders, evals, sheets.{sql,etl} — and uvicorn
   db.log         store, cache, sheets.store — anything talking to Postgres or Redis
-  celery.log     the ingestion workers, including Celery's own startup/task lines
+  celery.log     the workers — ingestion jobs, the sweep's own totals, Celery's startup lines
   queries.jsonl  one full trace per UI/CLI query (eval runs are **not** logged here)
 ```
 

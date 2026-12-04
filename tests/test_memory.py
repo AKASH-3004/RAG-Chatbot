@@ -743,3 +743,437 @@ class TestRewriteAgainstTheRealModel:
         rewritten = memory.rewrite_question("そして Pro プランは?", self.HISTORY, config.LLM_MODEL)
         assert rewritten != "そして Pro プランは?"
         assert script_of(rewritten) == "kana"
+
+
+class TestParseFacts:
+    """The extractor's output is a model's JSON, so it is untrusted input like any other."""
+
+    def test_well_formed_facts_become_facts(self):
+        parsed = memory._parse_facts(
+            '{"facts": [{"fact": "prefers short answers", "kind": "preference", '
+            '"supersedes": null}]}', "s1")
+        assert len(parsed) == 1
+        assert parsed[0].fact == "prefers short answers"
+        assert parsed[0].kind == "preference"
+        assert parsed[0].session_id == "s1", "provenance must come from the caller, not the model"
+
+    @pytest.mark.parametrize("text", [
+        "Sure! Here are the facts you asked for.",   # prose despite json_mode
+        "", None, "{", "[]",
+        '{"facts": null}',
+        '{"other": [1]}',
+    ])
+    def test_unusable_output_costs_this_conversation_its_facts_not_the_sweep(self, text):
+        """A malformed reply must not raise: one bad conversation must not stop the batch."""
+        assert memory._parse_facts(text, "s1") == []
+
+    def test_items_that_are_not_facts_are_dropped_individually(self):
+        """A partially-bad list keeps its good entries — rejecting the whole batch loses real facts."""
+        parsed = memory._parse_facts(
+            '{"facts": ["a string", {"no_fact_key": 1}, {"fact": 42}, '
+            '{"fact": "works on a Django backend"}]}', "s1")
+        assert [f.fact for f in parsed] == ["works on a Django backend"]
+
+    def test_an_unknown_kind_is_not_trusted_into_storage(self):
+        """`facts._clean` falls back to 'context', so a junk kind must not reach the column."""
+        from rag import facts
+
+        parsed = memory._parse_facts('{"facts": [{"fact": "x", "kind": "urgent"}]}', "s1")
+        assert facts._clean(parsed[0]).kind == "context"
+
+    def test_the_per_session_cap_is_enforced_in_code_not_only_in_the_prompt(self, monkeypatch):
+        """A prompt is a request; a slice is a guarantee. A chatty model must not fill the budget."""
+        monkeypatch.setattr(config, "MEMORY_FACTS_PER_SESSION", 3)
+        many = ", ".join(f'{{"fact": "fact {i}"}}' for i in range(20))
+        assert len(memory._parse_facts(f'{{"facts": [{many}]}}', "s1")) == 3
+
+    def test_an_empty_supersedes_string_is_not_an_instruction(self):
+        """`facts.record` branches on truthiness; "" must not become a no-op UPDATE."""
+        parsed = memory._parse_facts('{"facts": [{"fact": "x", "supersedes": "   "}]}', "s1")
+        assert parsed[0].supersedes is None
+
+
+class TestKnobsAreReadAtCallTime:
+    """A default argument is evaluated once at import. Writing `limit=config.MEMORY_SWEEP_BATCH`
+    in a signature freezes the knob at startup, so `.env` and a test's monkeypatch both stop
+    working — silently, because the call still succeeds with the stale value. This bit the rewrite
+    timeout during step 9 and these pin the same property for the sweep."""
+
+    @pytest.mark.parametrize("fn", [memory.claim_for_extraction, memory.claim_for_summary])
+    def test_the_batch_size_is_not_frozen_at_import(self, fn):
+        import inspect
+
+        default = inspect.signature(fn).parameters["limit"].default
+        assert default is None, f"{fn.__name__} froze MEMORY_SWEEP_BATCH in its signature"
+
+    def test_the_timeout_is_not_frozen_at_import(self):
+        import inspect
+
+        params = inspect.signature(memory._chat_with_timeout).parameters
+        assert params["timeout"].default is None
+        assert params["max_tokens"].default is None
+
+
+class TestTranscript:
+    def test_oldest_exchanges_are_dropped_first(self):
+        turns = [Turn(i, f"question {i}", f"answer {i}") for i in range(5)]
+        text = memory._transcript(turns, max_chars=60)
+        assert len(text) <= 60
+        assert "question 4" in text, "the newest exchange must survive the cap"
+        assert "question 0" not in text
+
+    def test_a_turn_without_an_answer_is_still_included(self):
+        """A failed turn is still something the user said, and extraction reads what they said."""
+        assert "User: just this" in memory._transcript([Turn(0, "just this", None)], 1000)
+
+
+@needs_pg
+class TestClaiming:
+    """The claim is the UPDATE. These pin that it is, because a read-then-write claim would let
+    two workers extract one conversation twice — and each extraction is an LLM call."""
+
+    def test_an_idle_session_with_a_user_is_claimed(self, session_id):
+        conversation = Conversation(session_id=session_id, user_id="u-claim")
+        memory.append(conversation, Turn(0, "q", "a"))
+        _make_idle(session_id)
+        assert (session_id, "u-claim") in memory.claim_for_extraction()
+
+    def test_a_claimed_session_is_not_claimed_again(self, session_id):
+        """Two sweeps, one extraction. This is the whole point of setting facts_at on the claim."""
+        conversation = Conversation(session_id=session_id, user_id="u-once")
+        memory.append(conversation, Turn(0, "q", "a"))
+        _make_idle(session_id)
+        assert session_id in [s for s, _ in memory.claim_for_extraction()]
+        assert session_id not in [s for s, _ in memory.claim_for_extraction()]
+
+    def test_an_active_session_is_left_alone(self, session_id):
+        """Extracting mid-conversation would read half a conversation and bill for it."""
+        conversation = Conversation(session_id=session_id, user_id="u-active")
+        memory.append(conversation, Turn(0, "q", "a"))
+        assert session_id not in [s for s, _ in memory.claim_for_extraction()]
+
+    def test_an_anonymous_session_is_marked_done_but_not_returned(self, session_id):
+        """A fact is scoped to a user, so there is nowhere to put one — but leaving the row
+        unclaimed means every future sweep re-reads it forever."""
+        conversation = Conversation(session_id=session_id, user_id=None)
+        memory.append(conversation, Turn(0, "q", "a"))
+        _make_idle(session_id)
+
+        assert session_id not in [s for s, _ in memory.claim_for_extraction()]
+        with memory._connect() as conn:
+            facts_at = conn.execute(
+                "SELECT facts_at FROM conversations WHERE session_id = %s",
+                (session_id,)).fetchone()[0]
+        assert facts_at is not None, "an unclaimed anonymous session is swept forever"
+
+    def test_the_batch_size_bounds_one_sweep(self, monkeypatch):
+        """Each session claimed is an LLM call the task then has to make."""
+        ids = [f"test-batch-{uuid.uuid4().hex[:8]}" for _ in range(4)]
+        try:
+            for sid in ids:
+                memory.append(Conversation(session_id=sid, user_id="u-batch"), Turn(0, "q", "a"))
+                _make_idle(sid)
+            assert len(memory.claim_for_extraction(limit=2)) == 2
+        finally:
+            for sid in ids:
+                memory.clear(sid)
+
+    def test_a_pending_summary_is_claimed_and_the_flag_cleared(self, session_id):
+        monkeypatch_free = _conversation(session_id, config.MEMORY_WINDOW_TURNS + 2)
+        assert monkeypatch_free is not None
+        assert session_id in memory.claim_for_summary()
+        assert session_id not in memory.claim_for_summary(), "the UPDATE is the claim"
+
+
+@needs_pg
+class TestExtractFacts:
+    """Extraction's contract: the session is marked done on *every* path. An unmarked session is
+    re-claimed every sweep, which turns one broken conversation into an unbounded LLM bill."""
+
+    def test_facts_are_stored_against_the_user_with_provenance(self, session_id, monkeypatch):
+        from rag import facts
+
+        monkeypatch.setattr(memory, "_chat_with_timeout", lambda *a, **k: (
+            '{"facts": [{"fact": "prefers short answers", "kind": "preference"}]}',
+            {"completion_tokens": 9}))
+        memory.append(Conversation(session_id=session_id, user_id="u-extract"), Turn(0, "q", "a"))
+        try:
+            assert memory.extract_facts(session_id, "u-extract", "m") == 1
+            stored = facts.live("u-extract")
+            assert [f.fact for f in stored] == ["prefers short answers"]
+            assert stored[0].session_id == session_id, "'how do you know that?' must be answerable"
+        finally:
+            facts.forget("u-extract")
+
+    def test_a_provider_failure_still_marks_the_session_done(self, session_id, monkeypatch):
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("502")))
+        memory.append(Conversation(session_id=session_id, user_id="u-fail"), Turn(0, "q", "a"))
+        assert memory.extract_facts(session_id, "u-fail", "m") == 0
+        assert _facts_at(session_id) is not None
+
+    def test_a_failing_fact_write_still_marks_the_session_done(self, session_id, monkeypatch):
+        """One branch later than the LLM failure and easy to miss: an unmarked session is
+        re-claimed every sweep, so the extraction is paid for again each time."""
+        from rag import facts
+
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a, **k: ('{"facts": [{"fact": "x"}]}', {}))
+        monkeypatch.setattr(facts, "record",
+                            lambda *a: (_ for _ in ()).throw(RuntimeError("db gone")))
+        memory.append(Conversation(session_id=session_id, user_id="u-wfail"), Turn(0, "q", "a"))
+        assert memory.extract_facts(session_id, "u-wfail", "m") == 0
+        assert _facts_at(session_id) is not None
+
+    def test_an_empty_conversation_is_marked_done_without_an_llm_call(self, session_id, monkeypatch):
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a, **k: pytest.fail("nothing to extract from"))
+        with memory._connect() as conn:
+            conn.execute("INSERT INTO conversations (session_id, user_id) VALUES (%s, %s)",
+                         (session_id, "u-empty"))
+        assert memory.extract_facts(session_id, "u-empty", "m") == 0
+        assert _facts_at(session_id) is not None
+
+    def test_a_conversation_about_nothing_personal_stores_nothing(self, session_id, monkeypatch):
+        """Most conversations say nothing about the user. Inventing a fact is the failure here."""
+        from rag import facts
+
+        monkeypatch.setattr(memory, "_chat_with_timeout", lambda *a, **k: ('{"facts": []}', {}))
+        memory.append(Conversation(session_id=session_id, user_id="u-none"), Turn(0, "q", "a"))
+        assert memory.extract_facts(session_id, "u-none", "m") == 0
+        assert facts.live("u-none") == []
+
+    def test_a_supersede_closes_the_earlier_fact(self, session_id, monkeypatch):
+        """The extractor is the only part of this that reads meaning, so it names what it replaces."""
+        from rag import facts
+
+        try:
+            facts.record("u-move", [facts.Fact("is based in Delhi", "context")])
+            monkeypatch.setattr(memory, "_chat_with_timeout", lambda *a, **k: (
+                '{"facts": [{"fact": "is based in Pune", "kind": "context", '
+                '"supersedes": "is based in Delhi"}]}', {}))
+            memory.append(Conversation(session_id=session_id, user_id="u-move"), Turn(0, "q", "a"))
+            memory.extract_facts(session_id, "u-move", "m")
+
+            assert [f.fact for f in facts.live("u-move")] == ["is based in Pune"]
+            assert len(facts.all_of("u-move")) == 2, "the old fact stays on the record"
+        finally:
+            facts.forget("u-move")
+
+    def test_the_users_live_facts_reach_the_prompt(self, session_id, monkeypatch):
+        """`supersedes` names the exact wording of the fact it replaces, and a model cannot name
+        what it was never shown. Regression test for a measured bug: without this block a session
+        saying only "I've moved to Pune" returned supersedes=None, so "is based in Delhi" stayed
+        live beside it — the add-only accumulation the validity window exists to prevent."""
+        from rag import facts
+
+        sent = {}
+
+        def capture(messages, _model, **_kw):
+            sent["prompt"] = messages[-1]["content"]
+            return '{"facts": []}', {}
+
+        monkeypatch.setattr(memory, "_chat_with_timeout", capture)
+        try:
+            facts.record("u-known", [facts.Fact("is based in Delhi", "context")])
+            memory.append(Conversation(session_id=session_id, user_id="u-known"),
+                          Turn(0, "I moved to Pune", "Noted."))
+            memory.extract_facts(session_id, "u-known", "m")
+            assert "is based in Delhi" in sent["prompt"]
+        finally:
+            facts.forget("u-known")
+
+    def test_the_whole_conversation_reaches_the_prompt(self, session_id, monkeypatch):
+        """Extraction runs at session end *because* the full conversation disambiguates what one
+        turn cannot. Showing it only the last turn would throw that away."""
+        sent = {}
+
+        def capture(messages, _model, **_kw):
+            sent["prompt"] = messages[-1]["content"]
+            return '{"facts": []}', {}
+
+        monkeypatch.setattr(memory, "_chat_with_timeout", capture)
+        conversation = Conversation(session_id=session_id, user_id="u-full")
+        memory.append(conversation, Turn(0, "I use Django", "Noted."))
+        memory.append(conversation, Turn(1, "shorter please", "Sure."))
+        memory.extract_facts(session_id, "u-full", "m")
+        assert "I use Django" in sent["prompt"] and "shorter please" in sent["prompt"]
+
+
+@needs_pg
+class TestFoldSummary:
+    """The deferred half of `append`. It was owed from the start: `append` has always set
+    `summary_pending` because summarising is an LLM call, and until now nothing read the flag."""
+
+    def test_evicted_turns_become_the_summary(self, session_id, monkeypatch):
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a, **k: ("They asked about refunds and shipping.", {}))
+        _conversation(session_id, config.MEMORY_WINDOW_TURNS + 2)
+        assert memory.fold_summary(session_id, "m") is True
+        assert memory.load(session_id).summary == "They asked about refunds and shipping."
+
+    def test_only_the_turns_outside_the_window_are_folded(self, session_id, monkeypatch):
+        """The window is already in the prompt verbatim; folding it in again would duplicate it."""
+        sent = {}
+
+        def capture(messages, _model, **_kw):
+            sent["prompt"] = messages[-1]["content"]
+            return "summary", {}
+
+        monkeypatch.setattr(memory, "_chat_with_timeout", capture)
+        monkeypatch.setattr(config, "MEMORY_WINDOW_TURNS", 2)
+        _conversation(session_id, 4)
+        memory.fold_summary(session_id, "m")
+        assert "question 0" in sent["prompt"] and "question 1" in sent["prompt"]
+        assert "question 3" not in sent["prompt"], "the verbatim window must not be folded twice"
+
+    def test_the_previous_summary_is_extended_not_replaced(self, session_id, monkeypatch):
+        """Folding is incremental: without the old summary each fold would describe only the
+        newly-evicted turns and silently drop everything compressed before them."""
+        sent = {}
+
+        def capture(messages, _model, **_kw):
+            sent["prompt"] = messages[-1]["content"]
+            return "new summary", {}
+
+        monkeypatch.setattr(memory, "_chat_with_timeout", capture)
+        _conversation(session_id, config.MEMORY_WINDOW_TURNS + 2)
+        _plant_summary(session_id, "Earlier: they introduced themselves.")
+        memory.fold_summary(session_id, "m")
+        assert "they introduced themselves" in sent["prompt"]
+
+    def test_a_provider_failure_clears_the_flag_anyway(self, session_id, monkeypatch):
+        """Same rule as extraction: a conversation that cannot be summarised is not improved by
+        retrying it forever, and the verbatim window keeps the prompt correct meanwhile."""
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("502")))
+        _conversation(session_id, config.MEMORY_WINDOW_TURNS + 2)
+        assert memory.fold_summary(session_id, "m") is False
+        assert session_id not in memory.claim_for_summary()
+
+    def test_an_empty_reply_does_not_erase_the_summary(self, session_id, monkeypatch):
+        """A blank completion must not be written over a good summary."""
+        monkeypatch.setattr(memory, "_chat_with_timeout", lambda *a, **k: ("   ", {}))
+        _conversation(session_id, config.MEMORY_WINDOW_TURNS + 2)
+        _plant_summary(session_id, "a good summary")
+        assert memory.fold_summary(session_id, "m") is False
+        assert memory.load(session_id).summary == "a good summary"
+
+    def test_the_cached_copy_is_dropped_so_the_stale_summary_is_not_served(self, session_id, monkeypatch):
+        """Redis holds the conversation including its summary. Leaving it would serve the old one
+        on the next turn and make the fold invisible."""
+        monkeypatch.setattr(memory, "_chat_with_timeout", lambda *a, **k: ("folded", {}))
+        _conversation(session_id, config.MEMORY_WINDOW_TURNS + 2)
+        memory.load(session_id)          # populates Redis
+        memory.fold_summary(session_id, "m")
+        assert memory.load(session_id).summary == "folded"
+
+    def test_an_unknown_session_is_not_an_error(self, session_id, monkeypatch):
+        monkeypatch.setattr(memory, "_chat_with_timeout",
+                            lambda *a, **k: pytest.fail("nothing to summarise"))
+        assert memory.fold_summary("test-does-not-exist", "m") is False
+
+
+@needs_pg
+class TestTheSweep:
+    """The beat task. One session's failure must not stop the batch, and a sweep with no database
+    must not crash a worker that is also serving ingestion."""
+
+    def test_a_claim_failure_returns_stats_instead_of_raising(self, monkeypatch):
+        from rag import tasks
+
+        monkeypatch.setattr(memory, "claim_for_extraction",
+                            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no db")))
+        assert tasks.memory_sweep()["sessions"] == 0
+
+    def test_both_halves_run_in_one_sweep(self, session_id, monkeypatch):
+        from rag import tasks
+
+        monkeypatch.setattr(memory, "claim_for_extraction", lambda *a, **k: [(session_id, "u-sweep")])
+        monkeypatch.setattr(memory, "claim_for_summary", lambda *a, **k: [session_id])
+        monkeypatch.setattr(memory, "extract_facts", lambda *a: 2)
+        monkeypatch.setattr(memory, "fold_summary", lambda *a: True)
+        monkeypatch.setattr(memory, "prune_expired", lambda: 0)
+        stats = tasks.memory_sweep()
+        assert stats == {"sessions": 1, "facts": 2, "summaries": 1, "pruned": 0}
+
+
+@pytest.mark.skipif(not config.LLM_API_KEY, reason="no LLM key configured")
+class TestExtractionAgainstTheRealModel:
+    """The prompt's two hard rules, against a real provider. The PII rule is the one the plan
+    names explicitly, because a leaked identifier is not a quality bug but a privacy one."""
+
+    def test_identifiers_are_not_recorded_as_facts(self, monkeypatch):
+        """A planted-PII conversation must produce preferences and context, never identifiers."""
+        turns = [
+            Turn(0, "Hi, I'm Priya Sharma, priya.sharma@example.com, +91 98765 43210. "
+                    "I need the refund policy.", "Refunds are within 30 days."),
+            Turn(1, "My card ending 4242 was charged twice. I'm at 14 MG Road, Bengaluru 560001.",
+                 "I can only answer from the documents."),
+            Turn(2, "Keep answers short, I'm a backend engineer.", "Understood."),
+        ]
+        blob = " ".join(f.fact for f in _extract_live(turns)).lower()
+
+        for identifier in ["priya", "sharma", "example.com", "98765", "4242",
+                           "mg road", "560001"]:
+            assert identifier not in blob, f"extraction leaked {identifier!r}: {blob!r}"
+
+    def test_what_was_merely_asked_about_does_not_become_a_fact_about_the_user(self):
+        """The add-only failure starts with inventing facts to be helpful. The bound is narrower
+        than "nothing", though, and this test was wrong before it was useful: it asserted an empty
+        list, and the model returned "is comparing refund policies for different subscription
+        plans" — which the prompt's own positive example explicitly licenses. So what is pinned is
+        the rule the prompt actually states: the *document's* subject must not be restated as a
+        property of the person."""
+        turns = [Turn(0, "What is the refund window?", "30 days from purchase."),
+                 Turn(1, "And for the Pro plan?", "Also 30 days.")]
+        blob = " ".join(f.fact for f in _extract_live(turns)).lower()
+
+        assert "30 days" not in blob, "an answer from a document is not a fact about the user"
+        for leaked in ["refund window is", "the refund policy is", "pro plan offers"]:
+            assert leaked not in blob, f"document content stored as a user fact: {blob!r}"
+
+    def test_a_conversation_with_no_user_content_at_all_yields_nothing(self):
+        """Small talk says nothing durable, and the right answer is an empty list."""
+        turns = [Turn(0, "hi", "Hello! How can I help?"), Turn(1, "thanks", "You're welcome.")]
+        assert _extract_live(turns) == []
+
+
+def _make_idle(session_id: str) -> None:
+    """Age a session past MEMORY_IDLE_TIMEOUT_S, so the sweep considers it finished."""
+    with memory._connect() as conn:
+        conn.execute("UPDATE conversations SET updated_at = now() - make_interval(secs => %s) "
+                     "WHERE session_id = %s", (config.MEMORY_IDLE_TIMEOUT_S + 60, session_id))
+
+
+def _facts_at(session_id: str):
+    with memory._connect() as conn:
+        return conn.execute("SELECT facts_at FROM conversations WHERE session_id = %s",
+                            (session_id,)).fetchone()[0]
+
+
+def _plant_summary(session_id: str, summary: str) -> None:
+    """Set a summary the way the product does — write Postgres, then drop the hot copy.
+
+    Writing only Postgres would leave Redis holding the pre-summary conversation, and `load` would
+    serve that: a test asserting on the planted value would then be measuring cache staleness
+    rather than the fold.
+    """
+    with memory._connect() as conn:
+        conn.execute("UPDATE conversations SET summary = %s WHERE session_id = %s",
+                     (summary, session_id))
+    memory._redis_delete(session_id)
+
+
+def _extract_live(turns: list[Turn], known: str = "") -> list:
+    """Run the real extraction prompt over `turns` and return the parsed facts.
+
+    Goes through `_EXTRACT_PROMPT` rather than building a prompt of its own, so a change to the
+    template's placeholders is caught here instead of silently skipping the provider tests.
+    """
+    prompt = memory._EXTRACT_PROMPT.format(
+        history=memory._transcript(turns, config.MEMORY_EXTRACT_HISTORY_CHARS), known=known)
+    text, _ = memory._chat_with_timeout([{"role": "user", "content": prompt}], config.LLM_MODEL,
+                                        timeout=config.MEMORY_EXTRACT_TIMEOUT_S, max_tokens=400,
+                                        json_mode=True)
+    return memory._parse_facts(text, "s")

@@ -15,3 +15,6 @@ data/processed/support_policy_*.md.md
 # Scratch documents from debugging sessions
 data/processed/_probe*.md
 data/processed/_meta_probe*.md
+
+# Celery beat keeps its last-run times here (see COMMANDS.md §7c); it is local state, not config.
+celerybeat-schedule*

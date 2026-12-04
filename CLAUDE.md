@@ -107,7 +107,8 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   `is_smalltalk`, `depends_on_history`, `restates_topic`; all share `_anchor_vectors`),
   `ingest` (also scans documents for injected instructions — see `scan_for_injection`), `pipeline`,
   `memory` (conversation state: the verbatim window, the rolling summary, session lifecycle —
-  Postgres is the record, Redis the hot read; summarising happens in a worker, never in a request),
+  Postgres is the record, Redis the hot read; also the two worker-only halves, `extract_facts` and
+  `fold_summary`, with the claiming queries they need — neither may be called from a request),
   `facts` (the semantic tier: durable facts per *user*, superseded via validity windows rather
   than overwritten — facts are context for a prompt, never citable evidence),
   `logger` (structlog: one directory per day, `app`/`db`/`celery` files, PII redacted —
@@ -115,7 +116,8 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),
   `markdown` (→ sheet cards for the index), `sql` (text-to-SQL + routing).
 - `rag/http.py` — the HTTP response contract (success/error envelopes, request ids, handlers).
-- `rag/tasks.py` — Celery tasks for ingestion (upload and bulk-URL jobs).
+- `rag/tasks.py` — Celery tasks: ingestion (upload and bulk-URL jobs) on demand, and the
+  `memory_sweep` beat task (fact extraction, the summary fold, pruning) on a schedule.
 - `app.py` — Streamlit testing UI · `api.py` — FastAPI (Swagger at `/docs`) · `ask.py` — CLI.
 - `evals/` — `run` (the loop; an item with `turns` is a *conversation*, run in order in one
   session by `evaluate_conversation`), `scoring` (metrics), `report` (terminal output), `storage`

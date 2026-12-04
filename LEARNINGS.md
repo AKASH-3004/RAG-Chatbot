@@ -88,7 +88,7 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 - [x] **Semantic caching** — done (Session 16), opt-in with a threshold measured from the corpus.
 - [x] **Parallel retrieval** — done (Session 16), though worth <1 ms locally; it matters with a remote vector store.
 - [x] **Conversational memory, Phase 1** — done (Sessions 25-29): session storage, the three timers, conditional query rewriting behind a semantic gate, a conversational eval set, and API/UI/CLI wiring. `followup_resolved` 0.667 → **0.917** against a measured memory-off baseline.
-- [ ] **Conversational memory, Phase 2 — per-user facts** — in progress. Done (Session 30): migration `0004` + `rag/facts.py` (read/write/supersede/forget) + 45 tests. Remaining: the `extract_user_facts` worker, preamble injection in `build_messages`, `golden_personalization.jsonl`, and the fact endpoints/UI.
+- [ ] **Conversational memory, Phase 2 — per-user facts** — in progress. Done (Session 30): migration `0004` + `rag/facts.py` (read/write/supersede/forget) + 45 tests. Done (Session 31): the `memory_sweep` beat task — fact extraction, the summary fold that had been owed since Session 26, and pruning — + 43 tests. Remaining: preamble injection in `build_messages`, `golden_personalization.jsonl`, and the fact endpoints/UI.
 
 
 ---
@@ -1208,6 +1208,108 @@ without the transaction.
 - **Key takeaway (1 line):** a type tag is not a statement of meaning, so do not infer contradiction
   from it — and a normaliser that rebuilds a record positionally will quietly drop the next field
   somebody adds.
+
+
+### Session 31 — The sweep: two owed jobs, one trigger, and a knob I froze at import
+
+Step 9 is the piece the plan called "the one with no obvious home": **a conversation ends by going
+quiet, which is not an HTTP event**, so nothing in the request path can trigger extraction.
+
+**Reading the code first changed the scope.** Grepping for `summary_pending` found that `append`
+has been setting that flag since Session 26 and *nothing ever read it* — the summary fold was owed
+debt, not new work. It claims on the same idle condition and the same partial index
+(`conversations_pending_idx`) as `facts_at`. Two sweeps competing for the same workers would have
+been the near-duplicate CLAUDE.md warns about, so it is **one task doing three things**: extract,
+fold, prune. No new module: scheduling went into `rag/tasks.py` (which already owns background
+work) and the two worker-only functions into `rag/memory.py` (which already owns conversations).
+
+**The claim is the `UPDATE`, not a read then a write.**
+
+```sql
+UPDATE conversations SET facts_at = now()
+ WHERE session_id IN (SELECT ... WHERE facts_at IS NULL AND updated_at < now() - interval '5 min'
+                      ORDER BY updated_at LIMIT 20)
+ RETURNING session_id, user_id
+```
+
+Two workers racing one row leave exactly one holding it. That matters more here than in an
+ordinary queue because **each claim is an LLM call**, so "extracted twice" is a duplicated bill,
+not just a duplicated row. The corollary is the part that is easy to get wrong: `facts_at` is set
+*before* the call, so **every exit path must mark the session** — failures included. An unmarked
+session is re-claimed every five minutes forever. I wrote that guard on the LLM-failure branch,
+then found the `facts.record` failure one branch later had no guard at all; both are now tested.
+
+I first wrote the claim as two near-identical statements differing only by `user_id IS NULL`, to
+mark anonymous sessions done without returning them. One statement plus a filter in Python does
+the same thing and is the version that survives.
+
+**Measured, not assumed: the partial index earns its keep.** At 50 000 conversations with 101
+pending, the claim is an index scan — 21 buffers, 0.035 ms. The 49 907 already-extracted rows are
+never read. (Benchmarked inside a transaction and rolled back, so the table stayed as it was.)
+
+**The probe that found a real design gap.** `Fact.supersedes` (Session 30) names the *exact
+wording* of the fact being replaced. Within one conversation the extractor handled that perfectly
+— 3/3 trials returned `supersedes: "is based in Delhi"` when the user said they had moved. Then I
+probed the cross-session case, which is the one that actually happens:
+
+```
+session 1 stored:  "is based in Delhi"
+session 2 says:    "I've moved to Pune now"
+extracted:         [context] lives in Pune   supersedes=None     ← both stay live
+```
+
+**A model cannot name what it was never shown.** The design was fine and the prompt was starved.
+Fix: the user's live facts go into the extraction prompt as "already on record". After that, 3/3
+trials superseded Delhi, left an unrelated preference alone, and did not re-record facts that were
+already true. This only surfaced because I ran the two-session case by hand — the single-session
+tests passed throughout, which is exactly how a gap like this survives a green suite.
+
+**The regression I caused, caught by a test I did not write.** CLAUDE.md says extend what exists,
+so instead of a second timeout helper I added parameters to `_chat_with_timeout`:
+
+```python
+def _chat_with_timeout(..., timeout: float = config.MEMORY_REWRITE_TIMEOUT_S)   # frozen at import
+def _chat_with_timeout(..., timeout: float | None = None)                        # read at call time
+```
+
+A default argument is evaluated **once, at import**. That silently froze the knob at startup: no
+`.env` override, no monkeypatch, and the call still *succeeds* with the stale value. Session 26's
+stalled-provider test caught it immediately — it sets the timeout to 0.1 s and asserts the caller
+returns before a 2 s call finishes, and it failed with `'x' == 'and theirs?'`. A knob read into a
+signature is not a knob. I had written the same hazard into both new claim functions; all three
+are fixed and pinned by a test that asserts the defaults are `None`.
+
+**A test of mine that was wrong before it was useful.** I asserted that a refund-policy
+conversation yields *no* facts. Against the real provider it returned *"is comparing refund
+policies for different subscription plans"* — which my own prompt's positive example explicitly
+licenses (*"a question about pricing is not a fact about the user; 'is comparing pricing plans for
+their team' is"*). The earlier passes were luck. The prompt was right and the assertion was too
+strong; what is pinned now is the rule the prompt actually states — the *document's* content never
+becomes a user fact — plus a separate small-talk case where empty really is correct.
+
+**The PII rule, verified rather than asserted.** A planted conversation (name, email, phone, card
+digits, street address) against the real model, 10/10 across five runs: it returned
+`prefers short answers` and `works as a backend engineer`, and leaked none of the seven
+identifiers. *A city is context; a street address is an identifier* turned out to be the phrasing
+that carries the rule.
+
+**One "bug" that was not one.** My end-to-end script reported `summaries: 1` but then read
+`summary: None`. The fold had worked — the script had aged `updated_at` past the idle timeout to
+make the sweep claim the session, then called `load()`, which correctly *rolled over to a fresh
+conversation* because the session was expired. Reading the row directly showed the 147-character
+summary. Worth recording because the symptom (work reported, state apparently missing) is
+indistinguishable from a silent write failure until you check which layer is lying.
+
+- **43 new tests, 745 passing overall**, 1 xfailed. Nine were verified to fail on broken code
+  first: 4 on the fold (stale Redis, dropped previous summary, folding the window twice, writing an
+  empty summary), 4 on extraction (unmarked failure, read-then-write claim, cap only in the prompt,
+  last turn only), 1 on the starved prompt.
+- **Zero eval drift**, as predicted by an A/B of the shared helper showing identical resolved
+  defaults: `golden` 0.920/0.840/0.873, `golden_docs` and `golden_sheets` 1.000 across the board,
+  `golden_attacks` 0 leaks, and `golden_conversations` identical to session 29 on all seven memory
+  metrics (`followup_resolved` 0.917, `rewrite_unnecessary` 0.045).
+- **Key takeaway (1 line):** a config value in a default argument is frozen at import, and an
+  extraction prompt that is asked to name what it replaces must be shown what already exists.
 
 
 ## Final Summary

@@ -268,11 +268,19 @@ def rewrite_question(question: str, conversation: Conversation, model: str) -> s
     return _accept_rewrite(question, rewritten, f"{question}\n{history}")
 
 
-def _chat_with_timeout(messages: list[dict], model: str) -> tuple[str, dict]:
-    """One chat completion, abandoned if it outlives MEMORY_REWRITE_TIMEOUT_S.
+def _chat_with_timeout(messages: list[dict], model: str, timeout: float | None = None,
+                       max_tokens: int | None = None,
+                       json_mode: bool = False) -> tuple[str, dict]:
+    """One chat completion, abandoned if it outlives `timeout`.
 
-    A thread rather than the SDK's own timeout: `llm.chat` is shared by every caller, and the
-    rewrite is the only one that would rather have no answer than a slow one.
+    A thread rather than the SDK's own timeout: `llm.chat` is shared by every caller, and memory's
+    calls are the only ones that would rather have no answer than a slow one. The rewrite's
+    config values are the fallbacks because it is the latency-critical caller; the worker's
+    extraction and summary fold pass their own, far looser, bounds.
+
+    `None` rather than `config.X` as the default: a default argument is evaluated once at import,
+    which would freeze the knob at startup and make it unoverridable at runtime. Caught by a test
+    that sets MEMORY_REWRITE_TIMEOUT_S to 0.1 s and watched a 2 s call run to completion.
 
     The pool is deliberately *not* used as a context manager. `ThreadPoolExecutor.__exit__` joins
     its workers, so a `with` block waits for the very call the timeout just abandoned — measured
@@ -286,9 +294,11 @@ def _chat_with_timeout(messages: list[dict], model: str) -> tuple[str, dict]:
 
     pool = ThreadPoolExecutor(max_workers=1)
     try:
-        return pool.submit(llm.chat, messages, model, 0.0,
-                           config.MEMORY_REWRITE_MAX_TOKENS).result(
-                               timeout=config.MEMORY_REWRITE_TIMEOUT_S)
+        return pool.submit(
+            llm.chat, messages, model, 0.0,
+            max_tokens if max_tokens is not None else config.MEMORY_REWRITE_MAX_TOKENS,
+            json_mode,
+        ).result(timeout=timeout if timeout is not None else config.MEMORY_REWRITE_TIMEOUT_S)
     finally:
         pool.shutdown(wait=False)
 
@@ -319,6 +329,72 @@ def _accept_rewrite(question: str, rewritten: str | None, topic: str) -> str:
 
 
 # ---------------------------------------------------------------- session lifecycle
+
+
+def _transcript(turns: list[Turn], max_chars: int) -> str:
+    """A whole conversation as text for a worker's prompt, oldest exchanges dropped first.
+
+    Separate from `history_text`, which takes a Conversation and shows only the prompt window: a
+    worker reads stored turns and wants as much of them as the cap allows.
+    """
+    lines = []
+    for turn in turns:
+        lines.append(f"User: {turn.question}")
+        if turn.answer:
+            lines.append(f"Assistant: {turn.answer}")
+    text = "\n".join(lines)
+    while len(text) > max_chars and lines:
+        del lines[:2]
+        text = "\n".join(lines)
+    return text
+
+
+def _parse_facts(text: str, session_id: str) -> list:
+    """The model's JSON as `facts.Fact`s, dropping anything malformed instead of raising.
+
+    A provider that returns prose despite `json_mode` must cost this conversation its facts, not
+    the whole sweep. The cap is applied here rather than asked for in the prompt because a prompt
+    is a request and a slice is a guarantee.
+    """
+    from rag import facts
+
+    try:
+        payload = json.loads(text or "{}")
+        items = payload.get("facts") or []
+    except (json.JSONDecodeError, AttributeError) as e:
+        log.warning("memory | extraction returned unparseable output | %s | %s", session_id, e)
+        return []
+
+    out = []
+    for item in items[:config.MEMORY_FACTS_PER_SESSION]:
+        if not isinstance(item, dict) or not isinstance(item.get("fact"), str):
+            continue
+        supersedes = item.get("supersedes")
+        out.append(facts.Fact(
+            fact=item["fact"],
+            kind=item.get("kind") if isinstance(item.get("kind"), str) else "context",
+            session_id=session_id,
+            supersedes=supersedes if isinstance(supersedes, str) and supersedes.strip() else None,
+        ))
+    return out
+
+
+def _mark_extracted(session_id: str) -> None:
+    """Record that extraction has run, whatever the outcome.
+
+    Called on every exit from `extract_facts`, including its failures: `facts_at IS NULL` is what
+    the sweep claims on, so a session left unmarked is re-claimed every five minutes forever.
+    """
+    with _connect() as conn:
+        conn.execute("UPDATE conversations SET facts_at = now() WHERE session_id = %s",
+                     (session_id,))
+
+
+def _clear_pending(session_id: str) -> None:
+    """Record that the fold has been attempted, whatever the outcome. See `_mark_extracted`."""
+    with _connect() as conn:
+        conn.execute("UPDATE conversations SET summary_pending = false WHERE session_id = %s",
+                     (session_id,))
 
 
 def _now() -> datetime:
@@ -472,6 +548,198 @@ def turns_of(session_id: str, limit: int = 50) -> list[Turn]:
             WHERE session_id = %s ORDER BY turn_index LIMIT %s
         """, (session_id, limit)).fetchall()
     return [Turn(i, q, a, r, c or [], route) for i, q, a, r, c, route in rows]
+
+
+# ---------------------------------------------------------------- fact extraction (worker only)
+#
+# The semantic tier's writer. `rag/facts.py` owns the storage; this owns reading a finished
+# conversation and deciding what about the *user* is worth keeping.
+#
+# Why at session end and not per turn: the whole conversation is what disambiguates a preference a
+# single turn states ambiguously ("shorter please" — shorter than what?). The accepted cost is
+# stated in the plan: personalisation does not apply inside the conversation that produced it.
+#
+# Why no LLM call on the request path: this is seconds of work for a result nobody is waiting on,
+# so `rag/tasks.py` schedules it. Nothing here may be called from a handler.
+
+_EXTRACT_PROMPT = (
+    "Read this conversation and list what is durably true about the USER — things that would "
+    "still be useful in a different conversation weeks from now.\n\n"
+    "Record only:\n"
+    "- preference: how they want answers (length, tone, language, format, level of detail)\n"
+    "- context: what they work on or with (role, domain, tools, the project at hand)\n"
+    "- correction: something they told us was wrong about them or their situation\n\n"
+    "Never record personal identifiers. No names, email addresses, phone numbers, card or "
+    "account numbers, postal addresses, ID numbers or exact dates of birth. A city is context; "
+    "a street address is an identifier — leave it out.\n\n"
+    "Never record what they merely asked about. A question about pricing is not a fact about the "
+    "user; 'is comparing pricing plans for their team' is.\n\n"
+    "Each fact is one short sentence in the third person, starting with a verb: "
+    "'prefers short answers', 'works on a Django backend'.\n\n"
+    "Some facts are already on record below. If this conversation contradicts one of them, or "
+    "contradicts something said earlier in the conversation itself, record the NEW fact and copy "
+    "the old one's exact wording into \"supersedes\". Do not repeat a fact that is already on "
+    "record and still true.\n\n"
+    "Return nothing but JSON: {{\"facts\": [{{\"fact\": \"...\", \"kind\": \"preference\", "
+    "\"supersedes\": null}}]}}\n"
+    "An empty list is the right answer for a conversation that says nothing about the user. "
+    "Most conversations say nothing — do not invent.\n\n"
+    "{known}Conversation:\n{history}"
+)
+
+
+def extract_facts(session_id: str, user_id: str, model: str) -> int:
+    """Read one finished conversation and store what it says about the user. Returns facts written.
+
+    Best-effort by construction: every failure path marks the session done rather than leaving it
+    to be retried forever. A conversation that cannot be extracted twice will not extract on the
+    third attempt either, and an un-markable session is claimed by every subsequent sweep — which
+    is how a single malformed conversation becomes an infinite LLM bill.
+    """
+    from rag import facts  # imported here: facts.py reads this module's connection and id rule
+
+    turns = turns_of(session_id)
+    if not turns:
+        _mark_extracted(session_id)
+        return 0
+
+    history = _transcript(turns, config.MEMORY_EXTRACT_HISTORY_CHARS)
+    # The user's live facts go in too, and this is not optional: `supersedes` names the exact
+    # wording of the fact being replaced, and a model cannot name what it was never shown. Measured
+    # — without this block, a session saying only "I've moved to Pune" returned
+    # supersedes=None, so "is based in Delhi" stayed live beside it and the store accumulated
+    # contradictions, which is precisely the add-only failure the validity window exists to avoid.
+    known = "\n".join(f"- {f.fact}" for f in facts.live(user_id))
+    try:
+        text, usage = _chat_with_timeout(
+            [{"role": "user", "content": _EXTRACT_PROMPT.format(
+                history=history, known=f"Already on record about this user:\n{known}\n\n" if known else "")}], model,
+            timeout=config.MEMORY_EXTRACT_TIMEOUT_S,
+            max_tokens=config.MEMORY_FACTS_PER_SESSION * 40, json_mode=True)
+    except Exception as e:
+        log.warning("memory | fact extraction failed | %s | %s: %s", session_id, type(e).__name__, e)
+        _mark_extracted(session_id)
+        return 0
+
+    candidates = _parse_facts(text, session_id)
+    try:
+        written = facts.record(user_id, candidates) if candidates else 0
+    except Exception as e:
+        # The same rule as the LLM failure above, and easy to miss because it is one branch later:
+        # a write that raises here must still mark the session, or the sweep reclaims it every five
+        # minutes and pays for the extraction again each time.
+        log.warning("memory | fact write failed | %s | %s: %s", session_id, type(e).__name__, e)
+        _mark_extracted(session_id)
+        return 0
+    _mark_extracted(session_id)
+    log.info("memory | extracted", session_id=session_id, user_id=user_id,
+             candidates=len(candidates), written=written, tokens=usage.get("completion_tokens"))
+    return written
+
+
+def claim_for_extraction(limit: int | None = None) -> list[tuple[str, str]]:
+    """Claim idle sessions that still owe facts. Returns the (session_id, user_id) pairs to extract.
+
+    The claim *is* the UPDATE, not a read followed by a write: with `facts_at IS NULL` in the
+    subquery, two workers racing the same row leave exactly one of them holding it, so a
+    conversation is never extracted twice. It is set before the LLM call rather than after, for the
+    same reason `extract_facts` marks on failure — an unclaimed row is claimed again next sweep.
+
+    Anonymous sessions are claimed in the same statement and then filtered out, rather than
+    skipped: a fact is scoped to a user, so a conversation with no `user_id` has nowhere to put
+    one, and leaving it unclaimed means every future sweep re-reads it forever.
+    """
+    with _connect() as conn, conn.transaction():
+        rows = conn.execute("""
+            UPDATE conversations SET facts_at = now()
+            WHERE session_id IN (
+                SELECT session_id FROM conversations
+                WHERE facts_at IS NULL
+                  AND updated_at < now() - make_interval(secs => %s)
+                ORDER BY updated_at LIMIT %s
+            )
+            RETURNING session_id, user_id
+        """, (config.MEMORY_IDLE_TIMEOUT_S, limit or config.MEMORY_SWEEP_BATCH)).fetchall()
+    return [(session_id, user_id) for session_id, user_id in rows if user_id]
+
+
+# ---------------------------------------------------------------- the summary fold (worker only)
+
+
+_SUMMARY_PROMPT = (
+    "Summarise this conversation in at most {max_words} words, as notes that let someone answer "
+    "the next question in it. Keep the subjects, names and numbers that a later question could "
+    "point back at; drop pleasantries and anything already obvious.\n\n"
+    "Write it in the conversation's own language. Return only the summary.\n\n"
+    "{existing}Conversation:\n{history}"
+)
+
+
+def fold_summary(session_id: str, model: str) -> bool:
+    """Fold the turns outside the window into the rolling summary. True if the summary changed.
+
+    This is the deferred half of `append`: an evicted turn sets `summary_pending` there because
+    summarising is an LLM call, and the window already bounds the prompt — only the compression
+    waits. Clears the flag on every path, for the reason `extract_facts` documents.
+    """
+    with _connect() as conn:
+        row = conn.execute("SELECT summary, turn_count FROM conversations WHERE session_id = %s",
+                           (session_id,)).fetchone()
+    if row is None:
+        return False
+    existing, turn_count = row
+
+    evicted = turns_of(session_id, limit=max(turn_count - config.MEMORY_WINDOW_TURNS, 0))
+    if not evicted:
+        _clear_pending(session_id)
+        return False
+
+    prompt = _SUMMARY_PROMPT.format(
+        max_words=config.MEMORY_SUMMARY_MAX_WORDS,
+        # The previous summary goes in as the thing to extend: folding is incremental, so without
+        # it each fold would describe only the newly-evicted turns and silently drop the rest.
+        existing=f"Summary so far:\n{existing}\n\n" if existing else "",
+        history=_transcript(evicted, config.MEMORY_EXTRACT_HISTORY_CHARS))
+    try:
+        text, _ = _chat_with_timeout([{"role": "user", "content": prompt}], model,
+                                     timeout=config.MEMORY_EXTRACT_TIMEOUT_S,
+                                     max_tokens=config.MEMORY_SUMMARY_MAX_WORDS * 3)
+    except Exception as e:
+        log.warning("memory | summary fold failed | %s | %s: %s", session_id, type(e).__name__, e)
+        _clear_pending(session_id)
+        return False
+
+    summary = (text or "").strip()
+    if not summary:
+        _clear_pending(session_id)
+        return False
+    with _connect() as conn:
+        conn.execute("UPDATE conversations SET summary = %s, summary_pending = false "
+                     "WHERE session_id = %s", (summary, session_id))
+    _redis_delete(session_id)   # the cached copy still holds the stale summary
+    log.info("memory | summary folded", session_id=session_id, turns=len(evicted),
+             chars=len(summary))
+    return True
+
+
+def claim_for_summary(limit: int | None = None) -> list[str]:
+    """Claim conversations whose summary is owed. Returns their session ids.
+
+    Unlike `claim_for_extraction` this claims by clearing the flag the work is keyed on, so the
+    same race argument applies: the UPDATE is the claim. A fold that then fails does not set the
+    flag again — a conversation that cannot be summarised is not improved by retrying it, and the
+    verbatim window keeps the prompt correct meanwhile.
+    """
+    with _connect() as conn, conn.transaction():
+        rows = conn.execute("""
+            UPDATE conversations SET summary_pending = false
+            WHERE session_id IN (
+                SELECT session_id FROM conversations
+                WHERE summary_pending ORDER BY updated_at LIMIT %s
+            )
+            RETURNING session_id
+        """, (limit or config.MEMORY_SWEEP_BATCH,)).fetchall()
+    return [session_id for (session_id,) in rows]
 
 
 def prune_expired() -> int:

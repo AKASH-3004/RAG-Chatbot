@@ -90,6 +90,27 @@ MEMORY_MAX_FACTS = int(os.getenv("MEMORY_MAX_FACTS", "20"))
 # A fact is one short sentence about the user. The cap is a storage guard, not a style rule: an
 # extraction that returns a paragraph has summarised the conversation instead of stating a fact.
 MEMORY_FACT_MAX_CHARS = 200
+# At most this many facts are taken from one conversation. Extraction that returns more has started
+# transcribing the chat rather than distilling it, and the cap keeps one talkative session from
+# filling a user's whole budget (MEMORY_MAX_FACTS) in a single sweep.
+MEMORY_FACTS_PER_SESSION = 8
+# How much of a conversation the extractor is shown. Unlike the rewriter's 1200 (which wants only
+# the last exchange), extraction wants the *whole* conversation — the full chat is what
+# disambiguates a preference a single turn states ambiguously. Capped so a long session cannot
+# build an unbounded prompt.
+MEMORY_EXTRACT_HISTORY_CHARS = 8000
+# Extraction is a worker's job, so a slow provider costs a delayed fact, not a delayed answer:
+# this is far looser than MEMORY_REWRITE_TIMEOUT_S, and exists only to stop a stall from holding
+# a worker slot forever.
+MEMORY_EXTRACT_TIMEOUT_S = float(os.getenv("MEMORY_EXTRACT_TIMEOUT_S", "30"))
+
+# ---- The background sweep (rag/tasks.py: fact extraction + the summary fold) ----
+# How often the beat sweep runs. Shorter than MEMORY_IDLE_TIMEOUT_S would just re-check sessions
+# that cannot yet be eligible; much longer delays a returning user's personalisation.
+MEMORY_SWEEP_INTERVAL_S = int(os.getenv("MEMORY_SWEEP_INTERVAL_S", "300"))
+# Sessions claimed per sweep. A bound, not a target: one run must not pull an unbounded backlog
+# into a single task, because each session claimed is an LLM call the task then has to make.
+MEMORY_SWEEP_BATCH = int(os.getenv("MEMORY_SWEEP_BATCH", "20"))
 
 # ---- Latency & cost ----
 # Query-embedding cache: the same question is embedded once (see rag/embedder.embed_query)
