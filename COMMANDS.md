@@ -1374,6 +1374,73 @@ and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in me
 
 ---
 
+## 9b. Rate limiting and browser hardening
+
+Two different protections, often confused. Neither authenticates anybody — that is still missing.
+
+**Rate limiting** (`rag/ratelimit.py`) — *our* limit on *our* callers, counted in Redis so it
+holds across API replicas. A caller is `IP + device id`, because there is no authentication:
+
+```bash
+RATE_LIMIT_ENABLED=1            # off with 0
+RATE_LIMIT_PER_MINUTE=30        # per IP
+RATE_LIMIT_DEVICE_PER_MINUTE=15 # per device inside an IP (header: X-Device-Id)
+RATE_LIMIT_GENERATE_COST=2      # /ask spends this much; reads spend 1
+RATE_LIMIT_WINDOW_S=60
+RATE_LIMIT_TRUST_FORWARDED=0    # 1 ONLY behind a proxy that overwrites X-Forwarded-For
+```
+
+A device id splits the bucket behind NAT (one office is one IP), but it is client-supplied, so it
+can only ever make a bucket *smaller*: both buckets are counted and the stricter wins. Redis
+unreachable means allow — a limiter must not turn a cache blip into an outage. `/health` is never
+limited.
+
+Every response carries the budget, so a client can slow down before being refused:
+
+```bash
+curl -si localhost:8000/documents -H 'X-Device-Id: my-laptop' | grep -i ratelimit
+# RateLimit-Limit: 30
+# RateLimit-Remaining: 29
+# RateLimit-Reset: 41
+
+# over the limit → 429 with retry-after and the usual envelope
+# {"ok":false,"error":{"type":"rate_limited","detail":"You have reached the limit of 30
+#  requests per minute. Please wait 41 seconds and try again.", ...}}
+```
+
+**Provider failures** are classified once (`rag/llm.describe_failure`) and used by the API, the UI
+and the CLI, so all three say the same thing. The provider's own message is logged, never
+returned — it names the model, the organisation and the plan. The `type` slug is what a client
+branches on, because two of these are 429 and only one is worth retrying soon:
+
+| `error.type` | Status | Retry? |
+|---|---|---|
+| `rate_limited` | 429 | yes, after `retry-after` — **our** limit |
+| `provider_rate_limited` | 429 | yes, after `retry-after` |
+| `provider_quota_exhausted` | 429 | **no** — the daily budget is spent; retrieval still works |
+| `provider_unauthorised` | 503 | no — needs an administrator |
+| `provider_timeout` / `provider_unreachable` | 504 / 503 | yes |
+| `context_too_long` | 413 | no — ask something narrower |
+
+**CORS and security headers** (`rag/http.py`) — these constrain a *browser* and nothing else.
+`curl` ignores all of them, and none of them encrypts anything (that is TLS; HSTS only tells a
+browser to insist on it).
+
+```bash
+CORS_ORIGINS=https://ui.example.com,https://admin.example.com   # empty = no CORS headers at all
+SECURITY_HEADERS_ENABLED=1
+```
+
+Leave `CORS_ORIGINS` empty unless a browser app on *another origin* calls the API; the Streamlit
+UI calls the pipeline in-process, so it needs none. **Never set it to `*`** — that tells every
+site on the internet its JavaScript may call this API from a visitor's browser.
+
+```bash
+curl -sI localhost:8000/health | grep -iE 'content-security|x-frame|x-content|referrer'
+```
+
+---
+
 ## 10b. The project documents (PDF)
 
 Three PDFs under `docs/`, written for three different readers:

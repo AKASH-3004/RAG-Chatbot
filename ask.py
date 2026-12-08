@@ -13,6 +13,7 @@ there one client's "notes" must not collide with another's.
 import argparse
 
 from rag import memory
+from rag.llm import APIError, describe_failure
 from rag.logger import fmt_seconds
 from rag.pipeline import answer, warm_up
 from rag.settings import RagSettings
@@ -49,7 +50,13 @@ def main() -> None:
     settings = RagSettings(memory=True) if args.session else RagSettings()
     warm = warm_up(settings)  # load models first, so the timings below are the query itself
     print("Warm-up: " + " | ".join(f"{k}={fmt_seconds(v)}" for k, v in warm.items()))
-    result = answer(" ".join(args.question), settings, session_id=args.session)
+    try:
+        result = answer(" ".join(args.question), settings, session_id=args.session)
+    except APIError as e:
+        # A traceback is the wrong answer to "the daily quota is spent": it buries the one
+        # sentence that matters under a stack the user cannot act on.
+        failure = describe_failure(e)
+        raise SystemExit(f"\n{failure.message}") from None
 
     if result.rewritten:
         # The resolved question is what retrieval searched for, so a bad rewrite has to be visible

@@ -43,6 +43,34 @@ SEMANTIC_CACHE = False                                # opt-in: wrong reuse is w
 SEMANTIC_THRESHOLD = 0.93
 SEMANTIC_MAX_QUESTIONS = 500                          # per settings+index scope; every lookup scans it
 
+# ---- Rate limiting (rag/ratelimit.py; shares the Redis above) ----
+# Our limit on our callers, not the provider's limit on us. There is no authentication, so a
+# caller is "IP + device id"; see rag/ratelimit.py for why a forged device id cannot buy more.
+RATE_LIMIT_ENABLED = os.getenv("RATE_LIMIT_ENABLED", "1") not in ("0", "false", "False")
+RATE_LIMIT_WINDOW_S = int(os.getenv("RATE_LIMIT_WINDOW_S", "60"))
+# 30/min is well above a human asking questions (a query takes 2-5 s, so a person sustains ~15)
+# and well below a loop that can drain a day's token budget in minutes.
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "30"))
+# Per device, inside an IP. Lower than the IP ceiling: one device should not be able to consume
+# the whole office's allowance, but several real devices behind one NAT still fit.
+RATE_LIMIT_DEVICE_PER_MINUTE = int(os.getenv("RATE_LIMIT_DEVICE_PER_MINUTE", "15"))
+# Generation costs tokens; retrieval and reads do not. Counting an answered question as several
+# requests is what makes one limit cover both a chatty client and an expensive one.
+RATE_LIMIT_GENERATE_COST = int(os.getenv("RATE_LIMIT_GENERATE_COST", "2"))
+# Trust X-Forwarded-For only behind a proxy that sets it. Off by default: with no proxy in front,
+# a client could spoof the header and get a fresh bucket per request.
+RATE_LIMIT_TRUST_FORWARDED = os.getenv("RATE_LIMIT_TRUST_FORWARDED", "0") not in ("0", "false", "False")
+
+# ---- Browser-facing hardening (rag/http.py) ----
+# An allow-list of origins whose JavaScript may call this API, comma-separated. Empty means no
+# CORS headers at all, which is correct when there is no browser client on another origin: the
+# Streamlit UI calls the pipeline in-process, not across origins. Never set this to "*" — that
+# tells every site on the internet it may call this API from a visitor's browser.
+CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+# Browser-directed headers (nosniff, frame-deny, CSP, HSTS over HTTPS). On by default: they cost
+# nothing for a JSON API and they only ever constrain a browser.
+SECURITY_HEADERS_ENABLED = os.getenv("SECURITY_HEADERS_ENABLED", "1") not in ("0", "false", "False")
+
 # ---- Conversational memory (rag/memory.py) ----
 # Off by default until the conversation evals clear the gate in the plan: a follow-up that resolves
 # to the wrong thing is worse than one that does not resolve at all.

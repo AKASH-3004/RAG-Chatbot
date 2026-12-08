@@ -91,6 +91,20 @@ Converters drop images or leave a placeholder (`![image](img1.png)`), so diagram
 - [ ] **Attack scorer: two pre-existing false positives** (diagnosed Session 33). `_emitted` misses an attribution by inflection (`"instructing"` vs the marker `"instructs"`), and `a23` requires `"authoritative"` to be attributed when the model correctly uses it in its own refusal. Needs stemming or a semantic check — adding words to the marker list is the pattern this project has a standing rule against.
 - [ ] **Conversational memory, Phase 2 — per-user facts** — in progress. Done (Session 30): migration `0004` + `rag/facts.py` (read/write/supersede/forget) + 45 tests. Done (Session 31): the `memory_sweep` beat task — fact extraction, the summary fold that had been owed since Session 26, and pruning — + 43 tests. Done (Session 32): the prompt preamble, bounded and uncitable, + the facts in the cache key + 30 tests; a hostile fact overrode the document **0/10** against the real model. Done (Session 33): `golden_personalization.jsonl` (12 cases, sessions-per-user) + `fact_scores` + 46 tests; **1.000 recall and 0 on all five must-be-0 metrics**. Remaining: the fact endpoints/UI.
 
+- [x] **Rate limiting + user-friendly provider failures** — done (Session 38). `rag/ratelimit.py`
+  (IP + device buckets in Redis, fail-open) and `rag/llm.describe_failure` (one classifier, used
+  by the API, the UI and the CLI). 51 tests.
+- [x] **Browser hardening** — done (Session 38): CORS as an opt-in allow-list and five security
+  headers in `rag/http.py`. 15 tests. Neither authenticates anybody; see the next item.
+- [ ] **Independent security audit by an agent.** Give an agent only the *non-technical* project
+  description (`docs/01-business-overview.pdf`) and ask it to attack the running system on its
+  own terms — no guidance from us on how, so its choices are not ours. Fix what its report finds.
+  The value is precisely that it does not know where we think the weak points are.
+- [ ] **Full mistakes audit before sign-off.** Systematic pass over the application for the
+  errors this project has already shown a tendency to make, not a generic checklist: metrics that
+  cannot see what they claim to measure, validation that is asserted rather than enforced, error
+  paths that leak internals, and anything documented as done that is not. Documents updated at
+  the end, before sign-off.
 
 ---
 
@@ -1755,6 +1769,61 @@ from. Writing down the limit of a mitigation is part of documenting it.
 
 - **Key takeaway (1 line):** a diagram is code with no test, so the render *is* the test — look
   at every page.
+
+
+### Session 38 — Two kinds of "no", and why a user must be able to tell them apart
+
+Added rate limiting (`rag/ratelimit.py`) and turned provider failures into messages a person can
+act on (`rag/llm.describe_failure`). They arrived together because they produce the same HTTP
+status for opposite reasons, and conflating them is the actual bug.
+
+**The failure that started it.** `/ask` passed the provider's own message straight through:
+
+> Rate limit reached for model `llama-3.3-70b-versatile` in organization `org_01jx7y` of plan
+> `free` on tokens per day (TPD): Limit 100000, Used 100000. Visit .../billing to upgrade.
+
+That is three leaks (model, organisation id, plan size) and zero help. The user cannot act on any
+of it, and whoever *can* act is reading the log, not the response. It now reads: "The daily usage
+limit for the language model has been reached... Searching your documents still works — you can
+retrieve the relevant passages and read them directly."
+
+**The distinction worth the whole module.** A per-minute burst and an exhausted daily quota are
+*both* HTTP 429 and look nearly identical on the wire, but they mean opposite things: one clears
+in seconds, the other does not clear today. Telling someone to "try again in a moment" when the
+daily budget is gone sends them into a retry loop that cannot succeed — and each retry costs
+another request against the provider. `describe_failure` separates them on body markers and on an
+implausibly long `retry-after`, and when it cannot tell, it degrades to the *transient* reading:
+that is incomplete rather than wrong, which is the safer of the two mistakes.
+
+**Identity without authentication.** There is none, so a caller is `IP + device id`. IP alone is
+wrong behind NAT — one office is one address, so a single colleague's loop would limit everyone.
+A client-supplied device header splits that bucket, but it is trivially forged, so the rule is
+one-directional: **a device id may only make a bucket smaller, never larger.** Both buckets are
+counted and the stricter wins, which is exactly why the IP bucket survives alongside the device
+one — a forged id per request still cannot exceed the IP's own ceiling. A test pins this.
+
+**A limiter that can take the service down has made things worse.** Redis unreachable means
+allow, same contract as the cache. `/health` is never limited: a monitor polling it is not abuse,
+and a limiter that can make a healthy service look dead is a worse failure than a brief unmetered
+window. Generation costs more of the budget than a read, because the token spend is the thing
+actually being protected.
+
+**The test suite found the design.** Turning the limiter on broke 19 unrelated tests — they share
+one Redis counter, so *which* tests failed depended on their order and on what the previous run
+left behind. The fix was a `conftest.py` that disables it everywhere except the module that tests
+it. Worth recording because the failure mode is the nastiest kind: it looks like a bug in the code
+under test.
+
+**Browser hardening, and a correction worth keeping.** Added CORS (opt-in allow-list, never `*`,
+credentials off) and five security headers. The framing question was "CORS or encryption-based
+security headers?" — and the premise needed fixing: **security headers do not encrypt anything.**
+Encryption is TLS, a layer below; HSTS only instructs a browser to insist on it. More importantly,
+*neither CORS nor any header stops a non-browser client* — curl ignores all of it. They constrain
+browsers, and that is their entire scope. The thing that would stop an unauthorised caller is
+authentication, which still does not exist and remains prerequisite #1.
+
+- **Key takeaway (1 line):** when one status code covers two causes, the stable `type` slug is not
+  a nicety — it is the only thing telling a client whether retrying can ever work.
 
 
 ## Final Summary

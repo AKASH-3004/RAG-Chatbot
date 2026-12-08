@@ -9,7 +9,7 @@ from rag import config, facts, memory, reranker
 from rag.chunking import STRATEGIES as CHUNK_STRATEGIES
 from rag.embedder import embed_cache_info
 from rag.ingest import IngestOptions, build_index
-from rag.llm import list_models
+from rag.llm import APIError, describe_failure, list_models
 from rag.loaders import IMAGE_MODES
 from rag.logger import fmt_seconds, log_file, query_log, read_query_log
 from rag.pipeline import answer, warm_up
@@ -331,6 +331,13 @@ with tab_ask:
                 st.session_state.chat.append({"question": question.strip(), "answer": result.answer,
                                               "rewritten": result.rewritten})
                 st.rerun()
+        except APIError as e:
+            # Same classification the API uses, so the UI and a client see the same words for
+            # the same failure rather than two different stories.
+            failure = describe_failure(e)
+            (st.warning if failure.retryable else st.error)(failure.message)
+            with st.expander("Details for the developer"):
+                st.code(f"{failure.kind} | {type(e).__name__}: {e}")
         except Exception as e:
             st.error("Sorry — that question could not be answered just now. "
                      "Please try again in a moment.")

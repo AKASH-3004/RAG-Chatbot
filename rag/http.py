@@ -24,6 +24,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -51,6 +52,22 @@ ERROR_TYPES = {
     503: "service_unavailable",
     504: "upstream_timeout",
 }
+
+# Slugs that do not follow from a status code, passed to `error(..., error_type=...)`. Listed
+# here because adding a `type` is an API change: this is the registry clients branch on.
+# `rate_limited` above is *our* limit on a caller; these are the provider's limits on us, and a
+# client treats them differently — `provider_quota_exhausted` will not clear by retrying soon.
+PROVIDER_ERROR_TYPES = (
+    "provider_rate_limited",      # 429, transient: wait out retry-after
+    "provider_quota_exhausted",   # 429, not transient today: the budget is spent
+    "provider_unauthorised",      # 503, needs an administrator
+    "provider_timeout",           # 504
+    "provider_unreachable",       # 503
+    "provider_unavailable",       # 502, provider 5xx
+    "provider_rejected",          # 502, provider 4xx
+    "context_too_long",           # 413, the user can act: narrower question, fewer passages
+    "provider_error",             # 502, anything unclassified
+)
 
 
 class Meta(BaseModel):
@@ -81,12 +98,18 @@ def success(data: Any, request: Request, status_code: int = 200) -> JSONResponse
 
 
 def error(request: Request, status: int, detail: str, *, title: str | None = None,
-          errors: list[dict] | None = None, headers: dict | None = None) -> JSONResponse:
-    """Wrap a failure in the error envelope."""
+          errors: list[dict] | None = None, headers: dict | None = None,
+          error_type: str | None = None) -> JSONResponse:
+    """Wrap a failure in the error envelope.
+
+    `error_type` overrides the slug the status would imply, for when one status covers several
+    distinct causes a client should branch on differently — a 429 is this caller's own limit or
+    the provider's, and only one of the two is worth retrying soon.
+    """
     body = {
         "ok": False,
         "error": {
-            "type": ERROR_TYPES.get(status, "error"),
+            "type": error_type or ERROR_TYPES.get(status, "error"),
             "title": title or ERROR_TYPES.get(status, "Error").replace("_", " ").capitalize(),
             "status": status,
             "detail": detail,
@@ -114,18 +137,76 @@ def _headers(request: Request) -> dict:
     return {REQUEST_ID_HEADER: _request_id(request)}
 
 
-def install(app: FastAPI, *, unexpected_handlers: dict[type, int] | None = None) -> None:
+# Headers every response carries. These instruct the *browser*, which is their whole scope and
+# their whole limit: none of them affects curl, a Python client or anything else without a
+# rendering engine. They are not a substitute for authentication, and nothing here encrypts
+# anything — encryption is TLS, a layer below. HSTS only tells a browser to insist on it.
+SECURITY_HEADERS = {
+    # The API returns JSON, never a document to render. nosniff stops a browser from deciding
+    # otherwise and executing a response that an attacker arranged to look like script.
+    "X-Content-Type-Options": "nosniff",
+    # No endpoint here is meant to be framed, so clickjacking has no surface. `frame-ancestors`
+    # in the CSP is the modern form; X-Frame-Options stays for browsers that predate it.
+    "X-Frame-Options": "DENY",
+    # A JSON API needs none of script, style, image or frame, so the strictest policy that can
+    # be written is also the correct one. It costs nothing because nothing here renders.
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    # Do not leak the full URL (which can carry a session id or a user id) to another origin.
+    "Referrer-Policy": "no-referrer",
+    # This API needs no device capability; deny them rather than enumerate them.
+    "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+}
+
+# HSTS is sent only over HTTPS. On plain HTTP it does nothing but, if a browser ever did honour
+# it from a dev server on localhost, it would pin the whole host to HTTPS and break it — a
+# header that can brick local development is worth gating rather than setting unconditionally.
+HSTS_HEADER = "max-age=31536000; includeSubDomains"
+
+
+def install(app: FastAPI, *, unexpected_handlers: dict[type, int] | None = None,
+            cors_origins: list[str] | None = None, security_headers: bool = True) -> None:
     """Give an app the envelope: request ids, timing, and every failure in the same shape.
 
     `unexpected_handlers` maps an exception class to the status it should become — used for
     domain errors the app raises (a ValueError for an unknown setting is a 400, not a 500).
+
+    `cors_origins` is an allow-list of browser origins. It is a list, never `["*"]` with
+    credentials: a wildcard tells every website on the internet that its JavaScript may call this
+    API with the user's browser. Empty means no CORS headers at all, which is the right default
+    for an API with no browser client — a same-origin UI needs none.
+
+    `security_headers` adds the browser-directed headers above. Both of these constrain browsers
+    only; neither authenticates anybody.
     """
+    if cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cors_origins,
+            # Credentials are off: there is no cookie or auth header to carry yet, and turning
+            # them on with a loose origin list is how a CSRF hole is built.
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+            # Named rather than "*", so a new header is a deliberate decision.
+            allow_headers=["Content-Type", "X-Request-Id", "X-Device-Id"],
+            # Without this a browser cannot read them, so a client could not show a user their
+            # own rate-limit budget or quote a request id in a bug report.
+            expose_headers=[REQUEST_ID_HEADER, "RateLimit-Limit", "RateLimit-Remaining",
+                            "RateLimit-Reset", "Retry-After"],
+            max_age=600,
+        )
+
     @app.middleware("http")
     async def _tag_and_time(request: Request, call_next):
         request.state.started_at = time.perf_counter()
         _request_id(request)
         response = await call_next(request)
         response.headers[REQUEST_ID_HEADER] = request.state.request_id
+        if security_headers:
+            # setdefault, not assignment: a route that deliberately set one of these keeps it.
+            for name, value in SECURITY_HEADERS.items():
+                response.headers.setdefault(name, value)
+            if request.url.scheme == "https":
+                response.headers.setdefault("Strict-Transport-Security", HSTS_HEADER)
         return response
 
     @app.exception_handler(RequestValidationError)

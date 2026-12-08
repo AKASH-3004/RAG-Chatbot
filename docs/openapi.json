@@ -56,7 +56,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -138,7 +138,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -221,7 +221,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -300,7 +300,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -383,7 +383,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -462,7 +462,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -532,7 +532,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -612,7 +612,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -682,7 +682,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -762,7 +762,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -840,7 +840,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -922,7 +922,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1005,7 +1005,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1075,7 +1075,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1144,7 +1144,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1213,7 +1213,7 @@
             }
           },
           "429": {
-            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "description": "Too many requests \u2014 either this caller's own limit (`type: rate_limited`) or the LLM provider's (`type: provider_rate_limited` / `provider_quota_exhausted`). Both carry `retry-after`.",
             "content": {
               "application/json": {
                 "schema": {

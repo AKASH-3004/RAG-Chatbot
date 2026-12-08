@@ -120,7 +120,13 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   see `redact`, `category`, `capture_library_logs`).
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),
   `markdown` (→ sheet cards for the index), `sql` (text-to-SQL + routing).
-- `rag/http.py` — the HTTP response contract (success/error envelopes, request ids, handlers).
+- `rag/http.py` — the HTTP response contract (success/error envelopes, request ids, handlers,
+  and the browser-facing hardening: CORS as an opt-in allow-list, never `*`, plus the
+  security headers — all of which constrain a browser only and authenticate nobody).
+- `rag/ratelimit.py` — admission control: *our* limit on *our* callers (IP + device buckets
+  in Redis, fail-open), as distinct from the provider's limit on us, which
+  `rag.llm.describe_failure` classifies. Both end as 429, and a client must be able to tell
+  them apart: `provider_quota_exhausted` will not clear by retrying.
 - `rag/tasks.py` — Celery tasks: ingestion (upload and bulk-URL jobs) on demand, and the
   `memory_sweep` beat task (fact extraction, the summary fold, pruning) on a schedule.
 - `app.py` — Streamlit testing UI · `api.py` — FastAPI (Swagger at `/docs`) · `ask.py` — CLI.
