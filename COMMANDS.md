@@ -5,7 +5,104 @@ They use the virtualenv directly (`.venv/bin/python`), so activating it is optio
 
 ---
 
-## 1. One-time setup
+## 0. Docker (the whole stack in one command)
+
+Everything below in §1 — the virtualenv, the CPU-torch install, the database, the `pgvector`
+extension, `tesseract`, the migrations — done by one command. Use this unless you want to run the
+pipeline against your own Python.
+
+```bash
+cp .env.example .env            # then put a real GROQ_API_KEY in it
+docker compose up -d --build    # Postgres, Redis, migrations, API, worker, beat, UI
+docker compose run --rm ingest  # build the index from data/raw (first run only)
+```
+
+Then: API on <http://localhost:8000/docs>, UI on <http://localhost:8501>.
+
+| Service | What it is | Port |
+|---|---|---|
+| `postgres` | pgvector/pgvector:pg16 — vectors, conversations, facts, sheet tables | 5432 (internal) |
+| `redis` | query cache (db 0), Celery broker (db 1) and results (db 2) | 6379 (internal) |
+| `migrate` | runs `alembic upgrade head` once, then exits | — |
+| `api` | FastAPI | **8000** |
+| `worker` | Celery — ingestion jobs and the memory sweep | — |
+| `beat` | Celery scheduler — fires `memory_sweep` every `MEMORY_SWEEP_INTERVAL_S` | — |
+| `ui` | Streamlit | **8501** |
+| `ingest` | one-off index build; `--profile tools`, so `up` does not start it | — |
+
+```bash
+docker compose ps                      # status, with health
+docker compose down                    # stop, keeping the data
+docker compose down -v                 # stop and erase the database and index too
+docker compose run --rm migrate        # re-run migrations after pulling new ones
+# The test suite inside a container. pytest is not in the image on purpose (a production API
+# container should not carry a test runner), and the app user cannot write to /opt/venv, so this
+# is a throwaway root container rather than `exec` into the running one:
+docker compose run --rm --no-deps --user root api \
+  sh -c "pip install -q -r requirements-dev.txt && python -m pytest"   # 816 passed, 16 skipped
+```
+
+### Reading the logs
+
+**Not `docker compose logs`.** `rag/logger.py` captures Celery's and the pipeline's output into
+per-day files so that one PII-redacting handler covers everything, the same on a host and in a
+container. The containers therefore print a startup banner to stdout and little else:
+
+```bash
+docker compose exec worker tail -f /app/logs/$(date +%F)/celery.log
+docker compose exec api    tail -f /app/logs/$(date +%F)/app.log
+docker compose exec api    tail -f /app/logs/$(date +%F)/queries.jsonl
+```
+
+An empty `docker compose logs worker` is normal, not a sign that nothing is running. (Confirmed
+the hard way: beat looked completely dead for twenty minutes while `celery.log` showed it
+dispatching `memory_sweep` on schedule and the worker completing it.)
+
+### Four things worth knowing about how this is built
+
+**One image, six commands.** API, worker, beat, UI, migrate and ingest share a codebase, a config
+module and a warm-up; six images would be six copies of the same ~2 GB of PyTorch differing only
+in `command`. `build` is declared once in the `x-app` anchor, so a rebuild cannot leave the worker
+running older code than the API.
+
+**CPU-only torch, installed first.** From PyTorch's own index, before `requirements.txt`, so
+`sentence-transformers` finds it already satisfied and does not pull the CUDA build in behind it:
+~200 MB instead of ~2 GB, for a stack with no GPU.
+
+**`tesseract` is an apt package, not a pip one.** `rag/loaders.py` shells out to the binary. Miss
+it and `IMAGE_MODE=ocr` fails at ingest time — the worst moment to find out. (`Using Tesseract for
+OCR processing` in the ingest output is this working.)
+
+**The start-up order is enforced, not hoped for.** Postgres and Redis have healthchecks; `migrate`
+waits for Postgres to be *healthy* and runs to completion; everything else waits for `migrate` to
+have *succeeded*. Schema changes go through Alembic and never through code, so something has to
+run them — and it has to be one container, not a step in each service's entrypoint where three
+replicas would race the same migration.
+
+### What the containers fix that the host setup could not
+
+`docker/init-db.sql` runs as the Postgres superuser on first boot and creates the `rag_readonly`
+role. On a host that needs a `sudo -u postgres` step, and without it migration `0002` skips its
+grants with a message and text-to-SQL falls back to running generated SQL as the main role — with
+`clean_sql` as the only safeguard. In Docker the role exists before the first migration, so `0002`
+takes its real path and `SHEETS_DB_URL` works out of the box.
+
+`beat` is its own service, deliberately. It is a *scheduler*: running it inside the worker with
+`-B` would dispatch every sweep twice the moment the worker is scaled past one replica.
+
+### Volumes
+
+| Volume | Why it is not a bind mount |
+|---|---|
+| `pgdata` | the database |
+| `redisdata` | append-only, because Celery db 1 holds queued jobs a client was told were accepted |
+| `app-data` | **shared by API and worker** — the API stages an upload to `data/.uploads` and a *worker* ingests it; separate volumes would fail every upload job |
+| `app-logs` | the per-day log files above |
+| `hf-cache` | the ~130 MB embedder and the reranker, downloaded once for the whole stack rather than per service, per restart |
+
+---
+
+## 1. One-time setup (without Docker)
 
 ### Create the virtualenv and install dependencies
 ```bash

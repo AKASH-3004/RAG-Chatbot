@@ -133,3 +133,7 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   `evaluate_personalization`, which refuses a retrieval-only run), `corpora/` + `attacks/`
   (documents a golden set needs indexed, loaded by `temporary_corpus`) · `migrations/` — Alembic.
 - `tests/` — characterization tests + `baselines/` to diff evals against after refactoring.
+- `Dockerfile` + `docker-compose.yml` + `docker/init-db.sql` — the whole stack. One image for
+  every Python service (they differ only by `command`); `migrate` runs Alembic once before the
+  rest start; `beat` is its own service, never `worker -B`. Logs go to the `app-logs` volume, not
+  to stdout — `docker compose logs worker` is empty by design (see COMMANDS.md §0).

@@ -1579,6 +1579,75 @@ auto-generating one would scatter a tester's facts across a new user per browser
   it has to show what the product *kept*, including what it has stopped acting on.
 
 
+### Session 35 — Containerising it, and the twenty minutes I spent debugging something that worked
+
+Six services from one image: Postgres (pgvector), Redis, API, Celery worker, beat and the
+Streamlit UI, plus a `migrate` container that runs Alembic once and exits.
+
+**The mistake worth writing down is a diagnostic one.** `docker compose logs beat` showed a
+startup banner and then nothing — for twenty minutes, across a `--loglevel=debug` run and a
+throwaway beat with a 10-second interval. I concluded beat was not dispatching and started
+looking for the bug. There was no bug: `capture_library_logs("celery", category_as="celery")`,
+added in Session 29, routes Celery's logging into `logs/<day>/celery.log`. The file showed beat
+dispatching `memory_sweep` on schedule and the worker completing it, the whole time.
+
+Two lessons, and the second is the real one:
+
+1. *Silence on the channel you are watching is not evidence of silence.* I had already written
+   the code that moved those logs, in this same project, and still read an empty stream as a dead
+   process.
+2. **The logging design is right for a host and surprising in a container.** Docker's convention
+   is that stdout *is* the log stream. I did not change the design — one PII-redacting handler,
+   one file per concern, identical on a host and in a container, is worth more than matching a
+   convention — but "an empty `docker compose logs worker` is normal" now appears in both
+   `docker-compose.yml` and COMMANDS.md, because the next person will hit exactly this.
+
+I also mis-read `maxinterval -> 5.00 minutes` in beat's banner as "the schedule is still 300s,
+my override did not take". It is Celery's maximum sleep between wake-ups, unrelated to the task
+interval; a direct check showed the schedule correctly at 10.0.
+
+**What Docker fixed that months of host setup could not.** `docker/init-db.sql` runs as the
+Postgres superuser on first boot and creates the `rag_readonly` role. On the host that needs a
+`sudo -u postgres` step nobody had run, so migration `0002` kept skipping its grants with a
+polite message and text-to-SQL kept falling back to the main role with `clean_sql` as the only
+safeguard. In the container the role exists before the first migration, `0002` took its real
+path for the first time, and the fallback warning is gone. A provisioning step that was blocked
+on a password for months turned out to be eleven lines of SQL in the right place.
+
+**Decisions worth the comment they carry:**
+
+- **One image, six commands.** Six images would be six copies of ~2 GB of PyTorch differing only
+  in `command`. `build` is declared once in the `x-app` anchor, so a rebuild cannot leave the
+  worker on older code than the API.
+- **CPU torch, installed before `requirements.txt`** and from PyTorch's own index, so
+  sentence-transformers finds it satisfied and does not drag the CUDA build in behind it. 3.49 GB
+  image; it would be over 5 GB otherwise.
+- **`tesseract` is apt, not pip.** `rag/loaders.py` shells out to the binary, so a pip-only image
+  fails at *ingest* time. Confirmed working by `Using Tesseract for OCR processing` in the real
+  ingest output.
+- **`beat` is its own service.** Running it as `worker -B` would dispatch every sweep twice the
+  moment the worker is scaled past one replica.
+- **`app-data` is shared between API and worker,** and not for convenience: the API stages an
+  upload to `data/.uploads` and a *worker* ingests it. Separate volumes would fail every upload
+  job with a missing file.
+- **`.dockerignore` lists the three root docs by name rather than `*.md`.** My first version used
+  the glob, which would have excluded `data/raw/Javascript.md` and all of `evals/corpora/` —
+  silently emptying the index and every multilingual eval.
+
+**A gap the container exposed:** `pytest` and `ruff` were installed on the host and declared in
+no file. A fresh clone could not run the tests. Now `requirements-dev.txt`, deliberately not
+installed into the image — a production API container should not carry a test runner.
+
+- **Verified, not assumed:** cold start from `down -v` → four migrations on an empty database,
+  `rag_readonly` present, ingest 4 docs → 74 chunks (identical to the host), and a grounded cited
+  answer from the containerised API. Facts end to end: planted via the worker's own code path,
+  `GET /users/{id}/facts` returning 2 live of 3, and both live facts in the prompt preamble with
+  the superseded one absent.
+- **816 passed, 16 skipped inside the container** — the same numbers as the host.
+- **Key takeaway (1 line):** before debugging a silent process, check that you are reading the
+  stream it actually writes to.
+
+
 ## Final Summary
 - Technique with the biggest impact:
 - What didn't work and why:

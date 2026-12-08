@@ -1,0 +1,44 @@
+# What must never reach the image, in order of how much it would hurt.
+
+# Secrets. The image is a build artefact that gets pushed and shared; a key baked into a layer
+# stays in that layer even if a later one deletes it. Compose passes .env at *run* time instead.
+.env
+*.pem
+*.key
+
+# The host virtualenv: ~2 GB of Linux-specific binaries that would be copied over the image's own
+# /opt/venv and break it. The single biggest thing this file excludes.
+.venv/
+__pycache__/
+*.py[cod]
+
+# Build and test scratch
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Runtime output, not source. These are bind-mounted or named volumes at run time, so a copy here
+# would be shadowed anyway — and a stale copy inside the image is worse than none.
+logs/
+data/processed/
+data/.uploads/
+data/.cache/
+evals/results/
+
+# Version control and editor state
+.git/
+.gitignore
+.claude/
+.agents/
+
+# Documentation the running services never read, so editing it does not invalidate the COPY
+# layer. Listed one by one rather than as `*.md`: data/raw/Javascript.md is a corpus document and
+# evals/corpora/ is full of them, so a blanket rule would silently empty the index and every
+# multilingual eval.
+/CLAUDE.md
+/COMMANDS.md
+/LEARNINGS.md
+
+docker-compose.yml
+Dockerfile
+.dockerignore

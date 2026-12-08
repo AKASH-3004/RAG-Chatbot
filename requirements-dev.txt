@@ -1,0 +1,11 @@
+# Development tooling: the test suite and the linter.
+#
+# Separate from requirements.txt because the shipped image does not need them — an API container
+# that can run pytest is carrying a test runner into production for no reason. Install on a host
+# with:   .venv/bin/pip install -r requirements-dev.txt
+# Or into a container for a one-off run (see COMMANDS.md §0).
+#
+# They were installed on the host and declared nowhere until Docker made the gap visible: a fresh
+# clone could not run `pytest` or `ruff` from requirements.txt alone.
+pytest>=9.1
+ruff>=0.17

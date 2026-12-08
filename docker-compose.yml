@@ -1,0 +1,167 @@
+# The whole stack: Postgres (pgvector), Redis, the API, a Celery worker, Celery beat and the
+# Streamlit UI.
+#
+#   docker compose up -d --build        # start everything
+#   docker compose run --rm ingest      # build the index from data/raw (first run)
+#   docker compose down                 # stop, keeping the volumes
+#   docker compose down -v              # stop and erase the database too
+#
+# **Reading the logs is not `docker compose logs`.** rag/logger.py captures Celery's and the
+# pipeline's output into per-day files, so the worker and beat containers print a startup banner
+# to stdout and little else. The real log is in the app-logs volume:
+#
+#   docker compose exec worker tail -f /app/logs/$(date +%F)/celery.log
+#   docker compose exec api    tail -f /app/logs/$(date +%F)/app.log
+#
+# That is a deliberate trade — one PII-redacting handler and one file per concern, the same on a
+# host and in a container — but it does mean an empty `docker compose logs worker` is normal and
+# not a sign that nothing is running.
+#
+# Needs a .env with at least GROQ_API_KEY. The connection strings below override the ones in it:
+# .env is written for running on the host, where Postgres and Redis are on localhost, and inside
+# this network they are service names.
+
+x-app: &app
+  # One image, six commands. `build` is declared once here and the services inherit it, so a
+  # rebuild cannot leave the worker on an older layer than the API — a class of bug where a task
+  # fails against code the API thinks it is running.
+  build: .
+  image: rag-app:latest
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://rag_user:rag_pass@postgres:5432/rag_learning
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/1
+    CELERY_RESULT_BACKEND: redis://redis:6379/2
+  volumes:
+    # data/ is shared, and not for convenience: the API stages an upload to data/.uploads and a
+    # *worker* ingests it (rag/tasks.py). Separate volumes would make every upload job fail with
+    # a missing file.
+    - app-data:/app/data
+    - app-logs:/app/logs
+    # Downloaded once for the whole stack instead of ~130 MB per service on every start.
+    - hf-cache:/home/rag/.cache/huggingface
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    # pgvector's own image rather than postgres:16 — the extension is compiled in. Installing it
+    # into the stock image would need a build step for something upstream already publishes.
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: rag_user
+      POSTGRES_PASSWORD: rag_pass
+      POSTGRES_DB: rag_learning
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # CREATE EXTENSION needs a superuser, which is why this is an init script and not an Alembic
+      # migration (CLAUDE.md allows no ad-hoc DDL in code, and this is not code — it is the
+      # database being provisioned). Runs only on an empty data directory.
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      # Everything else waits on this. Without it the migration races the database's first boot
+      # and fails on a connection refused that looks like a config error.
+      test: ["CMD-SHELL", "pg_isready -U rag_user -d rag_learning"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Append-only persistence: the cache is disposable, but databases 1 and 2 hold queued
+    # ingestion jobs, and losing those on a restart loses work a client was told was accepted.
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Runs to completion, then everything else starts. Schema changes go through Alembic and never
+  # through code (CLAUDE.md), so something has to run it — and it must be one container, not a
+  # step in each service's entrypoint, where three replicas would race the same migration.
+  migrate:
+    <<: *app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: alembic upgrade head
+    restart: "no"
+
+  api:
+    <<: *app
+    command: uvicorn api:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    healthcheck:
+      # start_period covers warm-up: the API loads the embedder and reranker at startup, which is
+      # tens of seconds on a cold model cache. Without it the container is killed as unhealthy
+      # while it is doing exactly what it should.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    # --concurrency=2 rather than one-per-core: each worker loads its own copy of the embedder and
+    # reranker (warm_worker in rag/tasks.py), so concurrency costs RAM, not just CPU.
+    command: celery -A rag.tasks worker --loglevel=info --concurrency=2
+    healthcheck:
+      # Asks the worker itself over the broker, rather than checking that a process exists: a
+      # worker whose connection to Redis has died is still a running process and still useless.
+      test: ["CMD-SHELL", "celery -A rag.tasks inspect ping -d celery@$$HOSTNAME --timeout 10 || exit 1"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 180s
+    restart: unless-stopped
+
+  # Separate from the worker on purpose. beat is a *scheduler*: it only dispatches, and two of
+  # them would dispatch every memory sweep twice. Running it inside the worker with `-B` would do
+  # exactly that the moment the worker is scaled past one replica.
+  beat:
+    <<: *app
+    command: celery -A rag.tasks beat --loglevel=info --schedule /tmp/celerybeat-schedule
+    restart: unless-stopped
+
+  ui:
+    <<: *app
+    command: streamlit run app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true
+    ports:
+      - "8501:8501"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8501/_stcore/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      # Same reason as the API: the UI warms the same models before it serves anything.
+      start_period: 180s
+    restart: unless-stopped
+
+  # Not started by `up`: ingestion is a one-off that drops and rebuilds the index, so it must be
+  # asked for. `docker compose run --rm ingest`.
+  ingest:
+    <<: *app
+    command: python -m rag.ingest
+    profiles: ["tools"]
+    restart: "no"
+
+volumes:
+  pgdata:
+  redisdata:
+  app-data:
+  app-logs:
+  hf-cache:
