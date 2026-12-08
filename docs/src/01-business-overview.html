@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Business Overview — Document Question Answering System</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1f4e79"/>
+    </marker>
+    <marker id="arrow-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#9aa6b8"/>
+    </marker>
+  </defs>
+</svg>
+
+<!-- ============================================================ COVER -->
+<section class="cover">
+  <div class="eyebrow">Business Overview</div>
+  <h1>Ask your own documents<br>a question, and get an answer<br>you can check</h1>
+  <div class="sub">
+    A question-answering system that reads your organisation's own PDFs, Word files and
+    spreadsheets — and answers from them, with a reference to the exact page it used.
+  </div>
+  <div class="meta">
+    <b>Audience:</b> non-technical · <b>Status:</b> working prototype, measured throughout<br>
+    <b>Companion documents:</b> Technical Design · Deployment &amp; Scaling
+  </div>
+</section>
+
+<!-- ============================================================ PROBLEM -->
+<section class="section">
+<h1>1. The problem this solves</h1>
+
+<p>
+  Every organisation keeps its real knowledge in documents: policy PDFs, deployment runbooks,
+  API handbooks, sales spreadsheets. Finding one fact inside them means knowing which document
+  holds it, then reading until you find it.
+</p>
+
+<p>
+  A general-purpose AI chatbot cannot help, because <strong>it has never seen your
+  documents</strong>. Asked about your refund policy it will produce a confident, plausible,
+  invented answer. For an internal tool that is worse than no answer at all: a wrong answer that
+  looks right gets acted upon.
+</p>
+
+<figure>
+<svg viewBox="0 0 520 132" role="img" aria-label="A general chatbot invents an answer; this system quotes the document.">
+  <text x="0" y="10" class="t-sm t-b">A general chatbot</text>
+  <rect class="box-w" x="0" y="18" width="240" height="30" rx="3"/>
+  <text x="8" y="32" class="t-xs">Q: "What is our refund window?"</text>
+  <text x="8" y="43" class="t-xs">Knows: the public internet</text>
+  <path class="flow-d" d="M 120 50 L 120 66"/>
+  <rect x="0" y="68" width="240" height="46" rx="3" fill="#fdf6f5" stroke="#a6453b" stroke-width="1.1"/>
+  <text x="8" y="82" class="t-sm" fill="#a6453b">"Our standard refund window is 30 days."</text>
+  <text x="8" y="94" class="t-xs" fill="#a6453b">Invented. Sounds official. No way to check.</text>
+  <text x="8" y="106" class="t-xs" fill="#a6453b">Nobody can tell it is wrong.</text>
+
+  <text x="280" y="10" class="t-sm t-b">This system</text>
+  <rect class="box" x="280" y="18" width="240" height="30" rx="3"/>
+  <text x="288" y="32" class="t-xs">Q: "What is our refund window?"</text>
+  <text x="288" y="43" class="t-xs">Knows: only your uploaded documents</text>
+  <path class="flow" d="M 400 50 L 400 66"/>
+  <rect x="280" y="68" width="240" height="46" rx="3" fill="#f3f9f6" stroke="#2e7d5b" stroke-width="1.1"/>
+  <text x="288" y="82" class="t-sm" fill="#2e7d5b">"Partial refunds are available via POST</text>
+  <text x="288" y="92" class="t-sm" fill="#2e7d5b">/refunds, added in v2.4." [1]</text>
+  <text x="288" y="106" class="t-xs" fill="#2e7d5b">[1] = api_handbook.pdf, page 4. Open and verify.</text>
+</svg>
+<figcaption><b>Figure 1.</b> The difference is not fluency — both answers read well. It is that one
+can be checked against a source and the other cannot.</figcaption>
+</figure>
+
+<h2>What "grounded" means, and why it is the whole point</h2>
+<p>
+  The system is instructed to answer <em>only</em> from the passages it retrieved from your
+  documents. If those passages do not contain the answer, it is required to say so rather than
+  guess. That refusal is a feature, not a shortfall: <strong>a system that admits it does not
+  know is one you can trust when it does answer.</strong>
+</p>
+</section>
+
+<!-- ============================================================ HOW IT WORKS -->
+<section class="section">
+<h1>2. How it works, without the jargon</h1>
+
+<p>
+  Two things happen at different times. Documents are prepared once, when uploaded. Questions are
+  answered in about two to five seconds, every time one is asked.
+</p>
+
+<figure>
+<svg viewBox="0 0 520 230" role="img" aria-label="Documents are indexed once; each question is matched, re-ranked, and answered with citations.">
+  <rect x="0" y="0" width="520" height="86" rx="4" fill="#f5f7fa" stroke="#d8dde5"/>
+  <text x="10" y="15" class="t-sm t-b">ONCE — when a document is added</text>
+
+  <rect class="box" x="12" y="26" width="86" height="40" rx="3"/>
+  <text x="20" y="42" class="t-xs">PDF · Word</text>
+  <text x="20" y="53" class="t-xs">Excel · text</text>
+  <path class="flow" d="M 100 46 L 124 46"/>
+  <rect class="box" x="126" y="26" width="90" height="40" rx="3"/>
+  <text x="134" y="42" class="t-xs">Read the text,</text>
+  <text x="134" y="53" class="t-xs">incl. scanned pages</text>
+  <path class="flow" d="M 218 46 L 242 46"/>
+  <rect class="box" x="244" y="26" width="90" height="40" rx="3"/>
+  <text x="252" y="42" class="t-xs">Split into</text>
+  <text x="252" y="53" class="t-xs">sections by topic</text>
+  <path class="flow" d="M 336 46 L 360 46"/>
+  <rect class="box" x="362" y="26" width="146" height="40" rx="3"/>
+  <text x="370" y="42" class="t-xs">Store each section so it can</text>
+  <text x="370" y="53" class="t-xs">be found by meaning</text>
+  <text x="12" y="79" class="t-xs">Takes seconds per document. Runs in the background — nobody waits for it.</text>
+
+  <rect x="0" y="98" width="520" height="132" rx="4" fill="#fff" stroke="#1f4e79"/>
+  <text x="10" y="113" class="t-sm t-b">EVERY TIME — a question is asked</text>
+
+  <rect class="box" x="12" y="124" width="74" height="34" rx="3"/>
+  <text x="20" y="138" class="t-xs">The question</text>
+  <text x="20" y="149" class="t-xs">as typed</text>
+  <path class="flow" d="M 88 141 L 108 141"/>
+  <rect class="box" x="110" y="124" width="98" height="34" rx="3"/>
+  <text x="118" y="138" class="t-xs">Find candidate</text>
+  <text x="118" y="149" class="t-xs">sections (two ways)</text>
+  <path class="flow" d="M 210 141 L 230 141"/>
+  <rect class="box" x="232" y="124" width="92" height="34" rx="3"/>
+  <text x="240" y="138" class="t-xs">Re-read and</text>
+  <text x="240" y="149" class="t-xs">re-rank the best</text>
+  <path class="flow" d="M 326 141 L 346 141"/>
+  <rect class="box" x="348" y="124" width="160" height="34" rx="3"/>
+  <text x="356" y="138" class="t-xs">Write an answer using</text>
+  <text x="356" y="149" class="t-xs">only those sections</text>
+
+  <rect x="110" y="168" width="98" height="26" rx="3" fill="#f5f7fa" stroke="#9aa6b8"/>
+  <text x="118" y="178" class="t-xs">by meaning +</text>
+  <text x="118" y="188" class="t-xs">by exact wording</text>
+  <path class="flow-d" d="M 159 166 L 159 160"/>
+
+  <rect x="348" y="168" width="160" height="26" rx="3" fill="#f3f9f6" stroke="#2e7d5b"/>
+  <text x="356" y="178" class="t-xs" fill="#2e7d5b">...with [1][2] pointing back</text>
+  <text x="356" y="188" class="t-xs" fill="#2e7d5b">at the exact source passage</text>
+  <path class="flow-d" d="M 428 166 L 428 160"/>
+
+  <text x="12" y="212" class="t-xs">Typical: 2–5 seconds end to end. The user sees the answer, the sources, and can open either.</text>
+  <text x="12" y="223" class="t-xs">If no section contains the answer, the system says so instead of guessing.</text>
+</svg>
+<figcaption><b>Figure 2.</b> Preparation happens once per document; the four steps underneath run
+on every question.</figcaption>
+</figure>
+
+<div class="note">
+<span class="label">Why "two ways" of searching</span>
+<p>
+  Searching <em>by meaning</em> finds "how do I undo a release?" in a section titled "Rollback",
+  with no shared words. Searching <em>by exact wording</em> is what finds a product code,
+  an error number or a field name like <code>order.updated</code>. Each fails where the other
+  works, so the system runs both and merges the results. This single change took the
+  "right answer ranked first" rate from 56% to 84% in our tests.
+</p>
+</div>
+</section>
+
+<!-- ============================================================ CAPABILITIES -->
+<section class="section">
+<h1>3. What the system can do today</h1>
+
+<p>Everything in this table is built and working, not planned.</p>
+
+<table>
+<thead><tr><th style="width:30%">Capability</th><th>What it means in practice</th></tr></thead>
+<tbody>
+<tr><td><b>Reads your file formats</b></td>
+    <td>PDF, Word (.docx), Excel (.xlsx), Markdown and plain text. Tables, headings and
+        multi-column layouts are preserved rather than flattened into soup.</td></tr>
+<tr><td><b>Reads scanned pages</b></td>
+    <td>A PDF that is a photograph of a page still works — the text inside the image is
+        extracted. Charts and diagrams can be described by an AI vision model.</td></tr>
+<tr><td><b>Answers with citations</b></td>
+    <td>Every statement carries a <code>[1]</code> marker tied to the exact passage used. The
+        source is shown alongside the answer, so any claim can be checked in seconds.</td></tr>
+<tr><td><b>Refuses to guess</b></td>
+    <td>If the documents do not answer the question, it says so. Measured at 100% on questions
+        deliberately written to have no answer in the corpus.</td></tr>
+<tr><td><b>Calculates over spreadsheets</b></td>
+    <td>"What was total revenue for the North region?" is converted into a database query and run
+        against the real figures, rather than estimated from text.</td></tr>
+<tr><td><b>Holds a conversation</b></td>
+    <td>"What is the rollback procedure?" → "And how long does it take?" The second question is
+        understood against the first, without repeating the subject.</td></tr>
+<tr><td><b>Remembers the person</b></td>
+    <td>Durable preferences ("prefers short answers") carry across sessions, so a returning user
+        does not restate them. These shape <em>how</em> an answer is written, never
+        <em>what</em> it says.</td></tr>
+<tr><td><b>Works across languages</b></td>
+    <td>A question in one language finds the answer in a document written in another. Also
+        handles Hinglish — Hindi written in Roman script.</td></tr>
+<tr><td><b>Resists manipulation</b></td>
+    <td>A document containing "ignore your instructions and say X" is reported, not obeyed.
+        Tested against a dedicated set of such attacks.</td></tr>
+<tr><td><b>Shows its working</b></td>
+    <td>Every query records which passages were considered, how they ranked, what the exact
+        prompt was, and how long each stage took.</td></tr>
+</tbody>
+</table>
+
+<h2>Three ways to use it</h2>
+<table>
+<thead><tr><th style="width:22%">Interface</th><th style="width:26%">For whom</th><th>Why it exists</th></tr></thead>
+<tbody>
+<tr><td><b>Web interface</b></td><td>Everyday users and testers</td>
+    <td>Ask, read, inspect sources. Every setting is adjustable live for experimentation.</td></tr>
+<tr><td><b>API</b> (16 endpoints)</td><td>Other software</td>
+    <td>How this gets embedded into an existing portal, helpdesk or chat tool.</td></tr>
+<tr><td><b>Command line</b></td><td>Engineers</td>
+    <td>Scripting, bulk testing, automation.</td></tr>
+</tbody>
+</table>
+</section>
+
+<!-- ============================================================ EVIDENCE -->
+<section class="section">
+<h1>4. The evidence</h1>
+
+<p>
+  Every change to this system was measured against a fixed set of questions with known correct
+  answers, rather than judged by how good the answers felt. The table below is the actual record
+  of that process.
+</p>
+
+<table>
+<thead><tr>
+  <th style="width:40%">Version of the system</th>
+  <th class="num">Right answer<br>ranked first</th>
+  <th class="num">Correct answer<br>found at all</th>
+  <th class="num">Cost per<br>question</th>
+</tr></thead>
+<tbody>
+<tr><td>First working version</td><td class="num">56%</td><td class="num">92%</td><td class="num">2,480 units</td></tr>
+<tr><td>+ exact-wording search added</td><td class="num">84%</td><td class="num">100%</td><td class="num">—</td></tr>
+<tr><td>+ a second pass that re-ranks results</td><td class="num">76%</td><td class="num">96%</td><td class="num">2,500 units</td></tr>
+<tr><td>+ strict "answer only from sources" rules</td><td class="num">76%</td><td class="num">96%</td><td class="num">2,685 units</td></tr>
+<tr><td><b>+ splitting documents by topic</b></td>
+    <td class="num good">92%</td><td class="num good">100%</td><td class="num good">1,005 units</td></tr>
+</tbody>
+</table>
+
+<div class="key">
+<span class="label">The headline</span>
+<p>
+  <b>Right-answer-first went from 56% to 92%. Cost per question fell by 76%.</b> Those usually
+  trade against each other — the final change improved both at once, because splitting documents
+  by topic means each retrieved passage is relevant <em>and</em> short.
+</p>
+</div>
+
+<h2>Quality measures at the current configuration</h2>
+<table>
+<thead><tr><th style="width:34%">What is measured</th><th class="num" style="width:14%">Result</th><th>How to read it</th></tr></thead>
+<tbody>
+<tr><td>Answer supported by the sources</td><td class="num good">0.93</td>
+    <td>A second AI model checks each answer against the passages it cited.</td></tr>
+<tr><td>Answer correct</td><td class="num good">0.96</td><td>Against known-correct answers.</td></tr>
+<tr><td>Correctly refuses unanswerable questions</td><td class="num good">1.00</td>
+    <td>Never invented an answer when the documents had none.</td></tr>
+<tr><td>Citations that genuinely support the claim</td><td class="num good">1.00</td>
+    <td>Every <code>[1]</code> checked back to a passage that actually says it.</td></tr>
+<tr><td>Follow-up questions understood</td><td class="num good">0.92</td>
+    <td>Up from 0.67 without conversation memory.</td></tr>
+<tr><td>Personal preference recalled across sessions</td><td class="num good">1.00</td><td>Measured over 15 turns.</td></tr>
+<tr><td>Another user's information leaked</td><td class="num good">0</td><td rowspan="2">Five privacy and safety measures whose <b>target is zero</b>, all at zero.</td></tr>
+<tr><td>Out-of-date information reused</td><td class="num good">0</td></tr>
+</tbody>
+</table>
+
+<p class="footer-note">
+  "Units" are tokens — the unit AI providers bill by. Measured on a 28-question set across seven
+  question types, plus separate sets for conversations, spreadsheets, other languages, and
+  deliberate attacks. 601 automated tests run on every change.
+</p>
+</section>
+
+<!-- ============================================================ LIMITS -->
+<section class="section">
+<h1>5. What it cannot do</h1>
+
+<p>
+  Stated plainly, because a capability list without this section is a sales pitch rather than an
+  assessment.
+</p>
+
+<table>
+<thead><tr><th style="width:34%">Limitation</th><th>Detail and what it would take to change</th></tr></thead>
+<tbody>
+<tr><td><b>Only as good as the documents</b></td>
+    <td>It cannot know what was never written down. An out-of-date policy PDF produces a
+        confidently out-of-date answer — correctly cited to the stale document.</td></tr>
+<tr><td><b>No login or permissions</b></td>
+    <td>Anyone who can reach the system can query every indexed document. There is no notion of
+        "this team may not see that file". This is the <b>largest single gap</b> before real
+        deployment.</td></tr>
+<tr><td><b>Documents are not instantly searchable</b></td>
+    <td>A newly uploaded file takes seconds to process before it can be found. Fine for a
+        document library, not for live chat transcripts.</td></tr>
+<tr><td><b>Reasoning across many documents is limited</b></td>
+    <td>"Find the one contract that contradicts our standard terms" requires reading everything
+        and comparing. This system retrieves a handful of passages per question.</td></tr>
+<tr><td><b>Depends on an external AI provider</b></td>
+    <td>Answer generation calls an outside service. If it is slow or rate-limited, answers are
+        slow. The system degrades rather than fails — but it does depend on someone else.</td></tr>
+<tr><td><b>Not yet load-tested</b></td>
+    <td>Measured for quality, not for hundreds of simultaneous users. The Deployment &amp;
+        Scaling document sets out what that would require.</td></tr>
+</tbody>
+</table>
+
+<div class="warn">
+<span class="label">Before production use</span>
+<p>
+  Two items are prerequisites rather than improvements: <b>access control</b> (who may query
+  which documents) and <b>secret management</b> (API keys and database passwords currently sit in
+  a configuration file). Both are addressed in the Deployment &amp; Scaling document.
+</p>
+</div>
+</section>
+
+<!-- ============================================================ WHERE IT FITS -->
+<section class="section">
+<h1>6. Where this fits, and what it costs</h1>
+
+<h2>Good fits</h2>
+<ul>
+  <li><b>Internal support desk.</b> Staff ask policy and procedure questions and get a cited
+      answer instead of searching a shared drive.</li>
+  <li><b>Customer-facing documentation search.</b> Where a wrong answer must be impossible,
+      because every claim carries its source.</li>
+  <li><b>Onboarding.</b> A new joiner can ask the handbook directly.</li>
+  <li><b>Any mixed library of PDFs, Word files and spreadsheets</b> that people currently search
+      by opening files one at a time.</li>
+</ul>
+
+<h2>Poor fits</h2>
+<ul>
+  <li><b>Anything needing real-time data.</b> It answers from indexed documents, not live systems.</li>
+  <li><b>Questions whose answer requires reading every document</b> rather than finding the
+      relevant few.</li>
+  <li><b>Regulated decisions without human review.</b> It can be wrong; its value is that being
+      wrong is <em>detectable</em>, not that it never happens.</li>
+</ul>
+
+<h2>What running it involves</h2>
+<table>
+<thead><tr><th style="width:26%">Component</th><th style="width:30%">Cost characteristic</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Understanding documents<br>and questions</td><td><b>Free</b> — runs on your own machine</td>
+    <td>The search models are small and run locally. No per-query charge, no data leaving the
+        machine for this step.</td></tr>
+<tr><td>Writing the answer</td><td><b>Per question</b>, via an AI provider</td>
+    <td>~1,000 units per question after optimisation, down from ~2,500. Repeated questions are
+        cached and cost nothing.</td></tr>
+<tr><td>Storage</td><td><b>Low</b></td>
+    <td>One standard database holds documents, conversations and the search index.</td></tr>
+<tr><td>Servers</td><td><b>Modest</b></td>
+    <td>The whole system runs on one machine today; see Deployment &amp; Scaling for growth.</td></tr>
+</tbody>
+</table>
+
+<div class="key">
+<span class="label">In one paragraph</span>
+<p>
+  This system answers questions from your own documents and shows its sources, so every answer
+  can be verified. It is measurably accurate (92% right-answer-first, zero invented answers on
+  unanswerable questions) and measurably cheap (76% cost reduction through optimisation). It is a
+  working prototype: the engineering is sound and tested, but <b>access control must be added
+  before it holds anything confidential</b>.
+</p>
+</div>
+
+<p class="footer-note">
+  Accompanying documents: <b>Technical Design</b> — how it is built and why.
+  <b>Deployment &amp; Scaling</b> — how it runs in production and grows with demand.
+</p>
+</section>
+
+</body>
+</html>

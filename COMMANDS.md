@@ -1374,6 +1374,38 @@ and re-ingest: `.venv/bin/python -m rag.ingest`. Pinecone Local keeps data in me
 
 ---
 
+## 10b. The project documents (PDF)
+
+Three PDFs under `docs/`, written for three different readers:
+
+| File | For whom | What it covers |
+|---|---|---|
+| `01-business-overview.pdf` | non-technical | the problem, what it does, the evidence, what it cannot do |
+| `02-technical-design.pdf` | engineers | architecture, the query path, the data model, every design decision |
+| `03-deployment-and-scaling.pdf` | engineers, operators | the container topology, the three stages of growth, bottlenecks, operations |
+
+Source is plain HTML + one stylesheet + inline SVG in `docs/src/`; the PDFs are rendered with
+headless Chrome, which keeps the text selectable and the diagrams vector rather than raster.
+
+```bash
+# all three
+.venv/bin/python docs/src/build.py
+
+# just one — business | technical | deployment
+.venv/bin/python docs/src/build.py deployment
+```
+
+No new dependency: Chrome is already installed, and each `docs/src/*.html` opens in any browser
+for a quick look before rendering. After an edit, check the *rendered* PDF, not the HTML — the
+layout bugs that matter (a figure's text falling outside its box, a callout stranded alone on a
+page) only appear at A4 page breaks:
+
+```bash
+pdftoppm -png -r 100 docs/03-deployment-and-scaling.pdf /tmp/page   # one PNG per page
+```
+
+---
+
 ## 11. Troubleshooting
 
 | Problem | Fix |

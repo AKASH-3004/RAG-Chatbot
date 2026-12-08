@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deployment &amp; Scaling — RAG Document Question Answering</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1f4e79"/>
+    </marker>
+    <marker id="arrow-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#9aa6b8"/>
+    </marker>
+  </defs>
+</svg>
+
+<section class="cover">
+  <div class="eyebrow">Deployment &amp; Scaling Architecture</div>
+  <h1>Running it in production,<br>and growing it from one user<br>to a hundred thousand</h1>
+  <div class="sub">
+    What exists today, the three stages of growth, where each one breaks first, and the
+    prerequisites that must be met before any of it holds real data.
+  </div>
+  <div class="meta">
+    <b>Audience:</b> engineers and operators · <b>Today:</b> six containers on one machine<br>
+    <b>Companion documents:</b> Business Overview · Technical Design
+  </div>
+</section>
+
+<!-- ============================================================ TODAY -->
+<section class="section">
+<h1>1. What runs today</h1>
+
+<p>
+  One command — <code>docker compose up -d</code> — starts six containers. This is the real,
+  verified configuration, not a sketch.
+</p>
+
+<figure>
+<svg viewBox="0 0 520 272" role="img" aria-label="Six containers: migrate, API, worker, beat, UI, Postgres and Redis, with shared volumes.">
+  <rect x="0" y="0" width="520" height="224" rx="4" fill="#fafbfd" stroke="#d8dde5"/>
+  <text x="10" y="15" class="t-xs t-b">ONE HOST — docker compose</text>
+
+  <rect x="10" y="22" width="500" height="30" rx="3" fill="#f3f9f6" stroke="#2e7d5b"/>
+  <text x="18" y="35" class="t-xs t-b" fill="#2e7d5b">migrate — alembic upgrade head, runs once, then exits</text>
+  <text x="18" y="46" class="t-xs" fill="#2e7d5b">Everything below waits on service_completed_successfully. No replica can race another's migration.</text>
+
+  <!-- The UI is a client of the API, not of the database, so this arrow runs ui -> api. It
+       routes through a lane of its own: a straight line would cross worker and beat. -->
+  <path class="flow" d="M 449 74 L 449 64 L 69 64 L 69 74"/>
+  <rect x="234" y="58" width="30" height="10" fill="#fafbfd"/>
+  <text x="239" y="66" class="t-xs">HTTP</text>
+
+  <rect class="box" x="10" y="74" width="118" height="54" rx="3"/>
+  <text x="18" y="88" class="t-xs t-b">api</text>
+  <text x="18" y="100" class="t-xs">uvicorn :8000</text>
+  <text x="18" y="111" class="t-xs">healthcheck /health</text>
+  <text x="18" y="122" class="t-xs">start_period 180s</text>
+
+  <rect class="box" x="136" y="74" width="118" height="54" rx="3"/>
+  <text x="144" y="88" class="t-xs t-b">worker</text>
+  <text x="144" y="100" class="t-xs">celery, concurrency 2</text>
+  <text x="144" y="111" class="t-xs">ingest + memory sweep</text>
+  <text x="144" y="122" class="t-xs">loads its own models</text>
+
+  <rect class="box" x="262" y="74" width="118" height="54" rx="3"/>
+  <text x="270" y="88" class="t-xs t-b">beat</text>
+  <text x="270" y="100" class="t-xs">celery scheduler</text>
+  <text x="270" y="111" class="t-xs">own service — never</text>
+  <text x="270" y="122" class="t-xs">worker -B (see §3)</text>
+
+  <rect class="box" x="388" y="74" width="122" height="54" rx="3"/>
+  <text x="396" y="88" class="t-xs t-b">ui</text>
+  <text x="396" y="100" class="t-xs">streamlit :8501</text>
+  <text x="396" y="111" class="t-xs">testing interface,</text>
+  <text x="396" y="122" class="t-xs">every knob live</text>
+
+  <path class="flow" d="M 69 130 L 69 146"/>
+  <path class="flow" d="M 195 130 L 195 146"/>
+  <path class="flow" d="M 321 130 L 321 146"/>
+
+  <rect class="box" x="10" y="148" width="244" height="46" rx="3"/>
+  <text x="18" y="162" class="t-xs t-b">postgres — pgvector/pgvector:pg16</text>
+  <text x="18" y="174" class="t-xs">healthcheck pg_isready · volume pgdata</text>
+  <text x="18" y="185" class="t-xs">init script creates the vector extension + rag_readonly</text>
+
+  <rect class="box" x="262" y="148" width="248" height="46" rx="3"/>
+  <text x="270" y="162" class="t-xs t-b">redis — appendonly yes</text>
+  <text x="270" y="174" class="t-xs">healthcheck redis-cli ping · volume redisdata</text>
+  <text x="270" y="185" class="t-xs">persisted because db 1 holds accepted ingestion jobs</text>
+
+  <text x="10" y="208" class="t-xs t-b">VOLUMES</text>
+  <text x="70" y="208" class="t-xs">app-data (shared API↔worker: staged uploads) · app-logs · hf-cache (models, downloaded once) · pgdata · redisdata</text>
+  <text x="10" y="218" class="t-xs">One image for all four Python services — they differ only by `command`, so a rebuild cannot leave them on different code.</text>
+
+  <rect x="0" y="236" width="520" height="34" rx="3" fill="#f5f7fa" stroke="#9aa6b8"/>
+  <text x="8" y="249" class="t-xs t-b">Measured</text>
+  <text x="70" y="249" class="t-xs">Image 2.99 GB (uv, −500 MB vs pip) · build 265 s cold · API warm-up ~39 s (reranker dominates)</text>
+  <text x="70" y="260" class="t-xs">Cold start verified from empty volumes: 4 migrations → ingest 4 docs / 74 chunks → grounded cited answer.</text>
+</svg>
+<figcaption><b>Figure 1.</b> The verified single-host topology. Startup order is enforced by
+health conditions rather than retry loops.</figcaption>
+</figure>
+
+<div class="note">
+<span class="label">Reading the logs is not <code>docker compose logs</code></span>
+<p>
+  The logger captures Celery's and the pipeline's output into per-day files so one PII-redacting
+  handler covers everything, identically on a host and in a container. The containers therefore
+  print a banner to stdout and little else — an empty <code>docker compose logs worker</code> is
+  normal. The real log is <code>/app/logs/&lt;date&gt;/celery.log</code> in the
+  <code>app-logs</code> volume. This cost twenty minutes of debugging a scheduler that was
+  working perfectly, which is why it is stated here first.
+</p>
+</div>
+</section>
+
+<!-- ============================================================ PREREQS -->
+<section class="section">
+<h1>2. Before any of this holds real data</h1>
+
+<p>
+  Three items are prerequisites, not improvements. Stated before the scaling plan because
+  scaling an insecure system only distributes the problem.
+</p>
+
+<table>
+<thead><tr><th style="width:22%">Gap</th><th style="width:30%">Risk today</th><th>What closes it</th></tr></thead>
+<tbody>
+<tr><td><b>No authentication<br>or authorisation</b></td>
+    <td>Anyone who can reach the API can query every indexed document, read any conversation and
+        any user's facts. <code>user_id</code> is whatever the caller claims.</td>
+    <td>An auth layer at the edge (OIDC/JWT), then a per-document ACL checked as a filter
+        <em>inside</em> the retrieval query — not after it, or the passage has already been
+        read.</td></tr>
+<tr><td><b>Secrets in<br>environment variables</b></td>
+    <td><code>docker inspect</code> prints the API key and database password in plaintext to
+        anyone who can reach the daemon. They also reach logs and crash reports.</td>
+    <td>A secrets manager that injects at runtime (AWS Secrets Manager, Vault, Kubernetes
+        External Secrets). File-based secrets are a partial step: they close the
+        <code>inspect</code> leak but are still plaintext on disk and readable by root.</td></tr>
+<tr><td><b>No rate limiting<br>or quotas</b></td>
+    <td>One client can exhaust the LLM provider's daily token budget for everyone. Observed in
+        development: a day's quota consumed by an eval run.</td>
+    <td>Per-identity rate limits at the gateway, plus a token budget per tenant tracked against
+        the <code>usage</code> figures the pipeline already returns.</td></tr>
+</tbody>
+</table>
+
+<div class="warn">
+<span class="label">On "file-based secrets" as a solution</span>
+<p>
+  Mounting secrets as files stops them appearing in <code>docker inspect</code>, in logs and in
+  <code>/proc/&lt;pid&gt;/environ</code>. It does <b>not</b> protect against a host compromise —
+  root can read any file, and can read a running process's memory regardless of where the secret
+  came from. The real answer to that threat is a secrets manager with short-lived credentials and
+  an audit trail, so that access is both time-limited and visible.
+</p>
+</div>
+</section>
+
+<!-- ============================================================ SCALING PATH -->
+<section class="section">
+<h1>3. Three stages of growth</h1>
+
+<figure>
+<svg viewBox="0 0 520 300" role="img" aria-label="Stage 1 single host, Stage 2 managed services with replicas, Stage 3 multi-region with sharding.">
+  <rect x="0" y="0" width="166" height="92" rx="4" fill="#fafbfd" stroke="#9aa6b8"/>
+  <text x="8" y="14" class="t-xs t-b">STAGE 1 — today</text>
+  <text x="8" y="26" class="t-xs">1 host · docker compose</text>
+  <text x="8" y="40" class="t-xs">~10–50 users</text>
+  <text x="8" y="51" class="t-xs">a few queries/minute</text>
+  <text x="8" y="65" class="t-xs">Breaks first:</text>
+  <text x="8" y="76" class="t-xs" fill="#a6453b">the single API process</text>
+  <text x="8" y="86" class="t-xs" fill="#a6453b">(2 models in RAM)</text>
+
+  <path class="flow" d="M 168 46 L 182 46"/>
+
+  <rect x="184" y="0" width="166" height="92" rx="4" fill="#fff" stroke="#1f4e79"/>
+  <text x="192" y="14" class="t-xs t-b">STAGE 2 — managed</text>
+  <text x="192" y="26" class="t-xs">ECS/K8s · RDS · ElastiCache</text>
+  <text x="192" y="40" class="t-xs">~1k–10k users</text>
+  <text x="192" y="51" class="t-xs">tens of queries/second</text>
+  <text x="192" y="65" class="t-xs">Breaks first:</text>
+  <text x="192" y="76" class="t-xs" fill="#a6453b">LLM provider rate limit,</text>
+  <text x="192" y="86" class="t-xs" fill="#a6453b">then vector search latency</text>
+
+  <path class="flow" d="M 352 46 L 366 46"/>
+
+  <rect x="368" y="0" width="152" height="92" rx="4" fill="#f5f7fa" stroke="#9aa6b8"/>
+  <text x="376" y="14" class="t-xs t-b">STAGE 3 — scale-out</text>
+  <text x="376" y="26" class="t-xs">multi-AZ · sharded index</text>
+  <text x="376" y="40" class="t-xs">100k+ users</text>
+  <text x="376" y="51" class="t-xs">hundreds of queries/second</text>
+  <text x="376" y="65" class="t-xs">Breaks first:</text>
+  <text x="376" y="76" class="t-xs" fill="#a6453b">index size vs memory;</text>
+  <text x="376" y="86" class="t-xs" fill="#a6453b">cost, not capacity</text>
+
+  <text x="0" y="116" class="t-sm t-b">STAGE 2 IN DETAIL</text>
+  <rect x="0" y="124" width="520" height="170" rx="4" fill="#fafbfd" stroke="#d8dde5"/>
+
+  <rect class="box" x="10" y="134" width="90" height="26" rx="3"/>
+  <text x="18" y="146" class="t-xs t-b">CDN / WAF</text>
+  <text x="18" y="156" class="t-xs">rate limit, TLS</text>
+  <path class="flow" d="M 102 147 L 116 147"/>
+  <rect class="box" x="118" y="134" width="96" height="26" rx="3"/>
+  <text x="126" y="146" class="t-xs t-b">Auth gateway</text>
+  <text x="126" y="156" class="t-xs">OIDC → identity</text>
+  <path class="flow" d="M 216 147 L 230 147"/>
+  <rect class="box" x="232" y="134" width="90" height="26" rx="3"/>
+  <text x="240" y="146" class="t-xs t-b">Load balancer</text>
+  <text x="240" y="156" class="t-xs">health-aware</text>
+
+  <path class="flow" d="M 277 162 L 277 174"/>
+
+  <rect x="10" y="176" width="240" height="56" rx="3" fill="#fff" stroke="#1f4e79"/>
+  <text x="18" y="189" class="t-xs t-b">API — N replicas (stateless)</text>
+  <rect class="box-w" x="18" y="195" width="68" height="18" rx="2"/><text x="24" y="207" class="t-xs">api · 1</text>
+  <rect class="box-w" x="92" y="195" width="68" height="18" rx="2"/><text x="98" y="207" class="t-xs">api · 2</text>
+  <rect class="box-w" x="166" y="195" width="68" height="18" rx="2"/><text x="172" y="207" class="t-xs">api · N</text>
+  <text x="18" y="226" class="t-xs">Scales on CPU. All session state is in Postgres/Redis.</text>
+
+  <rect x="262" y="176" width="248" height="56" rx="3" fill="#fff" stroke="#1f4e79"/>
+  <text x="270" y="189" class="t-xs t-b">Workers — M replicas · beat ×1 ONLY</text>
+  <rect class="box-w" x="270" y="195" width="62" height="18" rx="2"/><text x="276" y="207" class="t-xs">worker 1</text>
+  <rect class="box-w" x="338" y="195" width="62" height="18" rx="2"/><text x="344" y="207" class="t-xs">worker M</text>
+  <rect x="406" y="195" width="96" height="18" rx="2" fill="#fdf6f5" stroke="#a6453b"/>
+  <text x="412" y="207" class="t-xs" fill="#a6453b">beat — exactly 1</text>
+  <text x="270" y="226" class="t-xs">Scales on queue depth. Two beats = every sweep billed twice.</text>
+
+  <path class="flow" d="M 130 234 L 130 246"/><path class="flow" d="M 386 234 L 386 246"/>
+
+  <rect class="box" x="10" y="248" width="240" height="38" rx="3"/>
+  <text x="18" y="261" class="t-xs t-b">Managed Postgres + pgvector</text>
+  <text x="18" y="272" class="t-xs">1 primary (writes) + read replicas (retrieval)</text>
+  <text x="18" y="282" class="t-xs">PgBouncer in front — see §4 on connections</text>
+
+  <rect class="box" x="262" y="248" width="248" height="38" rx="3"/>
+  <text x="270" y="261" class="t-xs t-b">Managed Redis</text>
+  <text x="270" y="272" class="t-xs">cache + broker, separate instances at this size</text>
+  <text x="270" y="282" class="t-xs">so a cache eviction storm cannot stall the queue</text>
+</svg>
+<figcaption><b>Figure 2.</b> Each stage is defined by what breaks first, not by a user count —
+the number is a consequence, the bottleneck is the design driver.</figcaption>
+</figure>
+
+<h2>What changes between the stages, and what does not</h2>
+
+<p>
+  Very little of the application code moves. The pipeline is the same at every stage; what
+  changes is where its state lives and how many copies of the process run.
+</p>
+
+<table class="long">
+<thead><tr><th style="width:22%">Concern</th><th style="width:26%">Stage 1 (today)</th>
+  <th style="width:26%">Stage 2</th><th>Stage 3</th></tr></thead>
+<tbody>
+<tr><td>API</td><td>one container</td><td>N stateless replicas behind a load balancer</td>
+    <td>same, per region</td></tr>
+<tr><td>Embedding + rerank</td><td>in every process</td>
+    <td><b>split into a shared service</b> — the one real code change</td>
+    <td>autoscaled on GPU or CPU pool</td></tr>
+<tr><td>Postgres</td><td>a container</td><td>managed, 1 primary + read replicas, PgBouncer</td>
+    <td>partitioned by tenant; a dedicated vector store if the index outgrows a node</td></tr>
+<tr><td>Redis</td><td>one instance, cache + broker</td>
+    <td>two instances, so cache pressure cannot stall the queue</td>
+    <td>clustered</td></tr>
+<tr><td>Workers</td><td>1 × concurrency 2</td><td>M replicas, scaled on queue depth</td>
+    <td>separate pools per queue</td></tr>
+<tr><td><code>beat</code></td><td class="good">exactly 1</td><td class="good">exactly 1</td>
+    <td class="good">exactly 1 — with a leader lock</td></tr>
+<tr><td>Migrations</td><td><code>migrate</code> one-shot, gates the rest</td>
+    <td>a pipeline step before the deploy</td><td>same, plus expand/contract for zero downtime</td></tr>
+</tbody>
+</table>
+
+<div class="note">
+<span class="label">Why <code>beat</code> stays at one, at every stage</span>
+<p>
+  <code>beat</code> is a scheduler, not a worker: it only decides <em>when</em> the sweep runs,
+  and the workers do the work. Two of them do not share the schedule — they each dispatch it, so
+  every fact extraction and every summary fold runs twice and is billed twice. This is why it is
+  its own compose service rather than <code>worker -B</code>: a flag on the worker would be
+  duplicated the moment the worker is scaled, which is exactly the thing you do first under
+  load.
+</p>
+</div>
+</section>
+
+<!-- ============================================================ BOTTLENECKS -->
+<section class="section">
+<h1>4. Where it breaks, in order</h1>
+
+<p>
+  Bottlenecks listed in the order they will actually be hit, with what the current code already
+  does about each.
+</p>
+
+<table>
+<thead><tr>
+  <th style="width:20%">Bottleneck</th><th style="width:24%">Symptom</th>
+  <th style="width:28%">Already handled</th><th>Still needed</th>
+</tr></thead>
+<tbody>
+<tr><td><b>1. LLM provider<br>rate limit</b></td>
+    <td>429s; answers stop while retrieval still works. Hit in development — a day's token quota
+        consumed by one eval run.</td>
+    <td>429 passes through with <code>retry-after</code> intact; evals back off exponentially;
+        the query cache removes repeat cost entirely.</td>
+    <td>Per-tenant token budgets; a fallback provider; a queue for non-interactive work.</td></tr>
+<tr><td><b>2. Model memory<br>per process</b></td>
+    <td>Each API and worker process loads its own embedder <em>and</em> reranker (~39 s warm-up,
+        hundreds of MB). Replicas multiply this.</td>
+    <td>Models load once per process, not per request. Worker concurrency is deliberately 2, not
+        one-per-core, because concurrency costs RAM here.</td>
+    <td>A separate embedding/rerank service so stateless API replicas stay small — the single
+        biggest change for Stage 2.</td></tr>
+<tr><td><b>3. Vector search<br>latency</b></td>
+    <td>Retrieval slows as the index grows past memory.</td>
+    <td>HNSW index; hybrid retrieval runs in parallel; reranking is skipped when retrievers
+        agree; dynamic <em>k</em> trims the candidate list.</td>
+    <td>Read replicas for retrieval; partitioning by tenant; a dedicated vector store if the
+        index outgrows one node.</td></tr>
+<tr><td><b>4. Database<br>connections</b></td>
+    <td>Each API replica × each worker × pool size. Postgres exhausts connections long before
+        CPU.</td>
+    <td>Short-lived connections; the cache absorbs repeat reads.</td>
+    <td><b>PgBouncer in transaction mode.</b> The first thing to add when replica count rises.</td></tr>
+<tr><td><b>5. Ingestion<br>throughput</b></td>
+    <td>A bulk upload saturates workers; the memory sweep is delayed behind it.</td>
+    <td>Already off the request path (202 + job id); <code>acks_late</code> returns a job if a
+        worker dies; a per-job time limit kills a stuck ingest.</td>
+    <td>Separate queues for ingestion and the sweep, so a bulk import cannot starve
+        personalisation.</td></tr>
+<tr><td><b>6. Cache<br>effectiveness</b></td>
+    <td>Hit rate falls as users diverge; keys include settings, index version and user facts.</td>
+    <td>Keys are correct by construction — facts are folded in, so two users with different
+        facts cannot share an answer.</td>
+    <td>Measure hit rate per tenant before enlarging the cache; semantic caching exists but is
+        opt-in, because a wrong reuse is worse than a miss.</td></tr>
+</tbody>
+</table>
+
+<div class="key">
+<span class="label">The one that is not obvious</span>
+<p>
+  Bottleneck 2 is the one that shapes the architecture. The system is cheap per query precisely
+  because embedding and reranking run locally rather than through a paid API — but that choice
+  puts hundreds of megabytes of model into <em>every</em> replica. Splitting them into a shared
+  service is what lets the API tier scale horizontally without multiplying that cost.
+</p>
+</div>
+</section>
+
+<!-- ============================================================ MULTI-TENANCY -->
+<section class="section">
+<h1>5. Many users, many organisations</h1>
+
+<p>
+  "A large number of users" has two distinct meanings, and they need different answers.
+</p>
+
+<div class="two-col">
+<div>
+<h3>Many users, one document set</h3>
+<p>
+  The simpler case. The API tier is stateless, so it scales horizontally. Per-user state —
+  conversations and facts — is already keyed by <code>user_id</code> and
+  <code>session_id</code> in Postgres, and the cache key already includes a user's facts.
+</p>
+<p><b>Needed:</b> replicas, PgBouncer, read replicas, a shared embedding service.</p>
+</div>
+<div>
+<h3>Many organisations, separate documents</h3>
+<p>
+  The harder case, and the one with a correctness requirement: organisation A must never retrieve
+  organisation B's passage. This cannot be a post-filter — by then the passage has been read and
+  possibly sent to an LLM.
+</p>
+<p><b>Needed:</b> a tenant column on <code>chunks</code>, enforced <em>inside</em> the retrieval
+query, plus the tenant in the cache key.</p>
+</div>
+</div>
+
+<figure>
+<svg viewBox="0 0 400 68" role="img" aria-label="Tenant isolation must filter inside the retrieval query, not after it.">
+  <text x="0" y="8" class="t-sm t-b" fill="#a6453b">WRONG — filter after retrieval</text>
+  <rect x="0" y="13" width="192" height="52" rx="3" fill="#fdf6f5" stroke="#a6453b"/>
+  <text x="7" y="26" class="t-sm">1. search all chunks → top 15</text>
+  <text x="7" y="38" class="t-sm">2. drop other tenants' → 3 left</text>
+  <text x="7" y="51" class="t-sm" fill="#a6453b">A leak: their text was already</text>
+  <text x="7" y="61" class="t-sm" fill="#a6453b">read, ranked and loaded.</text>
+
+  <text x="208" y="8" class="t-sm t-b" fill="#2e7d5b">RIGHT — filter inside the query</text>
+  <rect x="208" y="13" width="192" height="52" rx="3" fill="#f3f9f6" stroke="#2e7d5b"/>
+  <text x="215" y="26" class="t-sm">1. WHERE tenant_id = $1 → top 15</text>
+  <text x="215" y="38" class="t-sm">2. all 15 belong to this tenant</text>
+  <text x="215" y="51" class="t-sm" fill="#2e7d5b">Correct ranking, and no foreign</text>
+  <text x="215" y="61" class="t-sm" fill="#2e7d5b">passage ever enters the process.</text>
+</svg>
+<figcaption><b>Figure 3.</b> Tenant isolation is a retrieval-query concern, not a filtering step
+after one.</figcaption>
+</figure>
+
+<div class="key">
+<span class="label">The same principle, already applied once in this codebase</span>
+<p>
+  Durable facts are read with <code>WHERE user_id = %s</code>, and the user's facts are folded
+  into the cache key — so the same question from two users cannot return one cached answer. The
+  personalisation eval scores cross-user leakage on the prompt that was actually <em>sent</em>,
+  not on the database, because the failure that matters is the wrong person's text arriving in a
+  request. Result: <b>0 leaks across 15 measured turns.</b> A tenant column is the same shape of
+  change, one level up.
+</p>
+</div>
+</section>
+
+<!-- ============================================================ OPERATIONS -->
+<section class="section">
+<h1>6. Operating it</h1>
+
+<h2>What to watch</h2>
+<table>
+<thead><tr><th style="width:28%">Signal</th><th style="width:20%">Source</th><th>Why this one</th></tr></thead>
+<tbody>
+<tr><td>P95 end-to-end latency,<br>split by stage</td><td><code>timings_s</code> per query</td>
+    <td>Already recorded per stage (embed, dense, lexical, rerank, context, generation). Tells
+        you <em>which</em> stage slowed, not just that something did.</td></tr>
+<tr><td>Provider 429 rate</td><td><code>db.log</code> / app log</td>
+    <td>The first bottleneck. A rise here precedes every "the system is down" report.</td></tr>
+<tr><td>Celery queue depth<br>and task age</td><td>Redis db 1</td>
+    <td>Rising depth means ingestion is starving the sweep — facts stop being extracted.</td></tr>
+<tr><td>Cache hit rate</td><td><code>/health</code></td>
+    <td>A sudden fall usually means the index was rebuilt or a setting changed, not that users
+        changed.</td></tr>
+<tr><td>Abstention rate</td><td>Eval runs / sampled traffic</td>
+    <td><b>The quality canary.</b> A sharp rise means retrieval is failing to find answers that
+        exist — the system is still "working" and still honest, but no longer useful.</td></tr>
+<tr><td>Sweep outcome</td><td><code>celery.log</code></td>
+    <td><code>memory_sweep</code> returns counts (sessions, facts, summaries, pruned). Silence
+        here means personalisation has quietly stopped.</td></tr>
+</tbody>
+</table>
+
+<h2 class="break">Failure modes and what already happens</h2>
+<table>
+<thead><tr><th style="width:24%">If this fails</th><th style="width:26%">Effect</th><th>Behaviour</th></tr></thead>
+<tbody>
+<tr><td><b>Redis (cache)</b></td><td>Slower, not broken</td>
+    <td>Logs once, returns a miss. Deliberate: an optional dependency degrades, never fails a
+        request.</td></tr>
+<tr><td><b>Redis (broker)</b></td><td>No new ingestion</td>
+    <td>Queries unaffected. Append-only persistence means accepted jobs survive a restart.</td></tr>
+<tr><td><b>LLM provider</b></td><td>No answers; retrieval still works</td>
+    <td>429 and its <code>retry-after</code> pass through to the client unchanged.</td></tr>
+<tr><td><b>Postgres</b></td><td>Hard down</td>
+    <td>The one true single point of failure. Managed Postgres with multi-AZ failover is the
+        Stage 2 answer.</td></tr>
+<tr><td><b>Worker</b></td><td>Ingestion queues up; facts stop</td>
+    <td>Queries unaffected. <code>acks_late</code> returns in-flight jobs to the queue.</td></tr>
+<tr><td><b>beat</b></td><td>No sweep</td>
+    <td>Memory still works — the verbatim window bounds every prompt on its own. An unrun fold
+        costs compression; an unrun extraction costs personalisation. Neither costs
+        correctness.</td></tr>
+</tbody>
+</table>
+
+<div class="note">
+<span class="label">A healthcheck deliberately not added</span>
+<p>
+  The worker has no healthcheck. <code>celery inspect ping</code> is the correct question —
+  it proves broker reachability rather than mere process existence — but it imports the whole
+  pipeline on each invocation: <b>measured at 69 s</b> against a 15 s timeout, marking a healthy
+  worker unhealthy. The cheap alternative was worse: Redis retained <code>celeryev</code>
+  bindings from long-dead containers, so a key-existence check reports a dead worker as alive.
+  An unchecked service is more honest than a check that lies in either direction; liveness here
+  is the sweep landing in <code>celery.log</code>.
+</p>
+</div>
+</section>
+
+<!-- ============================================================ ROADMAP -->
+<section class="section">
+<h1>7. Order of work</h1>
+
+<table>
+<thead><tr><th style="width:8%">#</th><th style="width:30%">Change</th><th style="width:14%">Unlocks</th><th>Why in this position</th></tr></thead>
+<tbody>
+<tr><td><b>1</b></td><td>Authentication + per-document ACL</td><td>Any real data</td>
+    <td>Everything else is premature until the system can tell users apart. The ACL must be a
+        filter inside the retrieval query.</td></tr>
+<tr><td><b>2</b></td><td>Secrets manager</td><td>Any real deployment</td>
+    <td>Cheap, and removes credentials from <code>docker inspect</code>, logs and crash reports
+        in one change.</td></tr>
+<tr><td><b>3</b></td><td>Rate limiting + per-tenant budgets</td><td>Shared use</td>
+    <td>Without it, one client exhausts the provider quota for everyone. Already observed.</td></tr>
+<tr><td><b>4</b></td><td>Managed Postgres + PgBouncer</td><td>Stage 2</td>
+    <td>Removes the single point of failure and the connection ceiling together.</td></tr>
+<tr><td><b>5</b></td><td>Shared embedding/rerank service</td><td>Horizontal scale</td>
+    <td>Until this exists, every API replica carries hundreds of MB of model. This is what makes
+        replicas cheap.</td></tr>
+<tr><td><b>6</b></td><td>Separate ingest and sweep queues</td><td>Predictability</td>
+    <td>Stops a bulk import from starving personalisation.</td></tr>
+<tr><td><b>7</b></td><td>Load testing</td><td>Confidence</td>
+    <td>Deliberately last: the numbers in this document are quality measurements, not capacity
+        ones, and capacity testing before items 4 and 5 would only measure the wrong
+        architecture.</td></tr>
+</tbody>
+</table>
+
+<div class="key">
+<span class="label">In one paragraph</span>
+<p>
+  Today the system runs as six containers on one machine, verified from empty volumes through to
+  a grounded, cited answer. The path to Stage 2 is conventional — managed Postgres and Redis,
+  stateless API replicas behind a load balancer, workers scaled on queue depth, exactly one beat.
+  The two changes that are specific to <em>this</em> system are a shared embedding service, so
+  replicas stop carrying their own models, and a tenant filter inside the retrieval query rather
+  than after it. <b>Neither matters until authentication exists</b>, which is why it is first.
+</p>
+</div>
+
+<p class="footer-note">
+  All measurements in this document are from the project's own benchmarks and eval runs, recorded
+  in <code>LEARNINGS.md</code> and <code>evals/results/history.csv</code>. Commands and
+  configuration: <code>COMMANDS.md</code> §0.
+</p>
+</section>
+
+</body>
+</html>

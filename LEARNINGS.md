@@ -1717,6 +1717,46 @@ enough to compete with the work it watches is not a check.
   already has one place where X would go.
 
 
+### Session 37 — Three documents, and what a rendered page tells you that the source does not
+
+Wrote the three project documents as PDFs: a business overview for a non-technical reader, a
+technical design for engineers, and a deployment-and-scaling document for whoever has to run it.
+Source is plain HTML with one shared stylesheet and inline SVG, rendered by headless Chrome
+(`docs/src/build.py`). Chrome rather than a Python PDF library because the documents are mostly
+*diagrams*: inline SVG laid out with CSS grid and flexbox, and a browser is the only renderer
+that supports all of it while keeping text selectable and vectors sharp.
+
+**The lesson is about verification, and it is the same lesson as the evals.** Every real defect
+in these documents was invisible in the source and obvious in the render:
+
+- A stylesheet rule beat a presentation attribute: `svg text { fill: var(--ink) }` silently
+  overrode `fill="#fff"` on text inside a dark band, so two headings rendered as blank strips.
+  The HTML said `fill="#fff"` the whole time.
+- `marker-end` sits at the path's *end*, so three fan-out arrows pointed backwards. The paths
+  had to be redrawn hub → target, not target → hub.
+- An arrow drawn between two boxes cut straight through two others in between; the fix was to
+  route it through a lane of its own above the row.
+- `page-break-inside: avoid` on tables is right for short ones and wrong for long ones: a long
+  table pushed itself to the next page and left its heading stranded. Long tables now carry a
+  `.long` class that lets them split with the header repeated.
+- A callout ended up alone on an otherwise empty page, separated from the table it explained.
+
+None of these are visible in a diff, and all of them are visible in one screenshot. I rendered
+each page to PNG and looked at all 29. **A document you have not looked at is the same category
+of claim as a metric that reports 0 because it could not look** — the project's recurring trap,
+in a new costume.
+
+**One content decision worth recording.** The deployment document names three prerequisites
+(authentication, secrets management, rate limiting) *before* the scaling plan rather than after
+it, because scaling an insecure system only distributes the problem. It also states plainly that
+the file-based-secrets approach I prototyped and then reverted does not protect against a host
+compromise — root reads any file, and reads process memory regardless of where the secret came
+from. Writing down the limit of a mitigation is part of documenting it.
+
+- **Key takeaway (1 line):** a diagram is code with no test, so the render *is* the test — look
+  at every page.
+
+
 ## Final Summary
 - Technique with the biggest impact:
 - What didn't work and why:
