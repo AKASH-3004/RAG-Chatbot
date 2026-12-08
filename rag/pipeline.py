@@ -4,7 +4,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 
-from rag import cache, config, llm, memory
+from rag import cache, config, facts, llm, memory
 from rag.context import compress, dedup, expand_to_parents, merge_adjacent
 from rag.embedder import depends_on_history, embed_query, is_smalltalk
 from rag.logger import fmt_seconds, get_logger, log_query
@@ -200,7 +200,8 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
     log_trace=False keeps eval runs out of the query log.
     session_id turns on conversational memory: earlier turns are loaded, a follow-up is resolved
     against them, and this turn is recorded.
-    user_id is stored with the conversation for Phase 2's per-user facts; nothing reads it yet."""
+    user_id loads durable facts about that user into the prompt as context. It is independent of
+    session_id: a returning user is still personalised on the first turn of a new conversation."""
     settings = settings or RagSettings()
     timings = {}
 
@@ -225,9 +226,12 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
         return result
 
     conversation, search_query = _load_memory(question, settings, session_id, timings, user_id)
+    user_facts = _load_facts(settings, user_id, timings)
     # Keyed on the history as well: "and the Pro plan?" is the same string in every conversation
-    # that asks it, with a different correct answer in each.
-    digest = memory.history_digest(conversation) if conversation else None
+    # that asks it, with a different correct answer in each. The facts join the same digest rather
+    # than getting a key component of their own — both are per-user prompt state, and a second
+    # component would mean two places to remember when adding a third.
+    digest = _state_digest(conversation, user_facts)
     cache_key = cache.make_key(kind, question, settings, built_at, digest) if settings.use_cache else None
     if cache_key:
         hit = cache.get(cache_key)
@@ -277,7 +281,8 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
             # and the history is there anyway for anything the rewrite could not capture.
             result.messages = build_messages(search_query, chunks, settings.prompt_style,
                                              settings.system_prompt,
-                                             memory.as_messages(conversation) if conversation else None)
+                                             memory.as_messages(conversation) if conversation else None,
+                                             user_facts)
             t = time.perf_counter()
             result.answer, result.usage = llm.chat(result.messages, settings.model, settings.temperature,
                                                    settings.max_tokens)
@@ -345,6 +350,42 @@ def _load_memory(question: str, settings: RagSettings, session_id: str | None,
     if search_query != question:
         log.info("rewrote query | %r -> %r", question, search_query)
     return conversation, search_query
+
+
+def _load_facts(settings: RagSettings, user_id: str | None, timings: dict) -> list[str]:
+    """Durable facts about this user, for the prompt preamble. Empty list when there are none.
+
+    Keyed on `user_id` alone, deliberately not on the session: a returning user should be
+    personalised on the first turn of a new conversation, which is the only turn where there is no
+    session history to personalise from.
+
+    `facts.live` already degrades to `[]` when Postgres is down, so a missing preamble costs
+    personalisation and never the answer.
+    """
+    if not settings.memory or not settings.user_facts or not user_id:
+        return []
+    t = time.perf_counter()
+    found = [f.fact for f in facts.live(user_id)]
+    timings["facts_load_s"] = time.perf_counter() - t
+    return found
+
+
+def _state_digest(conversation: memory.Conversation | None, user_facts: list[str]) -> str | None:
+    """One fingerprint of everything per-user that reaches the prompt, for the cache key.
+
+    Facts belong in here for the same reason history does, and the failure is worse: without them
+    the *same* question from two users with different facts shares one cache entry, so whoever
+    asked first decides the other's answer — a cross-user leak through the cache rather than
+    through the prompt. None when there is neither, so a stateless query keeps sharing entries
+    exactly as before.
+    """
+    history = memory.history_digest(conversation) if conversation else None
+    if not user_facts:
+        return history
+    import hashlib
+
+    payload = json.dumps([history, sorted(user_facts)])
+    return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
 def _attach_memory(result: RagResult, conversation: memory.Conversation | None, search_query: str) -> None:

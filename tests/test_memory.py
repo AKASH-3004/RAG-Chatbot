@@ -496,6 +496,151 @@ class TestThroughThePipeline:
         assert recorded.cited == result.citations["cited"]
 
 
+@needs_pg
+class TestFactsThroughThePipeline:
+    """Facts reaching the prompt, and the two leaks that would make them a bug rather than a
+    feature: one user's facts in another's prompt, and one user's *answer* served to another
+    from the cache."""
+
+    @pytest.fixture
+    def settings(self):
+        from dataclasses import replace
+
+        from rag.settings import RagSettings
+        return replace(RagSettings(), memory=True, use_cache=False, verify_answers=False,
+                       sql_routing=False, smalltalk_routing=False)
+
+    @pytest.fixture
+    def stub_llm(self, monkeypatch):
+        sent = []
+
+        def fake_chat(messages, *_args, **_kwargs):
+            sent.append(messages)
+            return f"answer {len(sent)}", {"prompt_tokens": 1, "completion_tokens": 1}
+
+        monkeypatch.setattr("rag.pipeline.llm.chat", fake_chat)
+        monkeypatch.setattr("rag.memory.rewrite_question", lambda question, *a: question)
+        return sent
+
+    @pytest.fixture
+    def user_with_facts(self):
+        from rag import facts
+
+        uid = f"pipe-{uuid.uuid4().hex[:8]}"
+        facts.record(uid, [facts.Fact("prefers short answers", "preference")])
+        yield uid
+        facts.forget(uid)
+
+    def test_a_users_facts_reach_the_prompt(self, settings, stub_llm, session_id, user_with_facts):
+        from rag.pipeline import answer
+
+        answer("q?", settings, session_id=session_id, user_id=user_with_facts, log_trace=False)
+        preamble = [m["content"] for m in stub_llm[0] if m["role"] == "system"]
+        assert any("prefers short answers" in c for c in preamble)
+
+    def test_facts_arrive_on_the_first_turn_of_a_new_conversation(self, settings, stub_llm,
+                                                                  session_id, user_with_facts):
+        """The whole point of the user tier: the first turn is the one turn with no session
+        history to personalise from, so a returning user must be recognised there."""
+        from rag.pipeline import answer
+
+        answer("q?", settings, session_id=session_id, user_id=user_with_facts, log_trace=False)
+        assert [m["role"] for m in stub_llm[0]] == ["system", "system", "user"]
+
+    def test_no_user_id_keeps_the_stateless_prompt_shape(self, settings, stub_llm, session_id):
+        from rag.pipeline import answer
+
+        answer("q?", settings, session_id=session_id, log_trace=False)
+        assert [m["role"] for m in stub_llm[0]] == ["system", "user"]
+
+    def test_one_users_facts_never_reach_anothers_prompt(self, settings, stub_llm, session_id,
+                                                         user_with_facts):
+        """A privacy leak and a quality bug at once, which is why facts are scoped per user."""
+        from rag.pipeline import answer
+
+        answer("q?", settings, session_id=session_id, user_id="pipe-someone-else", log_trace=False)
+        assert all("prefers short answers" not in m["content"] for m in stub_llm[0])
+
+    def test_the_cache_does_not_serve_one_users_answer_to_another(self, settings, monkeypatch,
+                                                                  user_with_facts):
+        """The subtler leak: identical question text, different facts, so without the facts in
+        the cache key whoever asked first decides the other's answer."""
+        from dataclasses import replace
+
+        from rag.pipeline import answer
+
+        calls = []
+
+        def fake_chat(messages, *_a, **_k):
+            calls.append(messages)
+            return f"answer {len(calls)}", {"prompt_tokens": 1, "completion_tokens": 1}
+
+        monkeypatch.setattr("rag.pipeline.llm.chat", fake_chat)
+        monkeypatch.setattr("rag.memory.rewrite_question", lambda question, *a: question)
+        cached = replace(settings, use_cache=True)
+        question = f"what is the policy {uuid.uuid4().hex[:8]}?"
+
+        answer(question, cached, user_id=user_with_facts, log_trace=False)
+        answer(question, cached, user_id="pipe-no-facts", log_trace=False)
+        assert len(calls) == 2, "the second user was served the first user's cached answer"
+
+    def test_the_same_user_still_hits_the_cache(self, settings, monkeypatch, user_with_facts):
+        """The key must separate users without defeating caching for one of them."""
+        from dataclasses import replace
+
+        from rag.pipeline import answer
+
+        calls = []
+        monkeypatch.setattr("rag.pipeline.llm.chat",
+                            lambda m, *a, **k: (calls.append(m), ("a", {"prompt_tokens": 1,
+                                                                        "completion_tokens": 1}))[1])
+        monkeypatch.setattr("rag.memory.rewrite_question", lambda question, *a: question)
+        cached = replace(settings, use_cache=True)
+        question = f"what is the policy {uuid.uuid4().hex[:8]}?"
+
+        answer(question, cached, user_id=user_with_facts, log_trace=False)
+        answer(question, cached, user_id=user_with_facts, log_trace=False)
+        assert len(calls) == 1, "the same user with the same facts must reuse their own answer"
+
+    def test_the_switch_removes_facts_from_the_path(self, settings, stub_llm, session_id,
+                                                    user_with_facts):
+        from dataclasses import replace
+
+        from rag.pipeline import answer
+
+        off = replace(settings, user_facts=False)
+        result = answer("q?", off, session_id=session_id, user_id=user_with_facts, log_trace=False)
+        assert [m["role"] for m in stub_llm[0]] == ["system", "user"]
+        assert "facts_load_s" not in result.timings_s, "a disabled tier must not be queried"
+
+    def test_a_database_failure_costs_the_preamble_not_the_answer(self, settings, stub_llm,
+                                                                  monkeypatch, session_id):
+        """An optional tier degrades, never fails the request (CLAUDE.md). Broken at the
+        *connection*, so the real `facts.live` runs and its own try/except is what has to hold."""
+        monkeypatch.setattr("rag.facts._connect",
+                            lambda: (_ for _ in ()).throw(RuntimeError("db gone")))
+        result = answer_once(settings, session_id, "someone")
+        assert result.answer is not None
+        assert [m["role"] for m in stub_llm[0]] == ["system", "user"], "no preamble, no crash"
+
+    def test_smalltalk_still_skips_everything(self, settings, session_id, user_with_facts):
+        """Loading facts for a greeting would undo the cheapest route's whole purpose."""
+        from dataclasses import replace
+
+        from rag.pipeline import answer
+
+        result = answer("hello", replace(settings, smalltalk_routing=True),
+                        session_id=session_id, user_id=user_with_facts, log_trace=False)
+        assert result.route == "smalltalk"
+        assert "facts_load_s" not in result.timings_s
+
+
+def answer_once(settings, session_id: str, user_id: str):
+    from rag.pipeline import answer
+
+    return answer("q?", settings, session_id=session_id, user_id=user_id, log_trace=False)
+
+
 _REFUND_TOPIC = ("and the Pro plan?\n"
                  "Q: What is the refund window?\nA: 30 days from purchase.")
 

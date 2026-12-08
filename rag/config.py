@@ -90,6 +90,11 @@ MEMORY_MAX_FACTS = int(os.getenv("MEMORY_MAX_FACTS", "20"))
 # A fact is one short sentence about the user. The cap is a storage guard, not a style rule: an
 # extraction that returns a paragraph has summarised the conversation instead of stating a fact.
 MEMORY_FACT_MAX_CHARS = 200
+# The preamble's hard budget. MEMORY_MAX_FACTS * MEMORY_FACT_MAX_CHARS is 4000 chars (~1000
+# tokens), against a measured 344-504 tokens of actual passages per query — so the two caps
+# together still allow facts to outweigh the evidence 2-3x. This is the one that prevents it:
+# ~150 tokens, enough for a dozen ordinary one-line facts and never more than half the context.
+MEMORY_FACTS_MAX_CHARS = 600
 # At most this many facts are taken from one conversation. Extraction that returns more has started
 # transcribing the chat rather than distilling it, and the cap keeps one talkative session from
 # filling a user's whole budget (MEMORY_MAX_FACTS) in a single sweep.

@@ -67,9 +67,12 @@ class AskRequest(BaseModel):
         examples=["3f2a9c1d4e5b6a7c8d9e0f1a2b3c4d5e"])
     user_id: str | None = Field(
         None, min_length=1, max_length=_ID_MAX, pattern=_ID_PATTERN,
-        description="Who is asking. Stored with the conversation for Phase 2 per-user facts; "
-                    "nothing reads it yet. **There is no authentication**, so this is whatever "
-                    "the caller claims — do not treat it as an identity.",
+        description="Who is asking. Durable facts learned about this user in earlier "
+                    "conversations are added to the prompt as context — they shape how an answer "
+                    "is written, never what it says, and cannot be cited. Independent of "
+                    "`session_id`, so a returning user is personalised from their first turn. "
+                    "**There is no authentication**, so this is whatever the caller claims — do "
+                    "not treat it as an identity.",
         examples=["akash"])
 
 

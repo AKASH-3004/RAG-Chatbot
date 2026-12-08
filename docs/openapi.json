@@ -1139,7 +1139,7 @@
               }
             ],
             "title": "User Id",
-            "description": "Who is asking. Stored with the conversation for Phase 2 per-user facts; nothing reads it yet. **There is no authentication**, so this is whatever the caller claims \u2014 do not treat it as an identity.",
+            "description": "Who is asking. Durable facts learned about this user in earlier conversations are added to the prompt as context \u2014 they shape how an answer is written, never what it says, and cannot be cited. Independent of `session_id`, so a returning user is personalised from their first turn. **There is no authentication**, so this is whatever the caller claims \u2014 do not treat it as an identity.",
             "examples": [
               "akash"
             ]
@@ -2077,6 +2077,18 @@
             ],
             "title": "Rewrite Queries",
             "description": "Rewrite a follow-up into a standalone question before retrieval (only when it depends on the conversation)."
+          },
+          "user_facts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Facts",
+            "description": "Include durable facts about the user (needs a user id) as prompt context. They shape how an answer is written, never what it says: they are unnumbered and cannot be cited."
           },
           "use_cache": {
             "anyOf": [

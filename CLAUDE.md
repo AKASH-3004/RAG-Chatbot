@@ -102,7 +102,9 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
 - `rag/` — pipeline: `config`, `settings` (RagSettings: one declaration the API, CLI and UI
   generate themselves from), `llm` (provider-agnostic chat), `store` (vector-store backends),
   `cache` (shared Redis query cache), `loaders` (any format → Markdown), `chunking`, `embedder`,
-  `retrieval`, `reranker`, `context`, `prompts`,
+  `retrieval`, `reranker`, `context`, `prompts` (also the user-facts preamble — labelled,
+  unnumbered and character-bounded, because a citable fact would break the grounded prompt's own
+  rule 1 from the inside),
   `embedder` (also holds the nearest-set classifiers, which use no word list in any language —
   `is_smalltalk`, `depends_on_history`, `restates_topic`; all share `_anchor_vectors`),
   `ingest` (also scans documents for injected instructions — see `scan_for_injection`), `pipeline`,
@@ -110,7 +112,9 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   Postgres is the record, Redis the hot read; also the two worker-only halves, `extract_facts` and
   `fold_summary`, with the claiming queries they need — neither may be called from a request),
   `facts` (the semantic tier: durable facts per *user*, superseded via validity windows rather
-  than overwritten — facts are context for a prompt, never citable evidence),
+  than overwritten — facts are context for a prompt, never citable evidence; read back by
+  `pipeline._load_facts` and folded into the cache key, since the same question from two users
+  with different facts has two different answers),
   `logger` (structlog: one directory per day, `app`/`db`/`celery` files, PII redacted —
   see `redact`, `category`, `capture_library_logs`).
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),

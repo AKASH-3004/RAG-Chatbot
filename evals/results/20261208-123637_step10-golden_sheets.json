@@ -1,0 +1,696 @@
+{
+  "label": "step10-golden_sheets",
+  "mode": "retrieval_only",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "dynamic_k": true,
+    "dynamic_k_margin": 6.0,
+    "parallel_retrieval": true,
+    "selective_rerank": true,
+    "expand_parents": true,
+    "dedup": true,
+    "merge_adjacent": true,
+    "compress": false,
+    "compress_margin": 0.15,
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "prompt_style": "grounded",
+    "smalltalk_routing": true,
+    "sql_routing": true,
+    "verify_answers": true,
+    "memory": false,
+    "memory_window_turns": 6,
+    "rewrite_queries": true,
+    "user_facts": true,
+    "use_cache": false,
+    "semantic_cache": false,
+    "semantic_threshold": 0.93,
+    "system_prompt": null
+  },
+  "judge_model": null,
+  "index": {
+    "docs": 4,
+    "chunks": 74,
+    "meta": {
+      "docs": 4,
+      "chunks": 74,
+      "headers": true,
+      "built_at": "2026-12-04 16:58:34.851441+05:30",
+      "chunking": "structure",
+      "avg_tokens": 60,
+      "image_mode": "ocr",
+      "max_tokens": 400,
+      "embed_model": "intfloat/multilingual-e5-small",
+      "vector_store": "pgvector",
+      "chunks_over_512": 0,
+      "max_tokens_seen": 390
+    }
+  },
+  "golden": "evals/golden_sheets.jsonl",
+  "summary": {
+    "recall@5": 1.0,
+    "hit@1": 1.0,
+    "hit@3": 1.0,
+    "hit@5": 1.0,
+    "mrr": 1.0,
+    "avg_chunks_sent": 3.2941176470588234,
+    "avg_context_tokens": 504.3529411764706,
+    "p50_total_s": 1.147,
+    "p95_total_s": 2.09292,
+    "p95_generation_s": null,
+    "avg_prompt_tokens": null,
+    "avg_completion_tokens": null,
+    "questions_scored": 17,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "aggregation": {
+      "n": 10,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    },
+    "lookup": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "sheet_notes": {
+      "n": 3,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "unanswerable": {
+      "n": 1,
+      "recall": null,
+      "mrr": null,
+      "correctness": null,
+      "abstained": null
+    }
+  },
+  "rows": [
+    {
+      "id": "s01",
+      "type": "aggregation",
+      "question": "What is the total revenue across all orders in FY26?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::11",
+          "score": 3.7087
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::2",
+          "score": 3.6177
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::13",
+          "score": 3.4804
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::6",
+          "score": 3.4027
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::4",
+          "score": 3.3689
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0131,
+        "dense_s": 0.0016,
+        "lexical_s": 0.0019,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.4271,
+        "context_s": 0.0004,
+        "total_s": 1.4442
+      },
+      "usage": {},
+      "context_tokens": 585
+    },
+    {
+      "id": "s02",
+      "type": "aggregation",
+      "question": "What is the realised revenue, excluding returned and cancelled orders?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::29",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::14",
+          "score": 0.0323
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0164,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0191
+      },
+      "usage": {},
+      "context_tokens": 259
+    },
+    {
+      "id": "s03",
+      "type": "aggregation",
+      "question": "Which region generated the most revenue?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -4.4016
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::29",
+          "score": -5.9704
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::0",
+          "score": -6.2
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::7",
+          "score": -6.2052
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::17",
+          "score": -6.2898
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0118,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0002,
+        "rerank_s": 1.6123,
+        "context_s": 0.0004,
+        "total_s": 1.6276
+      },
+      "usage": {},
+      "context_tokens": 700
+    },
+    {
+      "id": "s04",
+      "type": "aggregation",
+      "question": "How many orders are in the FY26 order register?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::0",
+          "score": 5.8324
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::4",
+          "score": 2.7607
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::29",
+          "score": 2.6967
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::14",
+          "score": 2.5391
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::7",
+          "score": 2.5046
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0192,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0002,
+        "rerank_s": 1.6675,
+        "context_s": 0.0005,
+        "total_s": 1.6903
+      },
+      "usage": {},
+      "context_tokens": 814
+    },
+    {
+      "id": "s05",
+      "type": "aggregation",
+      "question": "How many units of the Wireless Mouse were sold in total?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::1+acmecart_sales_fy26.xlsx::2",
+          "score": 1.6289
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::11",
+          "score": 1.5638
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::18",
+          "score": 1.4728
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::0",
+          "score": -2.5819
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.02,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 2.101,
+        "context_s": 0.0006,
+        "total_s": 2.1246
+      },
+      "usage": {},
+      "context_tokens": 896
+    },
+    {
+      "id": "s06",
+      "type": "aggregation",
+      "question": "Which product category generated the highest revenue?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -4.2833
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::7+acmecart_sales_fy26.xlsx::8",
+          "score": -5.7195
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::0",
+          "score": -5.8451
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::16",
+          "score": -5.883
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0172,
+        "dense_s": 0.0016,
+        "lexical_s": 0.0019,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.6464,
+        "context_s": 0.0004,
+        "total_s": 1.6675
+      },
+      "usage": {},
+      "context_tokens": 646
+    },
+    {
+      "id": "s07",
+      "type": "aggregation",
+      "question": "How many orders were placed in March 2026?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::4",
+          "score": -3.2164
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::14",
+          "score": -3.3677
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::6",
+          "score": -3.4525
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::11",
+          "score": -3.5331
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::20",
+          "score": -3.5433
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0185,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.1251,
+        "context_s": 0.0004,
+        "total_s": 1.147
+      },
+      "usage": {},
+      "context_tokens": 588
+    },
+    {
+      "id": "s08",
+      "type": "aggregation",
+      "question": "Which orders are still pending?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::29",
+          "score": -2.8976
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::7",
+          "score": -4.0781
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::20",
+          "score": -4.1831
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::10",
+          "score": -4.2525
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -5.2688
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0164,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.807,
+        "context_s": 0.0004,
+        "total_s": 0.8267
+      },
+      "usage": {},
+      "context_tokens": 536
+    },
+    {
+      "id": "s09",
+      "type": "aggregation",
+      "question": "Which product has the highest margin between list price and cost?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::21+acmecart_sales_fy26.xlsx::22",
+          "score": -4.6483
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -6.1474
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6",
+          "score": -6.5268
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::26",
+          "score": -6.7307
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0199,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 2.0615,
+        "context_s": 0.0004,
+        "total_s": 2.085
+      },
+      "usage": {},
+      "context_tokens": 691
+    },
+    {
+      "id": "s10",
+      "type": "aggregation",
+      "question": "Which product has the lowest stock?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -4.9899
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::18+acmecart_sales_fy26.xlsx::19",
+          "score": -5.1456
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::8",
+          "score": -5.6009
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::14",
+          "score": -5.7297
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0156,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 2.0534,
+        "context_s": 0.0003,
+        "total_s": 2.0723
+      },
+      "usage": {},
+      "context_tokens": 450
+    },
+    {
+      "id": "s11",
+      "type": "lookup",
+      "question": "What is the list price of SKU-MN-34?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::24+acmecart_sales_fy26.xlsx::25",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::21",
+          "score": 0.0317
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0198,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0003,
+        "total_s": 0.0231
+      },
+      "usage": {},
+      "context_tokens": 532,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "s12",
+      "type": "lookup",
+      "question": "Which product has SKU-WC-4K and how much stock is there?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::28",
+          "score": 0.0328
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::21+acmecart_sales_fy26.xlsx::22",
+          "score": 0.0323
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0163,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0003,
+        "total_s": 0.0196
+      },
+      "usage": {},
+      "context_tokens": 533,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "s13",
+      "type": "lookup",
+      "question": "Which customer placed order ORD-2002 and for which product?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::8",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0162,
+        "dense_s": 0.001,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0188
+      },
+      "usage": {},
+      "context_tokens": 118,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "s14",
+      "type": "sheet_notes",
+      "question": "Should returned orders be included in revenue reporting?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::29",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0169,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0197
+      },
+      "usage": {},
+      "context_tokens": 139,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "s15",
+      "type": "sheet_notes",
+      "question": "Does revenue in the order register include GST?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::29",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0145,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0172
+      },
+      "usage": {},
+      "context_tokens": 139,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "s16",
+      "type": "sheet_notes",
+      "question": "Why does the North region have no data before January 2026?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::29",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0157,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0184
+      },
+      "usage": {},
+      "context_tokens": 139,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": []
+    },
+    {
+      "id": "s17",
+      "type": "unanswerable",
+      "question": "What is the profit margin on each order in the FY26 register?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::29",
+          "score": 1.5011
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::0",
+          "score": -0.203
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::18",
+          "score": -1.3362
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::20",
+          "score": -1.6511
+        },
+        {
+          "chunk_id": "acmecart_sales_fy26.xlsx::11",
+          "score": -1.7332
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0155,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.6315,
+        "context_s": 0.0005,
+        "total_s": 1.6502
+      },
+      "usage": {},
+      "context_tokens": 809
+    }
+  ]
+}

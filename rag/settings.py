@@ -86,6 +86,11 @@ class RagSettings:
                                  "Rewrite a follow-up into a standalone question before retrieval "
                                  "(only when it depends on the conversation).",
                                  group="Memory")
+    user_facts: bool = _opt(True,
+                            "Include durable facts about the user (needs a user id) as prompt "
+                            "context. They shape how an answer is written, never what it says: "
+                            "they are unnumbered and cannot be cited.",
+                            group="Memory")
     use_cache: bool = _opt(config.CACHE_ENABLED,
                            "Reuse a cached answer for an identical question and settings.",
                            group="Query")
