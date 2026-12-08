@@ -12,6 +12,7 @@ import sys
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict, fields, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -19,7 +20,7 @@ from celery.result import AsyncResult
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, HttpUrl, create_model, model_validator
 
-from rag import cache, config, http, memory
+from rag import cache, config, facts, http, memory
 from rag.embedder import embed_cache_info
 from rag.http import ErrorResponse, Meta
 from rag.ingest import IngestOptions, build_index, remove_documents
@@ -122,6 +123,26 @@ class TurnOut(BaseModel):
 class ConversationOut(BaseModel):
     session_id: str
     turns: list[TurnOut] = Field(..., description="Every stored turn, oldest first.")
+
+
+class FactOut(BaseModel):
+    """One durable fact, with the validity window that says whether it still holds."""
+    fact: str = Field(..., description="The statement, as it reaches a prompt.")
+    kind: str = Field(..., description="'preference', 'context' or 'correction'.")
+    live: bool = Field(..., description="Whether this fact is currently true and reaches prompts. "
+                                       "A superseded fact is kept, not deleted, so 'why did you "
+                                       "think that?' has an answer.")
+    valid_from: datetime | None = Field(..., description="When the fact was first recorded.")
+    valid_to: datetime | None = Field(..., description="When it was superseded; null while live.")
+    session_id: str | None = Field(..., description="The conversation it was learned from, or null "
+                                                   "if that conversation has since been deleted.")
+    turn_index: int | None = Field(..., description="Which turn of that conversation taught it.")
+
+
+class FactsOut(BaseModel):
+    user_id: str
+    facts: list[FactOut] = Field(..., description="Newest first, superseded ones included.")
+    live_count: int = Field(..., description="How many of them currently reach a prompt.")
 
 
 class ChunkingOptions(BaseModel):
@@ -328,6 +349,62 @@ def delete_conversation(session_id: str, request: Request):
     """
     deleted = memory.clear(_session_id_or_422(session_id))
     return http.success({"session_id": session_id, "deleted": deleted}, request)
+
+
+def _user_id_or_422(user_id: str) -> str:
+    """Reject a malformed id before it reaches a query, with the same rule as `AskRequest`.
+
+    `facts.valid_user_id` rather than the pattern again: one charset for both id kinds, declared
+    once in `rag/memory.py` and shared (see `facts.valid_user_id`).
+    """
+    if not facts.valid_user_id(user_id):
+        raise HTTPException(422, "user_id must be 1-128 characters of letters, digits, '-' or '_'.")
+    return user_id
+
+
+@app.get("/users/{user_id}/facts", response_model=Envelope[FactsOut],
+         tags=["Users"], summary="What the system has concluded about a user")
+def get_user_facts(user_id: str, request: Request):
+    """Every fact stored about this user, newest first — superseded ones included.
+
+    **This is the answer to "what do you know about me?", so it shows more than a prompt sees.**
+    `/ask` is given only live facts, capped at `MEMORY_MAX_FACTS`; this returns the superseded ones
+    too, with the window that closed them, because a fact that *stopped* being true is still
+    something held about the user.
+
+    An unknown user is an empty list and a **200**, not a 404: a user with no facts yet and a user
+    who has never been seen are the same state here, and there is no account to be absent.
+
+    Facts are learned by a background sweep after a conversation goes quiet, so a fact from the
+    conversation happening right now will not be here yet.
+    """
+    stored = facts.all_of(_user_id_or_422(user_id))
+    return http.success(FactsOut(
+        user_id=user_id,
+        facts=[FactOut(fact=f.fact, kind=f.kind, live=f.valid_to is None, valid_from=f.valid_from,
+                       valid_to=f.valid_to, session_id=f.session_id, turn_index=f.turn_index)
+               for f in stored],
+        live_count=sum(1 for f in stored if f.valid_to is None),
+    ), request)
+
+
+@app.delete("/users/{user_id}/facts", tags=["Users"], summary="Erase every fact about a user")
+def delete_user_facts(user_id: str, request: Request):
+    """Erase everything the system has concluded about this user. A real delete, not a supersede.
+
+    **This exists for privacy, not convenience,** and it is the one place that does not keep
+    history: superseding is for a fact that stopped being true, while this is for a fact that must
+    stop existing. Nothing is left to audit afterwards, deliberately.
+
+    Conversations are **not** touched — their turns are what facts were read from, and deleting
+    them is `DELETE /conversations/{session_id}`. A fact can therefore be re-learned from a
+    conversation that is still stored, the next time the sweep sees it: erase both to erase both.
+
+    Idempotent: a user with nothing stored is a 200 with `deleted: 0`, so a retried delete does
+    not fail.
+    """
+    removed = facts.forget(_user_id_or_422(user_id))
+    return http.success({"user_id": user_id, "deleted": removed}, request)
 
 
 @app.get("/index", tags=["Index"], summary="Current index stats")

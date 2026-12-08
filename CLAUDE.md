@@ -114,7 +114,8 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   `facts` (the semantic tier: durable facts per *user*, superseded via validity windows rather
   than overwritten — facts are context for a prompt, never citable evidence; read back by
   `pipeline._load_facts` and folded into the cache key, since the same question from two users
-  with different facts has two different answers),
+  with different facts has two different answers; `all_of`/`forget` serve the privacy endpoints,
+  which show superseded facts a prompt never sees),
   `logger` (structlog: one directory per day, `app`/`db`/`celery` files, PII redacted —
   see `redact`, `category`, `capture_library_logs`).
 - `rag/sheets/` — spreadsheets: `etl` (workbook → clean DataFrames), `store` (→ Postgres),

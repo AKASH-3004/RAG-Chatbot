@@ -332,6 +332,168 @@
         }
       }
     },
+    "/users/{user_id}/facts": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "What the system has concluded about a user",
+        "description": "Every fact stored about this user, newest first \u2014 superseded ones included.\n\n**This is the answer to \"what do you know about me?\", so it shows more than a prompt sees.**\n`/ask` is given only live facts, capped at `MEMORY_MAX_FACTS`; this returns the superseded ones\ntoo, with the window that closed them, because a fact that *stopped* being true is still\nsomething held about the user.\n\nAn unknown user is an empty list and a **200**, not a 404: a user with no facts yet and a user\nwho has never been seen are the same state here, and there is no account to be absent.\n\nFacts are learned by a background sweep after a conversation goes quiet, so a fact from the\nconversation happening right now will not be here yet.",
+        "operationId": "get_user_facts_users__user_id__facts_get",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_FactsOut_"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Erase every fact about a user",
+        "description": "Erase everything the system has concluded about this user. A real delete, not a supersede.\n\n**This exists for privacy, not convenience,** and it is the one place that does not keep\nhistory: superseding is for a fact that stopped being true, while this is for a fact that must\nstop existing. Nothing is left to audit afterwards, deliberately.\n\nConversations are **not** touched \u2014 their turns are what facts were read from, and deleting\nthem is `DELETE /conversations/{session_id}`. A fact can therefore be re-learned from a\nconversation that is still stored, the next time the sweep sees it: erase both to erase both.\n\nIdempotent: a user with nothing stored is a 200 with `deleted: 0`, so a retried delete does\nnot fail.",
+        "operationId": "delete_user_facts_users__user_id__facts_delete",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid setting or unsupported value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body failed validation; `errors` lists each field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The LLM provider rate-limited this request; see `retry-after`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure; quote `request_id` when reporting it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (vector store, LLM provider) is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/index": {
       "get": {
         "tags": [
@@ -1408,6 +1570,28 @@
         ],
         "title": "Envelope[ConversationOut]"
       },
+      "Envelope_FactsOut_": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Always true here; failures set it to false.",
+            "default": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/FactsOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[FactsOut]"
+      },
       "Envelope_JobAccepted_": {
         "properties": {
           "ok": {
@@ -1527,6 +1711,115 @@
         ],
         "title": "ErrorResponse",
         "description": "The body of every failed request."
+      },
+      "FactOut": {
+        "properties": {
+          "fact": {
+            "type": "string",
+            "title": "Fact",
+            "description": "The statement, as it reaches a prompt."
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "'preference', 'context' or 'correction'."
+          },
+          "live": {
+            "type": "boolean",
+            "title": "Live",
+            "description": "Whether this fact is currently true and reaches prompts. A superseded fact is kept, not deleted, so 'why did you think that?' has an answer."
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From",
+            "description": "When the fact was first recorded."
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To",
+            "description": "When it was superseded; null while live."
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "The conversation it was learned from, or null if that conversation has since been deleted."
+          },
+          "turn_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Index",
+            "description": "Which turn of that conversation taught it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "fact",
+          "kind",
+          "live",
+          "valid_from",
+          "valid_to",
+          "session_id",
+          "turn_index"
+        ],
+        "title": "FactOut",
+        "description": "One durable fact, with the validity window that says whether it still holds."
+      },
+      "FactsOut": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/FactOut"
+            },
+            "type": "array",
+            "title": "Facts",
+            "description": "Newest first, superseded ones included."
+          },
+          "live_count": {
+            "type": "integer",
+            "title": "Live Count",
+            "description": "How many of them currently reach a prompt."
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "facts",
+          "live_count"
+        ],
+        "title": "FactsOut"
       },
       "IngestRequest": {
         "properties": {

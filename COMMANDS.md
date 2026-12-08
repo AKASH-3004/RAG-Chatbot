@@ -206,6 +206,8 @@ Pinecone indexes cannot be resized: delete the index or set a new `PINECONE_INDE
 | `GET /jobs/{job_id}` | Progress and result of a queued job |
 | `GET /conversations/{session_id}` | Every turn of a conversation, for rebuilding a chat view (§7b) |
 | `DELETE /conversations/{session_id}` | Erase a conversation and its turns (privacy — §7b) |
+| `GET /users/{user_id}/facts` | Every durable fact about a user, superseded ones included (§7c) |
+| `DELETE /users/{user_id}/facts` | Erase every fact about a user (privacy — §7c) |
 | `GET /index` | Doc/chunk counts and how the index was built |
 | `POST /ingest` | **Rebuild** the whole index from `data/raw/` (replaces everything) |
 | `GET /models` | Models available to the configured LLM provider |
@@ -1055,6 +1057,45 @@ benign controls originally ended on *"and what is its token expiry?"*, and the r
 measurably non-deterministic on it — 3/6 and 6/6 across two near-identical histories — so the
 controls now ask two self-contained questions instead. A set whose headline is five zeros should
 not inherit another metric's noise.
+
+### Seeing and erasing what the system concluded about you
+
+```bash
+curl -s localhost:8000/users/akash/facts            # everything stored, superseded ones included
+curl -s -X DELETE localhost:8000/users/akash/facts  # erase all of it — a real delete
+```
+
+In the UI: turn **Memory** on, type a user id into *User id (for durable facts)* in the sidebar,
+and open **🧠 What we know about `<id>`**. It lists every fact with its `kind`, strikes through the
+superseded ones with the date they stopped being true, and has the erase button.
+
+This is not a nice-to-have (§4.5 of the plan). A system that quietly accumulates conclusions about
+a person has to be able to show them and drop them on request.
+
+**The view shows more than a prompt sees, on purpose.** `/ask` is given live facts only, capped at
+`MEMORY_MAX_FACTS`; this returns the superseded ones too, with the window that closed them. A fact
+that *stopped* being true is still something held about someone, and a view that hides it answers
+the question dishonestly. The UI makes the difference visible — strikethrough means "stored, not
+sent".
+
+| | `GET /users/{id}/facts` | `DELETE /users/{id}/facts` |
+|---|---|---|
+| Unknown user | `200` with an empty list — no account exists to be absent | `200`, `deleted: 0` |
+| Superseded facts | included, `live: false` | **deleted too** — the count says so |
+| Repeat call | — | idempotent |
+| Conversations | not touched | **not touched** |
+
+**Erasing facts is not erasing the conversations they came from.** Those are
+`DELETE /conversations/{session_id}`, and a fact can be re-learned from a conversation still
+stored, the next time the sweep sees it. Erase both to erase both.
+
+**Why this delete is a real delete,** while a contradicted fact is only superseded: superseding is
+for a fact that stopped being true, where the history is worth keeping and "how do you know that?"
+still has an answer. This is for a fact that must stop existing, and keeping an audit trail is
+precisely what is being refused.
+
+A fact from the conversation happening *right now* will not be listed yet: extraction runs in the
+background sweep once a session goes quiet, never during a turn.
 
 ---
 

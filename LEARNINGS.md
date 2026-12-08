@@ -1510,6 +1510,75 @@ three more words.
   can ever report anything else.
 
 
+### Session 34 — The endpoint whose whole job is to show more than the prompt gets
+
+Step 12 closes Phase 2: `GET` and `DELETE /users/{user_id}/facts`, plus the sidebar view. §4.5 of
+the plan calls it "not a nice-to-have", and that framing is right — a system that quietly
+accumulates conclusions about a person has to be able to show them and drop them.
+
+**Almost no new code, because step 8 had already written it.** `facts.all_of` and `facts.forget`
+exist and were built for exactly this view. What was worth getting right was the *contract*, and
+there the interesting decisions are all about where this endpoint deliberately differs from its
+neighbours:
+
+| | Conversations | Facts |
+|---|---|---|
+| Unknown id | **404** | **200, empty** |
+| What a read returns | the stored turns | **more than a prompt sees** |
+| What a delete removes | the record | the record, **superseded rows included** |
+
+**The 404/200 split is not an inconsistency.** Asking *for* a conversation that is not there has
+no sensible empty answer, so it 404s. But a user with no facts yet and a user never seen are the
+same state, and there is no account to be absent — the honest answer to "what do you know about
+me?" when the answer is "nothing" is an empty list, not an error.
+
+**The read deliberately shows what the prompt never gets.** `/ask` is given `facts.live`, capped
+at `MEMORY_MAX_FACTS`. This endpoint uses `all_of`, so superseded facts come back with the window
+that closed them. A fact that *stopped* being true is still something stored about someone; a view
+that returned only the live ones would answer the privacy question dishonestly. The UI makes the
+distinction visible rather than explaining it — superseded facts are struck through, which reads
+as "stored, not sent". Verified through the real UI: the two live facts appeared in the prompt's
+preamble and the struck-through one did not.
+
+**The one case where `live` would have been the plausible choice is exactly the wrong one.** I
+pinned it with a test that fails the call if `facts.live` is touched at all, because the two
+functions differ by one word and the bug would be invisible in review.
+
+**Why this delete erases and the other one supersedes.** Facts normally keep a validity window —
+history is worth having, and "how do you know that?" keeps an answer. This endpoint refuses that:
+an erasure request is precisely a request *not* to keep the audit trail. So superseded rows go too,
+and the response returns the **count**, not a boolean. "Forgotten" alone cannot be told apart from
+"there was nothing there", and those are different answers to the question being asked.
+
+**What it does not delete, and this needed saying in both docstrings:** the conversations the facts
+came from. Those are `DELETE /conversations/{id}`, and the sweep can re-learn a fact from a
+conversation still stored. Erasing one is not erasing the other — a user who wants both must ask
+for both.
+
+**`all_of` raises where `live` degrades,** which made this the one endpoint that had to shape the
+failure itself. `live` returning `[]` on a dead database is correct: a missing preamble costs
+personalisation, a failed request costs the answer. Here `[]` would be a *false answer* to "what
+do you know about me?". So it raises, falls through to `http.install`'s unexpected handler, and I
+verified what reaches the client: generic 500, request id, and no hostname, port, credential or
+traceback — asserted with a fake error containing all four.
+
+**The UI change that was not in the plan's wording.** The Streamlit app had no `user_id` field at
+all; it only ever passed `session_id`. Adding the view without it would have shown facts for a
+user nobody could ask as. It sits with `session_id` in state rather than in `DEFAULTS`, so "Reset
+to defaults" cannot wipe an identity, and it is deliberately *not* minted like a session id —
+auto-generating one would scatter a tester's facts across a new user per browser tab.
+
+- **13 new tests** (in `tests/test_api_conversations.py`, which already owns the memory-endpoint
+  contract — no new file for one more endpoint pair). Four verified to fail on broken code first:
+  `live` swapped for `all_of`, the id validation dropped, `live_count` counting everything, and the
+  delete returning a boolean instead of a count.
+- **Driven through the real UI**, not just asserted: memory off → field disabled; a user with one
+  superseded fact → "(2 live)" of 3 shown, strikethrough rendering; a real query → both live facts
+  in the preamble and the superseded one absent; erase → "Forgot 3 fact(s)" and "(0 live)".
+- **Key takeaway (1 line):** a privacy endpoint is not a read of the same data the product uses —
+  it has to show what the product *kept*, including what it has stopped acting on.
+
+
 ## Final Summary
 - Technique with the biggest impact:
 - What didn't work and why:

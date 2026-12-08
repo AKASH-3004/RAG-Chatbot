@@ -7,12 +7,19 @@ conversation, and two ids that reach a database need rejecting at the edge.
 The pipeline is stubbed. These are tests of the API's behaviour — validation, status codes, the
 envelope, what gets passed to `answer()` — not of retrieval, which the golden sets measure.
 """
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
-from rag import memory
+from rag import facts, memory
+from rag.facts import Fact
 from rag.pipeline import RagResult
 from rag.settings import RagSettings
+
+# Two fixed times so a validity window is readable in an assertion rather than computed
+_T0 = datetime(2026, 1, 1, tzinfo=UTC)
+_T1 = datetime(2026, 6, 1, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -169,3 +176,90 @@ class TestEnvelope:
         body = response.json()
         assert body["ok"] is False and body["error"]["type"] == "not_found"
         assert body["error"]["request_id"] == response.headers["X-Request-Id"]
+
+
+class TestGetUserFacts:
+    """The "what do you know about me?" endpoint. What it must show is wider than what a prompt
+    gets, so the tests are about the *difference* between the two."""
+
+    def test_superseded_facts_are_shown_with_their_window(self, client, monkeypatch):
+        """A fact that stopped being true is still stored about someone. A view that returned only
+        the live ones would answer the privacy question dishonestly."""
+        monkeypatch.setattr(facts, "all_of", lambda _u, **k: [
+            Fact("works in Pune", "context", valid_from=_T1),
+            Fact("works in Delhi", "context", valid_from=_T0, valid_to=_T1),
+        ])
+        data = client.get("/users/akash/facts").json()["data"]
+        assert [f["live"] for f in data["facts"]] == [True, False]
+        assert data["facts"][1]["valid_to"] is not None
+        assert data["live_count"] == 1
+
+    def test_all_of_is_used_not_live(self, client, monkeypatch):
+        """The distinction is the endpoint: `live` is capped at MEMORY_MAX_FACTS and feeds prompts,
+        `all_of` answers the question being asked here."""
+        monkeypatch.setattr(facts, "live",
+                            lambda *a, **k: pytest.fail("this view must not use the prompt's list"))
+        monkeypatch.setattr(facts, "all_of", lambda _u, **k: [])
+        assert client.get("/users/akash/facts").status_code == 200
+
+    def test_provenance_survives_a_deleted_conversation(self, client, monkeypatch):
+        """The FK is ON DELETE SET NULL, so a fact outlives its source. Null must serialise rather
+        than break the response model."""
+        monkeypatch.setattr(facts, "all_of",
+                            lambda _u, **k: [Fact("prefers short answers", "preference")])
+        fact = client.get("/users/akash/facts").json()["data"]["facts"][0]
+        assert fact["session_id"] is None and fact["turn_index"] is None
+
+    def test_an_unknown_user_is_an_empty_200(self, client, monkeypatch):
+        """Unlike a conversation, which 404s: a user with no facts yet and a user never seen are
+        the same state, and there is no account to be absent."""
+        monkeypatch.setattr(facts, "all_of", lambda _u, **k: [])
+        body = client.get("/users/nobody/facts")
+        assert body.status_code == 200
+        assert body.json()["data"] == {"user_id": "nobody", "facts": [], "live_count": 0}
+
+    def test_a_malformed_id_is_422_and_never_reaches_a_query(self, client, monkeypatch):
+        monkeypatch.setattr(facts, "all_of",
+                            lambda _u, **k: pytest.fail("a malformed id must not reach a query"))
+        assert client.get("/users/bad%20id/facts").status_code == 422
+        assert client.get(f"/users/{'a' * 129}/facts").status_code == 422
+
+    def test_a_database_failure_leaks_nothing(self, client, monkeypatch):
+        """`all_of` raises rather than degrading (an empty list would be a false answer to "what do
+        you know about me?"), so this endpoint is the one that has to shape the failure."""
+        def boom(*a, **k):
+            raise RuntimeError('connection to server at "10.0.0.9", port 5432 failed: '
+                               'password authentication failed for user "rag"')
+
+        monkeypatch.setattr(facts, "all_of", boom)
+        response = client.get("/users/akash/facts")
+        assert response.status_code == 500
+        for internal in ("10.0.0.9", "5432", "password", "Traceback"):
+            assert internal not in response.text
+        assert response.json()["error"]["request_id"]
+
+
+class TestDeleteUserFacts:
+    def test_the_count_comes_back_so_erasure_is_visible(self, client, monkeypatch):
+        """"Forgotten" alone cannot be told apart from "there was nothing there"."""
+        monkeypatch.setattr(facts, "forget", lambda _u: 3)
+        body = client.delete("/users/akash/facts").json()
+        assert body["data"] == {"user_id": "akash", "deleted": 3}
+
+    def test_deleting_twice_is_not_an_error(self, client, monkeypatch):
+        monkeypatch.setattr(facts, "forget", lambda _u: 0)
+        response = client.delete("/users/akash/facts")
+        assert response.status_code == 200
+        assert response.json()["data"]["deleted"] == 0
+
+    def test_a_malformed_id_is_422(self, client, monkeypatch):
+        monkeypatch.setattr(facts, "forget",
+                            lambda _u: pytest.fail("a malformed id must not reach a query"))
+        assert client.delete("/users/bad%20id/facts").status_code == 422
+
+    def test_conversations_are_not_touched(self, client, monkeypatch):
+        """Erasing facts is not erasing the turns they came from — those are a separate endpoint,
+        and a fact can be re-learned from a conversation still stored."""
+        monkeypatch.setattr(facts, "forget", lambda _u: 2)
+        monkeypatch.setattr(memory, "clear", lambda _s: pytest.fail("must not delete a conversation"))
+        assert client.delete("/users/akash/facts").status_code == 200

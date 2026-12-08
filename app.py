@@ -5,7 +5,7 @@ no pipeline code or config.py changes needed to experiment.
 """
 import streamlit as st
 
-from rag import config, memory, reranker
+from rag import config, facts, memory, reranker
 from rag.chunking import STRATEGIES as CHUNK_STRATEGIES
 from rag.embedder import embed_cache_info
 from rag.ingest import IngestOptions, build_index
@@ -45,6 +45,10 @@ for key, value in DEFAULTS.items():
 # is where the transcript and its session id live between runs.
 st.session_state.setdefault("chat", [])
 st.session_state.setdefault("session_id", None)
+# Who is asking. Unlike the session id this is *not* minted: facts are keyed on it, so an id of our
+# own would scatter one tester's facts across a new user per tab. Empty means no user, which is a
+# real state worth being able to test — the pipeline then sends no facts preamble at all.
+st.session_state.setdefault("user_id", "")
 
 
 def render_setting(field, **overrides) -> None:
@@ -108,6 +112,68 @@ def new_conversation():
     st.session_state.last = None
 
 
+def forget_user(user_id: str):
+    """Erase every fact about a user, and say how many went.
+
+    The count is the whole point of the message: "forgotten" alone cannot be told apart from
+    "there was nothing there", and those are different answers to "what do you know about me?".
+    """
+    st.session_state.forget_msg = f"Forgot {facts.forget(user_id)} fact(s) about `{user_id}`."
+
+
+def render_user_facts() -> None:
+    """The "what do you know about me?" view: who is asking, and every fact held about them.
+
+    In the sidebar beside the memory knobs rather than in the chat, because it is about the user
+    across conversations — the chat view belongs to one session, these facts outlive all of them.
+
+    Shows superseded facts too, which the prompt never sees. A fact that stopped being true is
+    still something stored about someone, so a view that hides it answers the privacy question
+    dishonestly.
+    """
+    disabled = not st.session_state.memory
+    st.text_input("User id (for durable facts)", key="user_id", disabled=disabled,
+                  placeholder="e.g. akash — leave empty for an anonymous turn",
+                  help="Facts learned about this user in earlier conversations are added to the "
+                       "prompt as context. Independent of the conversation id: a returning user "
+                       "is personalised from their first turn.")
+    user_id = st.session_state.user_id.strip()
+    if disabled or not user_id:
+        return
+    if not facts.valid_user_id(user_id):
+        st.warning("A user id may only contain letters, digits, '-' and '_'.")
+        return
+
+    try:
+        stored = facts.all_of(user_id)
+    except Exception as e:
+        # The view degrades to a message rather than taking the sidebar down with it: the knobs
+        # above it still have to work when Postgres does not.
+        st.caption(f"Facts unavailable — {type(e).__name__}. Is Postgres running?")
+        return
+
+    live = [f for f in stored if f.valid_to is None]
+    with st.expander(f"🧠 What we know about `{user_id}` ({len(live)} live)"):
+        if not stored:
+            st.caption("Nothing yet. Facts are extracted by the background sweep once a "
+                       "conversation has gone quiet, not during a turn.")
+        for fact in stored:
+            if fact.valid_to is None:
+                st.markdown(f"- **{fact.kind}** · {fact.fact}")
+            else:
+                # Struck through, not dropped: it is still stored, and it explains an older answer
+                st.markdown(f"- ~~{fact.fact}~~ <br/>&nbsp;&nbsp;*superseded "
+                            f"{fact.valid_to:%Y-%m-%d %H:%M}*", unsafe_allow_html=True)
+        if len(live) > config.MEMORY_MAX_FACTS:
+            st.caption(f"Only the newest {config.MEMORY_MAX_FACTS} live facts reach a prompt.")
+        st.button("🗑 Forget everything about this user", width="stretch",
+                  on_click=forget_user, args=(user_id,),
+                  help="A real delete, not a supersede — nothing is left to audit. Conversations "
+                       "are untouched, so the sweep can re-learn a fact from one still stored.")
+    if msg := st.session_state.pop("forget_msg", None):
+        st.success(msg)
+
+
 def reset_defaults():
     for key, value in DEFAULTS.items():
         st.session_state[key] = value
@@ -168,6 +234,8 @@ with st.sidebar:
             render_setting(f, **extras.get(f.name, {}))
         if group == "Retrieval" and not no_reranker:
             warm_up_reranker(st.session_state.reranker)
+        if group == "Memory":
+            render_user_facts()
 
     st.subheader("Index")
     stats = index_stats()
@@ -227,8 +295,10 @@ with tab_ask:
     if chatting:
         session = chat_session()
         c1, c2 = st.columns([4, 1])
+        who = st.session_state.user_id.strip()
         c1.caption(f"Conversation `{session}` · {len(st.session_state.chat)} turn(s) so far. "
-                   f"Follow-ups are resolved against the turns above.")
+                   f"Follow-ups are resolved against the turns above."
+                   + (f" Asking as `{who}`." if who else ""))
         c2.button("🗑 New conversation", on_click=new_conversation, width="stretch")
         for turn in st.session_state.chat:
             with st.chat_message("user"):
@@ -251,7 +321,9 @@ with tab_ask:
             with st.spinner("Thinking..."):
                 st.session_state.last = answer(question.strip(), settings,
                                                generate_answer=st.session_state.mode == "Full RAG",
-                                               session_id=session)
+                                               session_id=session,
+                                               # Empty means anonymous, so pass None rather than ""
+                                               user_id=st.session_state.user_id.strip() or None)
             if chatting:
                 result = st.session_state.last
                 # The server may hand back a different id: an idle session is rolled over
