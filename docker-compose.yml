@@ -119,14 +119,15 @@ services:
     # --concurrency=2 rather than one-per-core: each worker loads its own copy of the embedder and
     # reranker (warm_worker in rag/tasks.py), so concurrency costs RAM, not just CPU.
     command: celery -A rag.tasks worker --loglevel=info --concurrency=2
-    healthcheck:
-      # Asks the worker itself over the broker, rather than checking that a process exists: a
-      # worker whose connection to Redis has died is still a running process and still useless.
-      test: ["CMD-SHELL", "celery -A rag.tasks inspect ping -d celery@$$HOSTNAME --timeout 10 || exit 1"]
-      interval: 30s
-      timeout: 15s
-      retries: 3
-      start_period: 180s
+    # No healthcheck, deliberately. `celery inspect ping` is the correct question to ask — it
+    # proves the worker is reachable over the broker, not merely that a process exists — but it
+    # imports rag.tasks on every invocation, which pulls in the whole pipeline: measured at 69 s
+    # on a loaded machine. A check that expensive competes with the work it is watching, and a
+    # 15 s timeout marked a demonstrably healthy worker unhealthy. The cheap alternatives are
+    # worse than nothing: Redis still held `celeryev` bindings from containers that were long
+    # gone, so a key-existence check reports a dead worker as alive. An unchecked worker is more
+    # honest than a check that lies in either direction. Liveness here is the beat sweep landing
+    # in celery.log.
     restart: unless-stopped
 
   # Separate from the worker on purpose. beat is a *scheduler*: it only dispatches, and two of

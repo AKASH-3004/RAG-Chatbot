@@ -1648,6 +1648,75 @@ installed into the image — a production API container should not carry a test 
   stream it actually writes to.
 
 
+### Session 36 — Two tools measured against this project: one yes, one no
+
+The brief was "research LiteLLM and uv, and implement them if they are useful for our system".
+The useful part was treating "if" as a real question and measuring both against this codebase
+rather than against their reputations. They came out opposite ways.
+
+**`uv`: adopted, on numbers.**
+
+| | pip | uv |
+|---|---|---|
+| requirements.txt + CPU torch, cold | 171 s | 75 s |
+| same, warm cache | — | 0 s |
+| `docker build --no-cache` | 360 s | 265 s (−26%) |
+| image | 3.49 GB | 2.99 GB (−500 MB) |
+
+What made this an easy yes was not the speed but the **equivalence check**: a package-by-package
+diff of the two environments differed by exactly one line, `pip` itself. Same torch build, same
+113 other packages, and 816 passed / 16 skipped inside the uv-built image — identical to the
+host. A 26% faster build would not be worth a subtly different environment; an identical
+environment makes it free.
+
+Two things that bite, both discovered by hitting them: `VIRTUAL_ENV` must be set because uv is
+not installed *into* the venv, and **a uv venv contains no pip at all**, which broke the
+container test command I had written one commit earlier. Fixed by copying `uv` into the runtime
+stage too (+60 MB, still 500 MB under the pip image).
+
+**LiteLLM: rejected, also on numbers.**
+
+| | openai SDK (today) | litellm |
+|---|---|---|
+| installed | 61 MB | 405 MB |
+| packages | 17 | 63 (incl. boto3, huggingface-hub) |
+| import | 0.5 s, stable | 3.3–8.1 s, variable |
+
+The import time is the real objection. The variance is a **network call to GitHub at import
+time** for a model price map, and this stack starts six services that would each pay it; one of
+three import runs also core-dumped on exit. Against that, LiteLLM's core value is many providers
+with *different* APIs — and this project's three are all OpenAI-compatible, which is why
+`rag/llm.py` covers them in 55 lines with a `base_url` swap. Its other selling points, retry with
+backoff and cost tracking, are already here (`evals/run.py` honours `retry-after`; `usage` is
+returned per query).
+
+So: 344 MB and a six-service startup penalty, to replace 55 working lines and duplicate two
+existing features. The decision is documented with the condition that would reverse it — a
+provider that is not OpenAI-shaped, such as Anthropic or Bedrock.
+
+**What made the evaluation cheap is itself the lesson.** Every LLM call in the codebase goes
+through `rag.llm`; nothing imports `openai` directly. CLAUDE.md's "one implementation per
+concern" meant swapping the backend was a one-file change, so "no" was a *decision* rather than
+a constraint. The rule paid for itself at the moment it was tested.
+
+**A healthcheck I removed rather than fixed.** The worker went unhealthy on the uv image, and the
+investigation found my own check was the problem: `celery inspect ping` imports `rag.tasks`,
+which pulls in the whole pipeline — measured at **69 s** on a loaded machine against my 15 s
+timeout. It had passed earlier only because the machine was quieter. The cheap alternative was
+worse: Redis still held `celeryev` bindings from containers long gone, so a key-existence check
+reports a dead worker as alive. I removed the healthcheck and wrote down why. **An unchecked
+service is more honest than a check that lies in either direction** — and a check expensive
+enough to compete with the work it watches is not a check.
+
+- **Also found:** `pytest` and `ruff` were installed on the host and declared in no file (fixed
+  last session with `requirements-dev.txt`); this session verified it installs on both host and
+  container.
+- **Housekeeping, worth admitting:** the benchmarking filled the disk (five scratch venvs, three
+  extra images, 13.6 GB of build cache). Cleaned up; nothing of the user's was touched.
+- **Key takeaway (1 line):** "should we adopt X" is answerable in an afternoon if the codebase
+  already has one place where X would go.
+
+
 ## Final Summary
 - Technique with the biggest impact:
 - What didn't work and why:

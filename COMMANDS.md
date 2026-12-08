@@ -39,7 +39,7 @@ docker compose run --rm migrate        # re-run migrations after pulling new one
 # container should not carry a test runner), and the app user cannot write to /opt/venv, so this
 # is a throwaway root container rather than `exec` into the running one:
 docker compose run --rm --no-deps --user root api \
-  sh -c "pip install -q -r requirements-dev.txt && python -m pytest"   # 816 passed, 16 skipped
+  sh -c "uv pip install -q -r requirements-dev.txt && python -m pytest"   # 816 passed, 16 skipped
 ```
 
 ### Reading the logs
@@ -68,6 +68,8 @@ running older code than the API.
 **CPU-only torch, installed first.** From PyTorch's own index, before `requirements.txt`, so
 `sentence-transformers` finds it already satisfied and does not pull the CUDA build in behind it:
 ~200 MB instead of ~2 GB, for a stack with no GPU.
+
+**Installs with `uv`, not pip** — measured on this project, see §0b.
 
 **`tesseract` is an apt package, not a pip one.** `rag/loaders.py` shells out to the binary. Miss
 it and `IMAGE_MODE=ocr` fails at ingest time — the worst moment to find out. (`Using Tesseract for
@@ -102,6 +104,68 @@ takes its real path and `SHEETS_DB_URL` works out of the box.
 
 ---
 
+## 0b. Tooling decisions: `uv` yes, LiteLLM no
+
+Both were evaluated by measuring them against this project, not by reputation.
+
+### `uv` — adopted
+
+[Astral's uv](https://docs.astral.sh/uv/) replaces pip. The Dockerfile uses it; the host
+instructions in §1 still work with either.
+
+| | pip | uv |
+|---|---|---|
+| Install `requirements.txt` + CPU torch, cold | 171 s | **75 s** |
+| Same, warm cache | — | **0 s** |
+| `docker build --no-cache` | 360 s | **265 s** (−26%) |
+| Final image | 3.49 GB | **2.99 GB** (−500 MB) |
+| Resolved packages | 114 | 113 |
+
+The package diff between the two environments was **one line: `pip` itself.** Same torch
+(`2.15.0+cpu`), same everything else, and the suite passes identically inside the uv image
+(816 passed, 16 skipped). The 500 MB comes from a uv venv carrying no pip and no wheel cache.
+
+Two things that bite when switching:
+
+- **`VIRTUAL_ENV` must be set.** uv is not installed *into* the venv, so having `/opt/venv/bin`
+  on `PATH` is not enough to tell it where to write.
+- **A uv venv has no `pip` at all.** `python -m pip install` fails outright, which is why `uv` is
+  copied into the runtime stage too and why the test command above uses `uv pip install`.
+
+### LiteLLM — not adopted
+
+[LiteLLM](https://docs.litellm.ai/) gives one interface to 100+ providers. Measured cost of
+adding it here:
+
+| | `openai` SDK (today) | `litellm` |
+|---|---|---|
+| Installed size | 61 MB | **405 MB** |
+| Packages pulled in | 17 | **63** (incl. `boto3`, `huggingface-hub`) |
+| `import` time | 0.5 s, stable | **3.3–8.1 s**, variable |
+
+The import time is the real objection, not the size: it includes a **network call to GitHub** for
+a model price map, and this stack starts six services, each of which would pay it. One of three
+import runs also core-dumped on exit.
+
+Against that, what LiteLLM would actually buy:
+
+- **Many providers with different APIs** — its core value. This project's three (`groq`,
+  `openai`, `custom`) are *all* OpenAI-compatible, which is why `rag/llm.py` covers them in 55
+  lines with a `base_url` swap.
+- **Retry with backoff** — already in `evals/run.py`, honouring the provider's `retry-after`.
+- **Cost/usage tracking** — already returned per query in `usage` and logged per trace.
+
+So it would pay 344 MB and a six-service startup penalty to replace 55 working lines and
+duplicate two features the project already has. **Revisit if a non-OpenAI-shaped provider is
+added** (Anthropic, Bedrock and Vertex are the usual reasons) — that is the case `rag/llm.py`
+cannot absorb with a `base_url`, and the one LiteLLM is built for.
+
+Worth noting *why* this was cheap to evaluate: every LLM call in the codebase goes through
+`rag.llm`, and nothing imports `openai` directly. Swapping the backend is genuinely a one-file
+change, which is what made "no" a decision rather than a constraint.
+
+---
+
 ## 1. One-time setup (without Docker)
 
 ### Create the virtualenv and install dependencies
@@ -109,6 +173,16 @@ takes its real path and `SHEETS_DB_URL` works out of the box.
 python3 -m venv .venv
 .venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
 .venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements-dev.txt   # pytest + ruff, for running the tests
+```
+
+Or with `uv`, which is what the Dockerfile uses — 171 s → 75 s cold on this project's
+requirements, and the same 113 packages (§0b):
+
+```bash
+uv venv .venv
+VIRTUAL_ENV=.venv uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+VIRTUAL_ENV=.venv uv pip install -r requirements.txt -r requirements-dev.txt
 ```
 - Creates an isolated Python environment in `.venv/`.
 - Installs the **CPU-only** build of PyTorch first (~200MB instead of ~2GB for the CUDA build, since there is no GPU).
