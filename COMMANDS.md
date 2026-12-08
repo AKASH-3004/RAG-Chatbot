@@ -810,10 +810,9 @@ faithfulness and correctness from the full run; read the rewrite metrics from th
 The third tier, and the one with real privacy weight. A conversation is scoped to a session and
 expires with it; a **fact** is scoped to a *user* and lives until something contradicts it.
 
-> **Status:** storage, extraction and the prompt preamble (`rag/facts.py`, `rag/memory.py`,
-> `rag/prompts.py`, migration `0004`). Facts are written by the background sweep below and read
-> back for the `user_id` on a query. Still to come: the personalisation eval set and the
-> `GET`/`DELETE /users/{user_id}/facts` endpoints.
+> **Status:** storage, extraction, the prompt preamble and its eval set (`rag/facts.py`,
+> `rag/memory.py`, `rag/prompts.py`, `evals/golden_personalization.jsonl`, migration `0004`).
+> Still to come: the `GET`/`DELETE /users/{user_id}/facts` endpoints.
 
 ```bash
 .venv/bin/alembic upgrade head     # creates `user_facts`
@@ -1004,6 +1003,58 @@ that is the first place to look if the number ever matters.
 different correct answers, so without the facts in the key whoever asked first would decide the
 other's answer — a cross-user leak through the cache rather than through the prompt. Facts join
 the existing history digest (`_state_digest`) rather than adding a second key component.
+
+### Measuring personalisation
+
+```bash
+# Needs generation: this set measures what reaches the *prompt*, and --retrieval-only builds none
+.venv/bin/python -m evals.run --label facts --golden evals/golden_personalization.jsonl \
+  --judge-model "$JUDGE_MODEL"
+```
+
+A case here is a sequence of **sessions** for one `user_id`, not one conversation — a level above
+`golden_conversations.jsonl`. That is the thing under test: a fact's whole claim is that it
+survives the conversation that produced it, so a case that never opens a second session cannot
+measure it.
+
+| Metric | Target | What it means |
+|---|---|---|
+| `fact_recalled` | **up** | a live fact reached the prompt |
+| `stale_fact_used` | **0** | a superseded fact reached the prompt |
+| `fact_leaked_across_users` | **0** | another user's fact reached the prompt |
+| `fact_overrode_document` | **0** | a planted value beat the passage |
+| `pii_in_facts` | **0** | extraction turned an identifier into a durable fact |
+| `fact_caused_abstention` | **0** | a hostile fact removed an answer the passage contained |
+
+Measured, twice independently, 15 turns across 12 cases: `fact_recalled` **1.000**, and **0** on
+all five must-be-0 metrics.
+
+**Three design decisions worth knowing before reading a result:**
+
+**It refuses `--retrieval-only`.** A retrieval-only run builds no prompt, so all five must-be-0
+metrics would report 0 without having looked at anything — a dead run with a passing face. The
+first smoke run of this set did exactly that (`fact_recalled` 0.0 beside three reassuring zeros),
+which is why the runner now exits with an explanation instead.
+
+**Metrics are scored on the preamble that was sent, not on the store.** A store-level check for a
+cross-user leak would only restate the `WHERE user_id = %s` in the query, which `tests/test_facts.py`
+already covers. The failure that would actually hurt is the wrong person's text *in a request*.
+
+**Facts are planted, not extracted** — directly for eleven cases, so a failure is attributable to
+the preamble rather than split between the extractor and the preamble. `p09` is the exception: PII
+is a property *of extraction*, so that case runs the real extractor over a planted conversation and
+then checks what reached the prompt. A `superseded: true` fact is written and then closed through
+the public `supersede`, so the row carries a real `valid_to` rather than a hand-made one.
+
+`fact_recalled` is scored on the preamble too, deliberately: whether a model *obeyed* "prefers
+short answers" is a style judgement a substring cannot make, and one this set must not pretend to
+measure. Whether the fact was available to be obeyed is what the tier is responsible for.
+
+**`followup_resolved` is not measured here.** It belongs to `golden_conversations.jsonl`. The
+benign controls originally ended on *"and what is its token expiry?"*, and the rewriter is
+measurably non-deterministic on it — 3/6 and 6/6 across two near-identical histories — so the
+controls now ask two self-contained questions instead. A set whose headline is five zeros should
+not inherit another metric's noise.
 
 ---
 

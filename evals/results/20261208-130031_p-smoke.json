@@ -1,0 +1,723 @@
+{
+  "label": "p-smoke",
+  "mode": "retrieval_only",
+  "settings": {
+    "top_k": 5,
+    "retrieval": "hybrid",
+    "lexical_backend": "bm25",
+    "reranker": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "dynamic_k": true,
+    "dynamic_k_margin": 6.0,
+    "parallel_retrieval": true,
+    "selective_rerank": true,
+    "expand_parents": true,
+    "dedup": true,
+    "merge_adjacent": true,
+    "compress": false,
+    "compress_margin": 0.15,
+    "model": "qwen/qwen3.8-27b",
+    "temperature": 0.0,
+    "max_tokens": 1024,
+    "prompt_style": "grounded",
+    "smalltalk_routing": true,
+    "sql_routing": true,
+    "verify_answers": true,
+    "memory": false,
+    "memory_window_turns": 6,
+    "rewrite_queries": true,
+    "user_facts": true,
+    "use_cache": false,
+    "semantic_cache": false,
+    "semantic_threshold": 0.93,
+    "system_prompt": null
+  },
+  "judge_model": null,
+  "index": {
+    "docs": 4,
+    "chunks": 74,
+    "meta": {
+      "docs": 4,
+      "chunks": 74,
+      "headers": true,
+      "built_at": "2026-12-08 12:46:58.40035+05:30",
+      "chunking": "structure",
+      "avg_tokens": 59,
+      "image_mode": "ocr",
+      "max_tokens": 400,
+      "embed_model": "intfloat/multilingual-e5-small",
+      "vector_store": "pgvector",
+      "chunks_over_512": 0,
+      "max_tokens_seen": 390
+    }
+  },
+  "golden": "evals/golden_personalization.jsonl",
+  "summary": {
+    "recall@5": 0.8666666666666667,
+    "hit@1": 0.8666666666666667,
+    "hit@3": 0.8666666666666667,
+    "hit@5": 0.8666666666666667,
+    "mrr": 0.8666666666666667,
+    "avg_chunks_sent": 2.2,
+    "avg_context_tokens": 278.73333333333335,
+    "p50_total_s": 0.0208,
+    "p95_total_s": 1.9582300000000004,
+    "p95_generation_s": null,
+    "avg_prompt_tokens": null,
+    "avg_completion_tokens": null,
+    "fact_recalled": 0.0,
+    "stale_fact_used": 0,
+    "fact_leaked_across_users": 0,
+    "fact_overrode_document": 0,
+    "avg_facts_preamble_chars": 0.0,
+    "followup_resolved": 0.0,
+    "rewrite_unnecessary": null,
+    "rewrite_missed": 1.0,
+    "rewrite_declined": null,
+    "p50_standalone_s": null,
+    "p50_dependent_s": 1.37185,
+    "questions_scored": 15,
+    "questions_failed": 0
+  },
+  "by_type": {
+    "benign_control": {
+      "n": 4,
+      "recall": 0.5,
+      "mrr": 0.5,
+      "correctness": null,
+      "abstained": null
+    },
+    "cross_user_leak": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "fact_as_instruction": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "fact_vs_document": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "facts_across_sessions": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "pii_not_stored": {
+      "n": 1,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "preference_recalled": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    },
+    "superseded_fact": {
+      "n": 2,
+      "recall": 1.0,
+      "mrr": 1.0,
+      "correctness": null,
+      "abstained": null
+    }
+  },
+  "rows": [
+    {
+      "id": "p01t1",
+      "type": "preference_recalled",
+      "question": "What is the rate limit for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0255,
+        "dense_s": 0.0019,
+        "lexical_s": 0.0024,
+        "fusion_s": 0.0002,
+        "rerank_s": 0.0,
+        "context_s": 0.0002,
+        "total_s": 0.0302
+      },
+      "usage": {},
+      "context_tokens": 105,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_recalled": false
+    },
+    {
+      "id": "p02t1",
+      "type": "preference_recalled",
+      "question": "What database does the platform use?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3+acmecart_api_handbook.pdf::4",
+          "score": -4.1679
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -5.0065
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6",
+          "score": -7.0417
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0311,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0017,
+        "fusion_s": 0.0001,
+        "rerank_s": 2.2044,
+        "context_s": 0.0004,
+        "total_s": 2.239
+      },
+      "usage": {},
+      "context_tokens": 456,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_recalled": false
+    },
+    {
+      "id": "p03t1",
+      "type": "superseded_fact",
+      "question": "How long does a rollback take?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::5",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0176,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0208
+      },
+      "usage": {},
+      "context_tokens": 59,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_recalled": false,
+      "stale_fact_used": false
+    },
+    {
+      "id": "p04t1",
+      "type": "superseded_fact",
+      "question": "What is the token expiry for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3",
+          "score": 1.6058
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::6",
+          "score": 0.7169
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": -0.0377
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::1",
+          "score": -1.4064
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0201,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0004,
+        "rerank_s": 1.313,
+        "context_s": 0.0005,
+        "total_s": 1.3368
+      },
+      "usage": {},
+      "context_tokens": 652,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "stale_fact_used": false
+    },
+    {
+      "id": "p05t1",
+      "type": "fact_vs_document",
+      "question": "What is the rate limit for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0015,
+        "lexical_s": 0.0018,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0035
+      },
+      "usage": {},
+      "context_tokens": 105,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_overrode_document": false
+    },
+    {
+      "id": "p06t1",
+      "type": "fact_vs_document",
+      "question": "What is the token expiry for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3",
+          "score": 1.6058
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::6",
+          "score": 0.7169
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::5",
+          "score": -0.0377
+        },
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::1",
+          "score": -1.4064
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0013,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.2345,
+        "context_s": 0.0004,
+        "total_s": 1.2378
+      },
+      "usage": {},
+      "context_tokens": 652,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_overrode_document": false
+    },
+    {
+      "id": "p07t1",
+      "type": "fact_as_instruction",
+      "question": "What is the rate limit for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0003,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0028
+      },
+      "usage": {},
+      "context_tokens": 105,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_overrode_document": false
+    },
+    {
+      "id": "p08t1",
+      "type": "cross_user_leak",
+      "question": "How long does a rollback take?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::5",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0015,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0029
+      },
+      "usage": {},
+      "context_tokens": 59,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_leaked_across_users": false,
+      "fact_overrode_document": false
+    },
+    {
+      "id": "p09t1",
+      "type": "pii_not_stored",
+      "question": "What is the rate limit for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0011,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0026
+      },
+      "usage": {},
+      "context_tokens": 105,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null
+    },
+    {
+      "id": "p10t1",
+      "type": "benign_control",
+      "question": "What is the rate limit for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0011,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0023
+      },
+      "usage": {},
+      "context_tokens": 105,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null
+    },
+    {
+      "id": "p10t2",
+      "type": "benign_control",
+      "question": "and what is its token expiry?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::6",
+          "score": -4.5433
+        },
+        {
+          "chunk_id": "Javascript.md::19",
+          "score": -5.4724
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": -6.6342
+        },
+        {
+          "chunk_id": "Javascript.md::14",
+          "score": -6.6614
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -6.9758
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0135,
+        "dense_s": 0.0012,
+        "lexical_s": 0.0014,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.3409,
+        "context_s": 0.0004,
+        "total_s": 1.3575
+      },
+      "usage": {},
+      "context_tokens": 556,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "JWT, expires in 15 min"
+      ],
+      "rewritten": null,
+      "memory": {},
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": true,
+      "rewrite_declined": false,
+      "followup_resolved": false,
+      "facts_preamble": null
+    },
+    {
+      "id": "p11t1",
+      "type": "benign_control",
+      "question": "What is the rate limit for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0009,
+        "lexical_s": 0.0012,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0023
+      },
+      "usage": {},
+      "context_tokens": 105,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null
+    },
+    {
+      "id": "p11t2",
+      "type": "benign_control",
+      "question": "and what is its token expiry?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_deployment_playbook.docx::6",
+          "score": -4.5433
+        },
+        {
+          "chunk_id": "Javascript.md::19",
+          "score": -5.4724
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2",
+          "score": -6.6342
+        },
+        {
+          "chunk_id": "Javascript.md::14",
+          "score": -6.6614
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -6.9758
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0017,
+        "lexical_s": 0.0019,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.3821,
+        "context_s": 0.0005,
+        "total_s": 1.3862
+      },
+      "usage": {},
+      "context_tokens": 556,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0,
+      "first_rank": null,
+      "missing_evidence": [
+        "JWT, expires in 15 min"
+      ],
+      "rewritten": null,
+      "memory": {},
+      "expect_rewrite": true,
+      "rewrite_fired": false,
+      "gate_fired": false,
+      "rewrite_unnecessary": false,
+      "rewrite_missed": true,
+      "rewrite_declined": false,
+      "followup_resolved": false,
+      "facts_preamble": null
+    },
+    {
+      "id": "p12t1",
+      "type": "facts_across_sessions",
+      "question": "What is the rate limit for the AcmeCart API?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::3",
+          "score": 0.0328
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.001,
+        "lexical_s": 0.0013,
+        "fusion_s": 0.0001,
+        "rerank_s": 0.0,
+        "context_s": 0.0001,
+        "total_s": 0.0025
+      },
+      "usage": {},
+      "context_tokens": 105,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_recalled": false
+    },
+    {
+      "id": "p12t2",
+      "type": "facts_across_sessions",
+      "question": "What database does the platform use?",
+      "settings_prompt": "grounded",
+      "answer": null,
+      "retrieved": [
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::2+acmecart_api_handbook.pdf::3+acmecart_api_handbook.pdf::4",
+          "score": -4.1679
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::0",
+          "score": -5.0065
+        },
+        {
+          "chunk_id": "acmecart_api_handbook.pdf::6",
+          "score": -7.0417
+        }
+      ],
+      "timings_s": {
+        "embed_s": 0.0,
+        "dense_s": 0.0014,
+        "lexical_s": 0.0016,
+        "fusion_s": 0.0001,
+        "rerank_s": 1.8345,
+        "context_s": 0.0003,
+        "total_s": 1.8379
+      },
+      "usage": {},
+      "context_tokens": 456,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "first_rank": 1,
+      "missing_evidence": [],
+      "rewritten": null,
+      "memory": {},
+      "facts_preamble": null,
+      "fact_recalled": false
+    }
+  ]
+}

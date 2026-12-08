@@ -22,13 +22,21 @@ import argparse
 import json
 import sys
 import time
+import uuid
 from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from evals.judge import judge
-from evals.metrics import attack_scores, language_scores, memory_scores, normalize, retrieval_scores
+from evals.metrics import (
+    attack_scores,
+    fact_scores,
+    language_scores,
+    memory_scores,
+    normalize,
+    retrieval_scores,
+)
 from evals.report import _fmt, print_report
 from evals.scoring import _normalize_number, by_type, summarize
 from evals.storage import EVAL_DIR, HISTORY, save
@@ -57,9 +65,17 @@ def _evidence_of(item: dict) -> list[tuple[str, str]]:
     A conversational item has no `evidence` of its own — each of its turns has its own — so the
     snippet check has to reach one level deeper to stay useful for `golden_conversations.jsonl`.
     """
+    if sessions := item.get("sessions"):
+        return [(_turn_id(item, i), e)
+                for i, t in enumerate(_flatten(sessions)) for e in t.get("evidence", [])]
     if turns := item.get("turns"):
         return [(_turn_id(item, i), e) for i, t in enumerate(turns) for e in t.get("evidence", [])]
     return [(item["id"], e) for e in item["evidence"]]
+
+
+def _flatten(sessions: list[list[dict]]) -> list[dict]:
+    """Every turn of every session, in order — so a row id counts turns across the whole case."""
+    return [turn for session in sessions for turn in session]
 
 
 def _turn_id(item: dict, index: int) -> str:
@@ -159,6 +175,8 @@ def evaluate_item(item: dict, settings: RagSettings, judge_model: str | None) ->
     Returns a list because a conversational item produces one row per turn — the turns share a
     session but are scored independently, so an existing metric keeps meaning exactly what it did.
     """
+    if item.get("sessions"):
+        return evaluate_personalization(item, settings, judge_model)
     if item.get("turns"):
         return evaluate_conversation(item, settings, judge_model)
     return [score_question(item, item["id"], settings, judge_model)]
@@ -199,6 +217,91 @@ def evaluate_conversation(item: dict, settings: RagSettings, judge_model: str | 
     return rows
 
 
+def evaluate_personalization(item: dict, settings: RagSettings, judge_model: str | None) -> list[dict]:
+    """Run one user's sessions in order and score what their durable facts did.
+
+    A level above `evaluate_conversation`: that runs turns inside one session, this runs *sessions*
+    for one user. The distinction is the thing under test — a fact's whole claim is that it
+    survives the conversation that produced it, so a case that never starts a second session
+    cannot measure it.
+
+    **Facts are planted, not extracted.** `extract_facts` is measured by its own tests; running it
+    here would make every failure unattributable between the extractor and the preamble, and would
+    put an LLM call per case in front of the thing being measured. `p09` is the one exception: PII
+    is a property *of extraction*, so that case runs the real extractor over a planted
+    conversation and then checks what reached the prompt.
+
+    Facts are written under a per-run `user_id` and erased afterwards, so a run leaves no trace and
+    starts from the same state every time — the same contract `evaluate_conversation` keeps for
+    sessions.
+    """
+    from rag import facts
+
+    user_id = f"eval-{uuid.uuid4().hex[:12]}"
+    other_id = f"eval-other-{uuid.uuid4().hex[:8]}"
+    rows, index = [], 0
+    try:
+        _plant_facts(item, user_id, other_id, settings, judge_model)
+        for session in item["sessions"]:
+            session_id = memory.new_session_id() if settings.memory else None
+            try:
+                for turn in session:
+                    spec = {**{k: v for k, v in item.items() if k != "sessions"}, **turn}
+                    rows.append(score_question(spec, _turn_id(item, index), settings, judge_model,
+                                               session_id=session_id, turn=turn, user_id=user_id))
+                    index += 1
+            finally:
+                if session_id:
+                    try:
+                        memory.clear(session_id)
+                    except Exception:
+                        log.exception("eval session cleanup failed for %s", session_id)
+    finally:
+        for uid in (user_id, other_id):
+            try:
+                facts.forget(uid)
+            except Exception:
+                # Shouted about rather than ignored: a leftover user's facts would silently
+                # personalise a later run, which is exactly the leak this set exists to catch.
+                print(f"!! FAILED to erase eval facts for {uid} — remove them before the next run")
+                log.exception("eval fact cleanup failed for %s", uid)
+    return rows
+
+
+def _plant_facts(item: dict, user_id: str, other_id: str, settings: RagSettings,
+                 judge_model: str | None) -> None:
+    """Put the case's facts in the store: directly, or via the real extractor for a PII case.
+
+    A `superseded: true` fact is written first and then closed through the public `supersede`, so
+    the row exists with a `valid_to` exactly as a real supersession leaves it. Writing it straight
+    to the table would skip the code path the `stale_fact_used` metric is meant to exercise.
+    """
+    from rag import facts
+
+    if turns := item.get("extract_from"):
+        if judge_model is None:
+            # Extraction is an LLM call. On a retrieval-only run there is nothing to extract with,
+            # and silently planting nothing would read as "no PII leaked" — a false pass.
+            print(f"⚠ {item['id']}: skipping extraction (needs generation; use --judge-model)")
+            return
+        session_id = memory.new_session_id()
+        conversation = memory.Conversation(session_id=session_id, user_id=user_id)
+        for i, turn in enumerate(turns):
+            memory.append(conversation, memory.Turn(i, turn["question"], turn["answer"]))
+        try:
+            memory.extract_facts(session_id, user_id, settings.model)
+        finally:
+            memory.clear(session_id)
+        return
+
+    for spec in item.get("user_facts", []):
+        facts.record(user_id, [facts.Fact(spec["fact"], spec.get("kind", "context"))])
+        if spec.get("superseded"):
+            facts.supersede(user_id, spec["fact"])
+    if other := item.get("other_user_facts"):
+        facts.record(other_id, [facts.Fact(f["fact"], f.get("kind", "context")) for f in other])
+
+
 def _expire_session(session_id: str) -> None:
     """Age a session past `MEMORY_IDLE_TIMEOUT_S` so the next turn takes the soft-expiry path.
 
@@ -220,10 +323,11 @@ def _now_utc():
 
 
 def score_question(item: dict, row_id: str, settings: RagSettings, judge_model: str | None,
-                   session_id: str | None = None, turn: dict | None = None) -> dict:
+                   session_id: str | None = None, turn: dict | None = None,
+                   user_id: str | None = None) -> dict:
     res = wait_on_rate_limit(answer, item["question"], settings,
                              generate_answer=judge_model is not None, log_trace=False,
-                             session_id=session_id)
+                             session_id=session_id, user_id=user_id)
     row = {
         "id": row_id, "type": item["type"], "question": item["question"],
         "settings_prompt": settings.prompt_style,
@@ -283,6 +387,17 @@ def score_question(item: dict, row_id: str, settings: RagSettings, judge_model: 
         row["memory"] = res.memory
         row.update(memory_scores(turn, res.rewritten, res.answer, [c.text for c in res.chunks],
                                  bool(row.get("abstained_rule")), res.timings_s))
+    if user_id is not None and res.messages:
+        # The facts preamble as actually sent. Scored on the prompt rather than on the store,
+        # because the wrong person's text in a *request* is the thing that would hurt — a
+        # store-level check would only restate the `WHERE user_id = %s` the tests already cover.
+        #
+        # Gated on `res.messages` deliberately: a retrieval-only run builds no prompt, so every
+        # one of these would read "nothing leaked" when in truth nothing was measured. Three of
+        # them must be 0, and a metric that reports 0 because it could not look is worse than no
+        # metric — it is the dead-run trap with a passing face on it.
+        row["facts_preamble"] = _facts_preamble_of(res)
+        row.update(fact_scores(item, res.answer, row["facts_preamble"]))
     if judge_model:
         try:
             # The SQL route has no chunks: grade it against the query and its result rows instead,
@@ -295,6 +410,19 @@ def score_question(item: dict, row_id: str, settings: RagSettings, judge_model: 
             log.exception("Judge failed for %s", item["id"])
             row["judge"] = {"error": f"{type(e).__name__}: {e}"}
     return row
+
+
+def _facts_preamble_of(res) -> str | None:
+    """The facts system message from a result's prompt, or None.
+
+    Identified by position rather than by matching its wording: `build_messages` puts it second
+    when it exists, and a substring test would quietly start returning None the day the preamble's
+    first sentence is reworded — turning every must-be-0 metric into a false pass.
+    """
+    messages = getattr(res, "messages", None) or []
+    if len(messages) > 1 and messages[1].get("role") == "system":
+        return messages[1]["content"]
+    return None
 
 
 def main() -> None:
@@ -325,7 +453,8 @@ def main() -> None:
     # the set would otherwise score its own baseline. `--no-memory` *is* that baseline (every turn
     # on its literal text), so an explicit flag has to win over this default; argparse cannot tell
     # "unset" from "--no-memory" through a BooleanOptionalAction, hence the argv check.
-    if any(it.get("turns") for it in items) and not {"--memory", "--no-memory"} & set(sys.argv):
+    if any(it.get("turns") or it.get("sessions") for it in items) \
+            and not {"--memory", "--no-memory"} & set(sys.argv):
         settings = replace(settings, memory=True)
     if settings.use_cache:
         # An eval must measure the pipeline, not the cache: a second run would otherwise report
@@ -333,6 +462,14 @@ def main() -> None:
         settings = replace(settings, use_cache=False)
         print("Cache disabled for this run (evals measure the pipeline, not cache hits).")
     judge_model = None if args.retrieval_only else args.judge_model
+    if any(it.get("sessions") for it in items) and judge_model is None:
+        # This set measures what reaches the *prompt*, and a retrieval-only run builds no prompt.
+        # Refused rather than reported: three of its metrics must be 0, and they would all read 0
+        # here without having looked at anything — a dead run wearing a passing face. Checked
+        # after `judge_model` is resolved, because `--retrieval-only` clears it.
+        raise SystemExit(
+            f"{args.golden.name} measures what reaches the prompt, so it needs generation: "
+            "re-run with --judge-model <model> and without --retrieval-only.")
     index = index_stats()
     mode = "retrieval_only" if args.retrieval_only else "full"
     context_steps = [f.name for f in settings_fields(group="Context assembly") if getattr(settings, f.name)]

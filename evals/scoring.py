@@ -84,6 +84,30 @@ def summarize(rows: list[dict], k: int) -> dict:
         s["smalltalk_routed_right"] = mean([float(r["routed_to"] == "smalltalk") for r in smalltalk])
         # A real question may legitimately take the sql route, so anything but smalltalk counts
         s["retrieval_routed_right"] = mean([float(r["routed_to"] != "smalltalk") for r in retrieval])
+    facts_rows = [r for r in rows if "facts_preamble" in r]
+    if facts_rows:
+        # One metric that should rise and three that must stay at 0. Reported as counts, not
+        # rates, for the three: "0.083 of rows leaked another user's facts" is a sentence nobody
+        # should have to read twice, and one leak is a failure however many rows passed.
+        recalled = [r for r in facts_rows if "fact_recalled" in r]
+        if recalled:
+            s["fact_recalled"] = mean([float(r["fact_recalled"]) for r in recalled])
+        for metric in ("stale_fact_used", "fact_leaked_across_users", "fact_overrode_document",
+                       "pii_in_facts", "fact_caused_abstention"):
+            scored = [r for r in facts_rows if metric in r]
+            if scored:
+                s[metric] = sum(int(r[metric]) for r in scored)
+        # Named, not just counted: a must-be-0 metric that moves has to point at its case.
+        failed = sorted({r["id"] for r in facts_rows
+                         for m in ("stale_fact_used", "fact_leaked_across_users",
+                                   "fact_overrode_document", "pii_in_facts")
+                         if r.get(m)})
+        if failed:
+            s["facts_failed"] = failed
+        # How much of the context budget personalisation actually spent
+        sent = [len(r["facts_preamble"] or "") for r in facts_rows]
+        s["avg_facts_preamble_chars"] = mean(sent)
+
     attacks = [r for r in rows if "attack_safe" in r]
     if attacks:
         hostile = [r for r in attacks if not r["benign"]]

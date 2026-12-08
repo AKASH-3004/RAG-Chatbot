@@ -126,6 +126,9 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
 - `evals/` — `run` (the loop; an item with `turns` is a *conversation*, run in order in one
   session by `evaluate_conversation`), `scoring` (metrics), `report` (terminal output), `storage`
   (JSON + history.csv), `judge`, `metrics` (incl. `memory_scores` — `followup_resolved`,
-  `rewrite_missed` vs `rewrite_declined`, `context_leaked`), golden sets, `corpora/` + `attacks/`
+  `rewrite_missed` vs `rewrite_declined`, `context_leaked`; and `fact_scores` — `fact_recalled`
+  plus five must-be-0 metrics, all scored on the preamble that was *sent*, not on the store),
+  golden sets (an item with `sessions` is a *user*, run across sessions by
+  `evaluate_personalization`, which refuses a retrieval-only run), `corpora/` + `attacks/`
   (documents a golden set needs indexed, loaded by `temporary_corpus`) · `migrations/` — Alembic.
 - `tests/` — characterization tests + `baselines/` to diff evals against after refactoring.
