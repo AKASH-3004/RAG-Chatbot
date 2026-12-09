@@ -14,15 +14,18 @@ calls that nobody is waiting on, and neither has a request to hang off: a conver
 Running the pipeline in a worker also keeps the API process free of the models: the worker loads
 the embedder once at startup (see `warm_worker`) and reuses it for every job.
 """
+import ipaddress
+import socket
 import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+import httpx
 from celery import Celery
 from celery.signals import worker_ready
 
 from rag import config
-from rag.ingest import IngestOptions, _readable_formats, add_documents
+from rag.ingest import IngestOptions, _readable_formats, add_documents, build_index
 from rag.loaders import SUPPORTED
 from rag.logger import capture_library_logs, get_logger
 
@@ -117,6 +120,68 @@ def memory_sweep() -> dict:
     return stats
 
 
+# A full rebuild replaces the index for *everyone*, so two running at once would race on the same
+# store. This Redis lock makes a second attempt report "already running" instead of corrupting the
+# first; it is a courtesy, not the correctness guarantee — Celery with one worker already serialises
+# — so if Redis is unreachable the rebuild still runs (fail-open), it just loses the clean message.
+_REBUILD_LOCK_KEY = "rag:rebuild:lock"
+
+
+class RebuildInProgress(Exception):
+    """Raised when a rebuild is asked for while one is already running."""
+
+
+@celery_app.task(bind=True, name="rag.rebuild_index")
+def rebuild_index(self, options: dict | None = None) -> dict:
+    """Re-chunk and re-embed every document in data/raw, replacing the whole index.
+
+    Runs in a worker, not a request: a rebuild is minutes of work (convert, OCR, embed per
+    document), far longer than an HTTP request should live. The API returns 202 + a job id and the
+    client polls /jobs/{id}.
+    """
+    lock = _acquire_rebuild_lock()
+    try:
+        self.update_state(state="PROGRESS", meta={"stage": "rebuilding"})
+        return build_index(_options(options))
+    finally:
+        _release_rebuild_lock(lock)
+
+
+def _acquire_rebuild_lock() -> str | None:
+    """Claim the rebuild lock, or raise RebuildInProgress. Returns a token to release it with."""
+    import uuid
+
+    from rag import cache
+
+    client = cache._client()
+    if client is None:  # no Redis: cannot coordinate, so let the rebuild proceed
+        return None
+    token = uuid.uuid4().hex
+    # NX so only the first setter wins; EX so a worker that dies mid-rebuild cannot wedge the lock.
+    if not client.set(_REBUILD_LOCK_KEY, token, nx=True, ex=config.JOB_TIME_LIMIT_S):
+        raise RebuildInProgress("A full index rebuild is already running. Wait for it to finish, "
+                                "then check /index for the result.")
+    return token
+
+
+def _release_rebuild_lock(token: str | None) -> None:
+    """Release the lock, but only if we still hold it (never free a lock a later rebuild took)."""
+    if token is None:
+        return
+    from rag import cache
+
+    client = cache._client()
+    if client is None:
+        return
+    # Compare-and-delete so a rebuild that overran its lock TTL cannot delete the next one's lock.
+    try:
+        if client.get(_REBUILD_LOCK_KEY) == token:
+            client.delete(_REBUILD_LOCK_KEY)
+    except Exception as e:  # releasing is best-effort; the TTL is the backstop
+        log.warning("rebuild lock release failed | %s: %s", type(e).__name__, e)
+
+
+
 @celery_app.task(bind=True, name="rag.ingest_paths")
 def ingest_paths(self, paths: list[str], options: dict | None = None, delete_after: bool | None = None,
                  names: list[str] | None = None) -> dict:
@@ -138,11 +203,9 @@ def ingest_urls(self, urls: list[str], options: dict | None = None) -> dict:
     failed download never leaves files behind — the "delete after ingest" rule applies to a bulk
     URL job by construction.
     """
-    import httpx
-
     results = {"downloaded": [], "failed": []}
     with tempfile.TemporaryDirectory(prefix="rag-urls-") as tmp:
-        with httpx.Client(follow_redirects=True, timeout=config.DOWNLOAD_TIMEOUT_S) as client:
+        with httpx.Client(follow_redirects=False, timeout=config.DOWNLOAD_TIMEOUT_S) as client:
             for i, url in enumerate(urls, 1):
                 self.update_state(state="PROGRESS", meta={"stage": "downloading", "done": i - 1, "total": len(urls)})
                 try:
@@ -169,32 +232,120 @@ def _options(options: dict | None) -> IngestOptions:
     return IngestOptions(**{k: v for k, v in (options or {}).items() if k in fields})
 
 
+def _ensure_public_host(host: str) -> list[str]:
+    """Resolve `host` and refuse it if any address it maps to is not a public one.
+
+    A bulk-URL job fetches a host the *caller* chose, which is the classic SSRF setup: a link to
+    `http://169.254.169.254/...` or `http://10.0.0.5/...` would make the worker read our own cloud
+    metadata or an internal service. DNS is resolved once here, every address it returns is
+    checked, and the vetted addresses are returned so the actual connection can be pinned to one of
+    them — if we resolved again at connect time, a name that answered "public" now and "private" a
+    moment later (DNS rebinding) would slip through.
+
+    Returns the vetted IP strings. Raises ValueError naming the host (never the private address, so
+    the error cannot be used to map the internal network) when any resolved address is off-limits.
+    """
+    if not config.BLOCK_PRIVATE_DOWNLOAD_HOSTS:
+        return []
+    if not host:
+        raise ValueError("This link has no host to fetch from.")
+    try:
+        # getaddrinfo, not gethostbyname: it also covers IPv6 and every A/AAAA record a name has,
+        # so a name with one public and one private address cannot pass on the public one alone.
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror as e:
+        raise ValueError(f"This link's host ({host}) could not be resolved.") from e
+    addresses = {info[4][0] for info in infos}
+    for addr in addresses:
+        ip = ipaddress.ip_address(addr.split("%")[0])  # strip any IPv6 zone id
+        if not ip.is_global or ip.is_multicast:
+            raise ValueError(f"This link points inside a private network ({host}), which is not "
+                             "allowed. Link to a publicly reachable file instead.")
+    return sorted(addresses)
+
+
 def _download(client, url: str, into: Path) -> Path:
     """Fetch one URL into `into`, refusing anything the pipeline could not ingest anyway.
 
-    Checks the size twice — the advertised Content-Length, then the bytes actually arriving —
-    because the header is a claim, not a guarantee.
+    Three guards, each against a different claim the request makes about itself:
+      - *where* it points — every host in the redirect chain is resolved and refused if it lands on
+        a private, loopback, link-local or metadata address (SSRF); the connection is pinned to the
+        IP that was vetted, so a name cannot resolve public here and private at connect time.
+      - *what* it is — the extension must be one the pipeline can actually ingest.
+      - *how big* it is — checked twice, the advertised Content-Length and then the bytes that
+        actually arrive, because the header is a claim, not a guarantee.
+
+    Redirects are followed by hand (the client is created with follow_redirects=False) so each hop
+    can be validated before it is fetched: a public URL that 302s to the metadata endpoint is the
+    standard way to defeat a check that only looks at the first URL.
     """
-    with client.stream("GET", url) as response:
-        response.raise_for_status()
-        declared = int(response.headers.get("content-length") or 0)
-        if declared > config.MAX_UPLOAD_BYTES:
-            raise ValueError(f"This file is {declared / 1e6:.1f} MB, over the "
-                             f"{config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit per file.")
+    current = url
+    for _ in range(config.MAX_DOWNLOAD_REDIRECTS + 1):
+        request_url, request_kwargs = _pinned_request(current)
 
-        path = into / safe_filename(url)
-        if path.suffix.lower() not in SUPPORTED:
-            raise ValueError(f"This link points at a {path.suffix or 'unknown'} file, which is not supported. "
-                             f"Please link to {_readable_formats()}.")
+        with client.stream("GET", request_url, **request_kwargs) as response:
+            if response.is_redirect:
+                location = response.headers.get("location")
+                if not location:
+                    raise ValueError("This link redirects without saying where to.")
+                # Resolve the redirect against the *logical* url (host), not the pinned IP url, so a
+                # relative Location keeps pointing at the host the hop was about.
+                current = str(httpx.URL(current).join(location))
+                response.close()
+                continue
+            response.raise_for_status()
+            return _stream_to_disk(response, url, into)
 
-        written = 0
-        with path.open("wb") as f:
-            for block in response.iter_bytes(chunk_size=64 * 1024):
-                written += len(block)
-                if written > config.MAX_UPLOAD_BYTES:
-                    raise ValueError("The download stopped because the file is over the "
-                                     f"{config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit per file.")
-                f.write(block)
+    raise ValueError(f"This link redirects more than {config.MAX_DOWNLOAD_REDIRECTS} times, "
+                     "which is almost always a loop. Link directly to the file.")
+
+
+def _pinned_request(url: str) -> tuple[str, dict]:
+    """Turn a logical url into a request that connects to a vetted IP, never re-resolving the name.
+
+    Validation (`_ensure_public_host`) and connection must use the *same* address or a name that
+    answers public-then-private defeats the check. So the url handed to httpx has its host replaced
+    by one vetted IP, while the Host header and TLS SNI keep the original name — the server still
+    sees the request it expects, but the socket can only reach the address we approved.
+    """
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"This link uses an unsupported scheme ({parsed.scheme or 'none'}); "
+                         "only http and https links can be fetched.")
+    host = parsed.hostname or ""
+    vetted = _ensure_public_host(host)
+    if not vetted:  # guarding disabled — fetch by name as given
+        return url, {}
+
+    pinned = httpx.URL(url).copy_with(host=vetted[0])
+    return str(pinned), {
+        "headers": {"Host": parsed.netloc},
+        "extensions": {"sni_hostname": host},
+    }
+
+
+def _stream_to_disk(response, url: str, into: Path) -> Path:
+    """Write a validated response to disk, enforcing the file-type and size limits as bytes arrive."""
+    declared = int(response.headers.get("content-length") or 0)
+    if declared > config.MAX_UPLOAD_BYTES:
+        raise ValueError(f"This file is {declared / 1e6:.1f} MB, over the "
+                         f"{config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit per file.")
+
+    # The name comes from the *original* url the caller gave, not the post-redirect url: that is the
+    # identity the user will recognise, and redirects must not rename the document behind their back.
+    path = into / safe_filename(url)
+    if path.suffix.lower() not in SUPPORTED:
+        raise ValueError(f"This link points at a {path.suffix or 'unknown'} file, which is not supported. "
+                         f"Please link to {_readable_formats()}.")
+
+    written = 0
+    with path.open("wb") as f:
+        for block in response.iter_bytes(chunk_size=64 * 1024):
+            written += len(block)
+            if written > config.MAX_UPLOAD_BYTES:
+                raise ValueError("The download stopped because the file is over the "
+                                 f"{config.MAX_UPLOAD_BYTES / 1e6:.0f} MB limit per file.")
+            f.write(block)
     if not written:
         raise ValueError("The downloaded file is empty — the link may be broken or require sign-in.")
     return path

@@ -26,6 +26,13 @@ MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024)))
 MAX_UPLOAD_FILES = 20
 MAX_URLS_PER_JOB = 50
 DOWNLOAD_TIMEOUT_S = 60
+# Bulk-URL fetches reach out to a host the caller chose, so they are an SSRF vector: a link
+# that resolves to a private, loopback, link-local or cloud-metadata address could make the
+# worker fetch our own internal services. `_download` rejects those ranges after DNS *and*
+# after every redirect, and pins the connection to the IP it validated (DNS-rebinding defence).
+# Set to False only for a deployment with no internal network to protect (e.g. a laptop demo).
+BLOCK_PRIVATE_DOWNLOAD_HOSTS = os.getenv("BLOCK_PRIVATE_DOWNLOAD_HOSTS", "true").lower() != "false"
+MAX_DOWNLOAD_REDIRECTS = 5            # a redirect chain longer than this is almost certainly a loop or an attack
 # Uploads are staged here until a worker has ingested them
 UPLOAD_DIR = ROOT / "data" / ".uploads"
 

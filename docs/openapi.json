@@ -569,8 +569,8 @@
         "tags": [
           "Index"
         ],
-        "summary": "Rebuild the index from data/raw",
-        "description": "Convert (PDF/DOCX/MD/TXT \u2192 Markdown), re-chunk and re-embed every document in `data/raw/`.\n**Replaces the whole index** for all users.",
+        "summary": "Rebuild the index from data/raw (queued)",
+        "description": "Convert (PDF/DOCX/MD/TXT \u2192 Markdown), re-chunk and re-embed every document in `data/raw/`.\n**Replaces the whole index** for all users.\n\nReturns `202` with a job id: a full rebuild is minutes of work (convert, OCR, embed per\ndocument), far longer than an HTTP request should live. Poll `/jobs/{job_id}`.\n\nOnly one rebuild runs at a time \u2014 the whole index is being replaced, so a second concurrent\nrebuild would race the first. A request made while one is running is rejected with `409`.",
         "operationId": "ingest_ingest_post",
         "requestBody": {
           "content": {
@@ -583,11 +583,13 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_JobAccepted_"
+                }
               }
             }
           },

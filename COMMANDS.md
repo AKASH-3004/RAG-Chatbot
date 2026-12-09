@@ -380,7 +380,7 @@ Pinecone indexes cannot be resized: delete the index or set a new `PINECONE_INDE
 | `GET /users/{user_id}/facts` | Every durable fact about a user, superseded ones included (§7c) |
 | `DELETE /users/{user_id}/facts` | Erase every fact about a user (privacy — §7c) |
 | `GET /index` | Doc/chunk counts and how the index was built |
-| `POST /ingest` | **Rebuild** the whole index from `data/raw/` (replaces everything) |
+| `POST /ingest` | **Rebuild** the whole index from `data/raw/` — queued, returns `202` + a job id; only one rebuild at a time (§7a) |
 | `GET /models` | Models available to the configured LLM provider |
 | `GET /health` | Status, providers, warm-up timings, cache stats |
 | `DELETE /cache` | Clear the shared query cache |
@@ -711,6 +711,21 @@ store write succeeds, so a failed ingest leaves the file for a retry.
 checked while streaming (a `Content-Length` header is a claim, not a guarantee). A URL that fails
 to download is reported in the job result rather than failing the batch. Job results stay pollable
 for 24 hours.
+
+**URL ingest cannot be used to reach inside the network (SSRF).** A bulk-URL job fetches a host
+the *caller* chose, so each URL's host is resolved and refused if any address it maps to is private,
+loopback, link-local or the cloud-metadata range — checked after DNS *and* after every redirect
+(a public URL that 302s to `169.254.169.254` is the standard bypass), and the connection is pinned
+to the IP that was vetted so a name cannot answer public-then-private (DNS rebinding). The URL's
+extension is also validated at the API edge, so an unsupported link is a `422` with every bad link
+named, not a late per-URL failure in the worker. Set `BLOCK_PRIVATE_DOWNLOAD_HOSTS=false` only on a
+deployment with no internal network to protect.
+
+**A document that trips the injection scanner is reported, not rejected.** When an ingested
+document contains text that reads as an instruction to the model, the job result carries
+`flagged_for_injection: {source: [...]}` naming the document — attributable to whoever polls the
+job, not buried in a log. The document is still indexed: the scan is a detector, and the measured
+defence is at generation time (the grounded prompt's rules hold against the attack set).
 
 ---
 

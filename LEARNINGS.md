@@ -1881,6 +1881,57 @@ session logs a provider's own error text, which quotes the key it rejected.
   the sentences around it that have quietly stopped being true.
 
 
+### Session 40 — Fixing what an outsider found, auth deferred
+The independent agent's report (session 39) had four actionable items once authentication was set
+aside by decision. Fixing them in order, cheapest-blast-radius last:
+
+- **SSRF was the only one that was a real hole, not a missing nicety.** `_download` fetched whatever
+  host a caller named. On a cloud box that is a read of `169.254.169.254` — the instance's own
+  credentials — one `curl` away. The fix is not a block-list of bad hosts but an allow of *public*
+  ones: resolve the name, and refuse it unless every address it maps to is globally routable
+  (`ipaddress.is_global`). The three things that make it actually hold: check **after DNS** (a name,
+  not the literal, is what an attacker controls), check **after every redirect** (the textbook bypass
+  is a public URL that 302s to the metadata IP, so `follow_redirects=True` had to go), and **pin the
+  socket to the vetted IP** with the Host header and SNI kept as the name — otherwise the name is
+  resolved twice and can answer public the first time, private the second (DNS rebinding).
+
+- **The recurring project lesson showed up again, in reverse.** Four times now a *metric* reported
+  passing because it could not look. Finding 5 was the mirror image: a check (`scan_for_injection`)
+  that *did* look, logged what it found, and then dropped the result on the floor so no caller ever
+  saw it. "It ran and logged" is not "it was reported." Returning the findings and putting them in
+  the job result cost three lines and turned an operator-only log into something the uploader sees.
+
+- **Two findings had nothing to fix.** Finding 3 wanted unguessable session ids; the server already
+  minted `uuid4`. The honest move was a test that pins it, plus a note that the *enumeration* risk
+  was never the hole — *ownership* is, and that needs auth. Writing "already done, here is proof"
+  beats inventing work to look busy.
+
+Result: 1000 tests pass (up from 970; 30 new, covering all four), ruff clean, Swagger + COMMANDS +
+.env.example in sync, verified against the live rebuilt stack. Auth (finding 1) and the ownership
+checks behind 3 and 5 remain deferred by decision.
+
+## Security audit findings (session 39, independent agent) — fixed in session 40
+An agent given only the non-technical description attacked the live stack. Auth (finding 1) is
+deferred by decision. Findings 3 and 5 are *mostly* auth problems — their real fix is finding 1 —
+so only the parts that stand without auth were in scope.
+- [x] **SSRF in `/documents/urls`** (finding 2, CRITICAL). Fixed: `rag/tasks._download` now resolves
+  every host in the redirect chain and refuses private/loopback/link-local/metadata addresses
+  (checked after DNS *and* after each redirect — the 302-to-metadata bypass), then pins the
+  connection to the vetted IP so a name cannot answer public-then-private (DNS rebinding). Redirects
+  are followed by hand (`follow_redirects=False`) and bounded. `BLOCK_PRIVATE_DOWNLOAD_HOSTS` opts out.
+- [x] **`/ingest` ran synchronously** (finding 4, MEDIUM). Fixed: now dispatches a `rebuild_index`
+  Celery task and returns `202` + a job id like the other ingest paths. A Redis `SET NX` lock makes
+  a second concurrent rebuild a clean `409` ("already running"); fail-open if Redis is down.
+- [x] **URL extension not validated at the edge** (finding 6, LOW). Fixed: a Pydantic validator on
+  `IngestUrlsRequest` rejects an unsupported suffix with one `422` that names every bad link, using
+  the same `safe_filename` the worker uses so the edge and the worker agree.
+- [x] **Findings 3 & 5 partial hardening** (the non-auth parts). Finding 3: the server already mints
+  session ids as `uuid4` — unguessable, non-enumerable — so there was nothing to add; a test now pins
+  it. Finding 5: `convert_document` already scanned for injection but *threw the result away*; it now
+  returns the findings and `add_documents` surfaces them as `flagged_for_injection: {source: [...]}`
+  in the job result, so a poisoned upload is attributable to whoever polls the job, not only in a log.
+  The ownership checks themselves still need auth and are deferred.
+
 ## Final Summary
 - Technique with the biggest impact:
 - What didn't work and why:

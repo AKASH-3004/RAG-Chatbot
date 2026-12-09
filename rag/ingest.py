@@ -83,22 +83,27 @@ def _readable_formats() -> str:
     return f"{', '.join(formats[:-1])} or {formats[-1]}" if len(formats) > 1 else formats[0]
 
 
-def convert_document(path: Path, name: str, image_mode: str = config.IMAGE_MODE) -> str:
-    """One file → Markdown, also saved to PROCESSED_DIR so a bad conversion can be inspected
-    after the source file is gone."""
+def convert_document(path: Path, name: str,
+                     image_mode: str = config.IMAGE_MODE) -> tuple[str, list[dict]]:
+    """One file → Markdown (plus any injection-scan findings), also saved to PROCESSED_DIR so a
+    bad conversion can be inspected after the source file is gone.
+
+    The findings are returned, not just logged: a poisoned upload must be attributable in the job
+    result the uploader polls, not only in a log file an operator has to go looking for.
+    """
     t = time.perf_counter()
     text = to_markdown(path, image_mode)
     out = config.PROCESSED_DIR / f"{name}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     log.info("convert | %s | %s chars | %.2f s", name, len(text), time.perf_counter() - t)
-    scan_for_injection(text, name)
-    return text
+    findings = scan_for_injection(text, name)
+    return text, findings
 
 
 def load_documents(data_dir: Path = config.DATA_DIR, image_mode: str = config.IMAGE_MODE) -> list[tuple[str, str]]:
     """Every supported file in data_dir, converted to Markdown."""
-    return [(str(path.relative_to(data_dir)), convert_document(path, str(path.relative_to(data_dir)), image_mode))
+    return [(str(path.relative_to(data_dir)), convert_document(path, str(path.relative_to(data_dir)), image_mode)[0])
             for path in sorted(p for p in data_dir.rglob("*") if p.suffix.lower() in SUPPORTED)]
 
 
@@ -231,9 +236,15 @@ def add_documents(paths: list[Path], options: IngestOptions | None = None,
     if names and len(names) != len(paths):
         raise ValueError("names must have one entry per path")
 
-    chunks, converted, chunk_text = [], [], {}
+    chunks, converted, chunk_text, flagged = [], [], {}, {}
     for path, name in zip(paths, names or [p.name for p in paths], strict=True):
-        doc_chunks = options.chunk(name, convert_document(path, name, options.image_mode))
+        text, findings = convert_document(path, name, options.image_mode)
+        if findings:
+            # Attributable in the result, not only the log: the uploader sees which document
+            # tripped the injection scan. Not a rejection — the scan is a detector (see
+            # scan_for_injection); the measured defence is at generation time.
+            flagged[name] = findings
+        doc_chunks = options.chunk(name, text)
         # Hashed from the chunks, not the source Markdown: chunking prepends "Section: ..."
         # headers, so the two never match otherwise — the first version of this check silently
         # found nothing for exactly that reason.
@@ -278,6 +289,10 @@ def add_documents(paths: list[Path], options: IngestOptions | None = None,
     if duplicates:
         stats["duplicates"] = duplicates
         stats["message"] = _duplicate_message(duplicates)
+    if flagged:
+        # One entry per document that tripped the injection scan: {source: [{pattern, at, text}]}.
+        # The document is still indexed; this flags it for review, attributable by name.
+        stats["flagged_for_injection"] = flagged
         log.warning("duplicate content | %s", duplicates)
     log.info("ingest | added | %s", stats)
     return stats

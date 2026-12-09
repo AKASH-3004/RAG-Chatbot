@@ -24,14 +24,14 @@ from pydantic import BaseModel, Field, HttpUrl, create_model, model_validator
 from rag import cache, config, facts, http, memory, ratelimit
 from rag.embedder import embed_cache_info
 from rag.http import ErrorResponse, Meta
-from rag.ingest import IngestOptions, build_index, remove_documents
+from rag.ingest import IngestOptions, _readable_formats, remove_documents
 from rag.llm import APIError, describe_failure, list_models
 from rag.loaders import SUPPORTED
 from rag.logger import get_logger
 from rag.pipeline import RagResult, answer, warm_up
 from rag.settings import RagSettings
 from rag.store import get_store, index_stats
-from rag.tasks import celery_app, ingest_paths, ingest_urls, safe_filename
+from rag.tasks import celery_app, ingest_paths, ingest_urls, rebuild_index, safe_filename
 
 log = get_logger("api")
 
@@ -290,6 +290,19 @@ class IngestUrlsRequest(ChunkingOptions):
         seen = [str(u) for u in self.urls]
         if len(set(seen)) != len(seen):
             raise ValueError("The same link appears more than once. Please send each link only once.")
+        return self
+
+    @model_validator(mode="after")
+    def _urls_point_at_supported_files(self) -> "IngestUrlsRequest":
+        # Reject an unsupported extension here, at the edge, not deep in the worker: the worker's
+        # own check (`_download`) still stands as the authority, but catching it in Pydantic turns a
+        # buried per-URL failure into one 422 that names *every* bad link at once. `safe_filename`
+        # is what the worker uses to derive the name, so the two agree on what the extension is.
+        bad = [str(u) for u in self.urls
+               if Path(safe_filename(str(u))).suffix.lower() not in SUPPORTED]
+        if bad:
+            listed = ", ".join(bad)
+            raise ValueError(f"These links do not point at a supported file ({_readable_formats()}): {listed}")
         return self
 
 
@@ -674,22 +687,60 @@ def get_index(request: Request):
     return http.success(index_stats(), request)
 
 
-@app.post("/ingest", tags=["Index"], summary="Rebuild the index from data/raw")
+@app.post(
+    "/ingest",
+    status_code=202,
+    response_model=Envelope[JobAccepted],
+    tags=["Index"],
+    summary="Rebuild the index from data/raw (queued)",
+)
 def ingest(req: IngestRequest, request: Request):
     """Convert (PDF/DOCX/MD/TXT → Markdown), re-chunk and re-embed every document in `data/raw/`.
-    **Replaces the whole index** for all users."""
-    stats = build_index(
-        IngestOptions(
-            chunking=req.chunking,
-            image_mode=req.images,
-            size=req.size,
-            overlap=req.overlap,
-            max_tokens=req.max_tokens,
-            child_tokens=req.child_tokens,
-            headers=req.headers,
+    **Replaces the whole index** for all users.
+
+    Returns `202` with a job id: a full rebuild is minutes of work (convert, OCR, embed per
+    document), far longer than an HTTP request should live. Poll `/jobs/{job_id}`.
+
+    Only one rebuild runs at a time — the whole index is being replaced, so a second concurrent
+    rebuild would race the first. A request made while one is running is rejected with `409`.
+    """
+    if _rebuild_is_running():
+        raise HTTPException(
+            409,
+            "A full index rebuild is already running. Wait for it to finish (poll /index), "
+            "then try again.",
         )
+    options = IngestOptions(
+        chunking=req.chunking,
+        image_mode=req.images,
+        size=req.size,
+        overlap=req.overlap,
+        max_tokens=req.max_tokens,
+        child_tokens=req.child_tokens,
+        headers=req.headers,
     )
-    return http.success(stats, request)
+    job = rebuild_index.delay(asdict(options))
+    return http.success(JobAccepted(job_id=job.id), request, status_code=202)
+
+
+def _rebuild_is_running() -> bool:
+    """Peek at the rebuild lock so the API can reject a duplicate with a clean 409 up front.
+
+    This is advisory — the worker's own `SET NX` is the real guard against two rebuilds (there is a
+    narrow window between this check and the worker claiming the lock). If Redis is unreachable we
+    report "not running" and let the worker be the authority, rather than blocking a legitimate
+    rebuild on an infrastructure hiccup.
+    """
+    from rag import cache
+    from rag.tasks import _REBUILD_LOCK_KEY
+
+    client = cache._client()
+    if client is None:
+        return False
+    try:
+        return bool(client.exists(_REBUILD_LOCK_KEY))
+    except Exception:
+        return False
 
 
 @app.get("/documents", tags=["Documents"], summary="Indexed documents")
