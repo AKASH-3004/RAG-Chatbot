@@ -99,6 +99,13 @@ _PII_PATTERNS = (
     # `(?![:\d])` stops the match running into a clock time: without it `2026-10-23 17:40:35`
     # matched as far as "2026-10-23 17", which is neither a date nor a phone number.
     ("PHONE", re.compile(r"\+?\d{1,4}(?:[ -]\(?\d{2,5}\)?){1,3}\d{0,5}\b(?![:\d])")),
+    # Provider credentials. A provider's own error text can quote the key it rejected
+    # ("Incorrect API key provided: gsk_live_..."), and that text is logged by the upstream
+    # handler — so a bad key ends up in a file that outlives the incident. Matched by the
+    # issuer prefixes the OpenAI-compatible providers actually use, plus the JWT shape, rather
+    # than by "any long token": a chunk id and a request id are long tokens too.
+    ("SECRET", re.compile(r"\b(?:sk|gsk|pk|rk|xoxb|ghp|gho|AKIA)[-_][A-Za-z0-9_-]{8,}\b")),
+    ("TOKEN", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")),
 )
 # A log is full of dates and times, and `2026-10-23` matches the phone shape exactly. Checked
 # before redacting rather than written into the pattern, because the pattern is already doing

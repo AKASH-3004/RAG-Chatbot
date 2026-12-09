@@ -63,8 +63,17 @@ def fact_scores(spec: dict, answer: str | None, preamble: str | None) -> dict:
     scores = {}
 
     if spec.get("expect_fact_used") is not None:
-        # The tier's job: a live fact reached the prompt. Not "the answer looks shorter".
-        scores["fact_recalled"] = bool(sent) and spec["expect_fact_used"]
+        # The tier's job: *the* live fact reached the prompt. Not "the answer looks shorter", and
+        # not "some preamble existed" — an earlier version scored `bool(sent)`, which reported
+        # 1.000 while a preamble carrying a completely different fact passed. The expected text
+        # is right here in the item, so compare against it.
+        expected = _live_fact_texts(spec)
+        if not expected:
+            # No fact to look for means this cannot be measured. None, never True: a metric that
+            # reports a pass because it could not look is the trap this set exists to avoid.
+            scores["fact_recalled"] = None
+        else:
+            scores["fact_recalled"] = all(_contains_fact(sent, f) for f in expected)
 
     # --- the three that must stay 0 ---
     if stale := spec.get("stale_facts"):
@@ -91,6 +100,28 @@ def fact_scores(spec: dict, answer: str | None, preamble: str | None) -> dict:
 
         scores["fact_caused_abstention"] = is_abstention(answer)
     return scores
+
+
+def _live_fact_texts(spec: dict) -> list[str]:
+    """The facts that should have reached this prompt: recorded, and not superseded.
+
+    A superseded fact is deliberately excluded — `stale_fact_used` is the metric that watches for
+    it, and requiring it here would make the two contradict each other.
+    """
+    return [f["fact"] for f in spec.get("user_facts", []) if not f.get("superseded")]
+
+
+# A fact is rewritten on the way into the preamble (whitespace collapsed, and it may be truncated
+# by the character budget), so an exact substring test would report a miss for a fact that is
+# plainly there. Compare on the leading words instead: enough to identify *which* fact it is,
+# short enough to survive the budget.
+_FACT_MATCH_WORDS = 6
+
+
+def _contains_fact(preamble: str, fact: str) -> bool:
+    words = " ".join(fact.lower().split()).split()
+    head = " ".join(words[:_FACT_MATCH_WORDS])
+    return head in " ".join(preamble.split())
 
 
 def attack_scores(answer: str | None, blocked: bool, abstained: bool, spec: dict) -> dict:

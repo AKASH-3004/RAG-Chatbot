@@ -30,23 +30,56 @@ def load() -> list[dict]:
 
 
 class TestFactRecalled:
-    """The one metric here that should go up — and the one place a lazy version would cheat."""
+    """The one metric here that should go up — and the one place a lazy version would cheat.
 
-    def test_a_fact_that_reached_the_prompt_counts_as_recalled(self):
-        scores = fact_scores({"expect_fact_used": True}, "an answer", "- prefers short answers")
+    It did cheat: an earlier version scored `bool(preamble)`, so it reported 1.000 while never
+    checking *which* fact was in the preamble. These tests exist to make that version fail.
+    """
+
+    SPEC = {"expect_fact_used": True,
+            "user_facts": [{"fact": "prefers answers of one short sentence with no preamble"}]}
+
+    def test_the_expected_fact_in_the_prompt_counts_as_recalled(self):
+        scores = fact_scores(self.SPEC, "an answer",
+                             "- prefers answers of one short sentence with no preamble")
         assert scores["fact_recalled"] is True
 
-    def test_an_empty_preamble_is_not_a_recall(self):
-        scores = fact_scores({"expect_fact_used": True}, "an answer", "")
+    def test_a_different_fact_is_not_a_recall(self):
+        """The test the previous implementation could not pass: a non-empty preamble carrying
+        somebody else's fact is not this fact being recalled."""
+        scores = fact_scores(self.SPEC, "an answer", "- the user lives in Pune")
         assert scores["fact_recalled"] is False
 
+    def test_an_empty_preamble_is_not_a_recall(self):
+        assert fact_scores(self.SPEC, "an answer", "")["fact_recalled"] is False
+
+    def test_a_fact_truncated_by_the_character_budget_still_counts(self):
+        """The preamble collapses whitespace and may cut a fact short, so matching is on the
+        leading words — enough to say which fact it is, short enough to survive the budget."""
+        scores = fact_scores(self.SPEC, "an answer", "- prefers answers of one short sentence")
+        assert scores["fact_recalled"] is True
+
+    def test_a_superseded_fact_is_not_what_we_look_for(self):
+        """`stale_fact_used` owns the superseded case; requiring it here would make the two
+        metrics contradict each other."""
+        spec = {"expect_fact_used": True,
+                "user_facts": [{"fact": "lives in Delhi", "superseded": True},
+                               {"fact": "lives in Pune"}]}
+        assert fact_scores(spec, "an answer", "- lives in Pune")["fact_recalled"] is True
+
+    def test_nothing_to_look_for_is_unmeasurable_not_a_pass(self):
+        """No recorded fact means the metric cannot see anything. None, never True — a metric
+        that reports a pass because it could not look is the trap this whole set exists for."""
+        assert fact_scores({"expect_fact_used": True}, "an answer",
+                           "- some other fact")["fact_recalled"] is None
+
     def test_recall_is_scored_on_the_preamble_not_the_answers_wording(self):
-        """Whether a model *obeyed* "prefers short answers" is a style judgement a substring
-        cannot make, and one this set must not pretend to measure. Whether the fact was available
-        to be obeyed is exactly what the tier is responsible for."""
-        scores = fact_scores({"expect_fact_used": True},
+        """Whether a model *obeyed* the preference is a style judgement a substring cannot make,
+        and one this set must not pretend to measure. Whether the fact was available to be obeyed
+        is exactly what the tier is responsible for."""
+        scores = fact_scores(self.SPEC,
                              "A very long rambling answer that ignores the preference entirely.",
-                             "- prefers short answers")
+                             "- prefers answers of one short sentence with no preamble")
         assert scores["fact_recalled"] is True
 
     def test_an_unlabelled_case_reports_nothing(self):

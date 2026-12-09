@@ -43,6 +43,16 @@ SEMANTIC_CACHE = False                                # opt-in: wrong reuse is w
 SEMANTIC_THRESHOLD = 0.93
 SEMANTIC_MAX_QUESTIONS = 500                          # per settings+index scope; every lookup scans it
 
+# The SDK's own default read timeout is 600 s, which with retries means one request can outlive
+# any sensible HTTP timeout by half an hour. A generated answer that has not arrived in a minute
+# is not going to be useful, and the caller has long since given up.
+LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S", "60"))
+
+# A question longer than this is rejected at the edge rather than embedded and searched. 4000
+# characters is far past any real question (the longest in the golden sets is 180) and still well
+# inside the embedder's window, so the limit only ever catches abuse or a client bug.
+MAX_QUESTION_CHARS = int(os.getenv("MAX_QUESTION_CHARS", "4000"))
+
 # ---- Rate limiting (rag/ratelimit.py; shares the Redis above) ----
 # Our limit on our callers, not the provider's limit on us. There is no authentication, so a
 # caller is "IP + device id"; see rag/ratelimit.py for why a forged device id cannot buy more.

@@ -62,6 +62,20 @@ def valid_user_id(user_id: str | None) -> bool:
     return valid_session_id(user_id)
 
 
+def normalise_user_id(user_id: str | None) -> str:
+    """One person, one fact store.
+
+    A user id is a name a caller types, not an opaque token, so "Akash" and "akash" are the same
+    person — but an un-normalised id made them two users with two fact stores and, because facts
+    are folded into the cache key, two different answers to the same question. CLAUDE.md:
+    "Normalise before storing or hashing ... so the same input does not produce two records."
+
+    Applied at every entry point below rather than in the SQL, so the stored value and the lookup
+    value are the same string and an index on `user_id` still works.
+    """
+    return (user_id or "").strip().casefold()
+
+
 def live(user_id: str | None, limit: int = config.MEMORY_MAX_FACTS) -> list[Fact]:
     """The user's currently-true facts, newest first.
 
@@ -70,6 +84,7 @@ def live(user_id: str | None, limit: int = config.MEMORY_MAX_FACTS) -> list[Fact
     personalisation, while a failed request costs the answer (CLAUDE.md: an optional dependency
     degrades, never fails).
     """
+    user_id = normalise_user_id(user_id)
     if not valid_user_id(user_id):
         return []
     try:
@@ -92,6 +107,7 @@ def all_of(user_id: str | None, limit: int = 200) -> list[Fact]:
     Raises on a database failure, unlike `live`: this answers someone asking what is stored about
     them, and an empty list would be a false answer to that question rather than a degraded one.
     """
+    user_id = normalise_user_id(user_id)
     if not valid_user_id(user_id):
         return []
     with _connect() as conn:
@@ -109,6 +125,7 @@ def record(user_id: str, facts: list[Fact]) -> int:
     re-running the worker over the same conversation does not churn `valid_from` or supersede a
     fact with itself. That matters because the sweep can legitimately see a session twice.
     """
+    user_id = normalise_user_id(user_id)
     if not valid_user_id(user_id):
         raise ValueError("a user_id may only contain letters, digits, '-' and '_'")
     clean = [f for f in (_clean(f) for f in facts) if f]
@@ -147,6 +164,7 @@ def record(user_id: str, facts: list[Fact]) -> int:
 
 def supersede(user_id: str, fact: str) -> bool:
     """Mark one fact as no longer true, keeping it on the record. True if something changed."""
+    user_id = normalise_user_id(user_id)
     if not valid_user_id(user_id):
         return False
     with _connect() as conn:
@@ -160,6 +178,7 @@ def forget(user_id: str) -> int:
     history is precisely what is being refused. Superseding is for a fact that stopped being true;
     this is for a fact that must stop existing.
     """
+    user_id = normalise_user_id(user_id)
     if not valid_user_id(user_id):
         return 0
     with _connect() as conn:

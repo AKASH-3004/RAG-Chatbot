@@ -1252,6 +1252,7 @@
         "properties": {
           "question": {
             "type": "string",
+            "maxLength": 4000,
             "minLength": 1,
             "title": "Question",
             "description": "The user's question.",
@@ -2098,7 +2099,9 @@
           "top_k": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 1.0
               },
               {
                 "type": "null"
@@ -2110,7 +2113,12 @@
           "retrieval": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "dense",
+                  "lexical",
+                  "hybrid"
+                ]
               },
               {
                 "type": "null"
@@ -2122,7 +2130,11 @@
           "lexical_backend": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "bm25",
+                  "pg_fts"
+                ]
               },
               {
                 "type": "null"
@@ -2134,7 +2146,12 @@
           "reranker": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+                  "cross-encoder/ms-marco-MiniLM-L-6-v2",
+                  "BAAI/bge-reranker-v2-m3"
+                ]
               },
               {
                 "type": "null"
@@ -2158,7 +2175,9 @@
           "dynamic_k_margin": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "number",
+                "maximum": 15.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2242,7 +2261,9 @@
           "compress_margin": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "number",
+                "maximum": 0.5,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2266,7 +2287,9 @@
           "temperature": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2278,7 +2301,9 @@
           "max_tokens": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 8192.0,
+                "minimum": 64.0
               },
               {
                 "type": "null"
@@ -2290,7 +2315,11 @@
           "prompt_style": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "naive",
+                  "grounded"
+                ]
               },
               {
                 "type": "null"
@@ -2350,7 +2379,9 @@
           "memory_window_turns": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 1.0
               },
               {
                 "type": "null"
@@ -2410,7 +2441,9 @@
           "semantic_threshold": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.8
               },
               {
                 "type": "null"

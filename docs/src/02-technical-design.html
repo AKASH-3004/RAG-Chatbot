@@ -110,7 +110,7 @@ in seconds is pushed to Celery rather than held in a request.</figcaption>
   (<code>rag/store.py</code>), one warm-up, one logger. Modules are named for the concern they
   own, not how they do it. This is not tidiness for its own sake — <b>it is what made
   "should we adopt LiteLLM?" answerable in an afternoon</b>, because every LLM call goes through
-  one 55-line file and nothing imports a provider SDK directly.
+  one small file and nothing imports a provider SDK directly.
 </p>
 </div>
 </section>
@@ -376,7 +376,7 @@ deliberate: a fact outlives the conversation that taught it, because its lifetim
         task claims idle sessions with a conditional <code>UPDATE ... WHERE facts_at IS NULL</code>,
         so two workers cannot both bill for the same extraction.</td></tr>
 <tr><td><b>One provider-agnostic<br>LLM client</b></td>
-    <td>Groq, OpenAI, Ollama and vLLM all speak the OpenAI chat API, so 55 lines and a
+    <td>Groq, OpenAI, Ollama and vLLM all speak the OpenAI chat API, so ~60 lines and a
         <code>base_url</code> swap cover all of them. LiteLLM was measured against this (405 MB
         vs 61 MB installed; 3.3–8.1 s vs 0.5 s import, including a network call) and
         <b>rejected</b> — it solves cross-API differences this project does not have.</td></tr>
@@ -445,7 +445,7 @@ deliberate: a fact outlives the conversation that taught it, because its lifetim
 
 <div class="two-col">
 <div>
-<h3>Automated tests — 601</h3>
+<h3>Automated tests — 901</h3>
 <p>
   Characterization tests pin current behaviour, so a refactor that changes an answer fails
   loudly. Plus <code>tests/baselines/</code> to diff eval results against after refactoring.
@@ -499,7 +499,7 @@ deliberate: a fact outlives the conversation that taught it, because its lifetim
 <p class="footer-note">
   Measured against Groq <code>qwen/qwen3.8-27b</code> on a 74-chunk corpus of four documents.
   Full history in <code>evals/results/history.csv</code>; the reasoning behind each change is in
-  <code>LEARNINGS.md</code> (35 sessions).
+  <code>LEARNINGS.md</code> (38 sessions).
 </p>
 </section>
 

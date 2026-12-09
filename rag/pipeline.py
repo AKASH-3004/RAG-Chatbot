@@ -40,6 +40,11 @@ class RagResult:
     session_id: str | None = None
     rewritten: str | None = None
     memory: dict = field(default_factory=dict)      # {"turns_used": n, "resumed": bool}
+    # The HTTP request this ran for, so the query trace and the request log can be joined. The
+    # error contract hands a user this id and promises the log explains it — but the HTTP line
+    # has the status and the traceback while the trace has the timings, the chunks and the
+    # tokens. Without it in both, "quote this id" only reaches half the story.
+    request_id: str | None = None
 
 
 def _run_retrievers(jobs: dict, timings: dict, parallel: bool) -> dict[str, list[RetrievedChunk]]:
@@ -195,9 +200,12 @@ def answer_sql(question: str, settings: RagSettings, timings: dict) -> RagResult
 
 def answer(question: str, settings: RagSettings | None = None, generate_answer: bool = True,
            log_trace: bool = True, session_id: str | None = None,
-           user_id: str | None = None) -> RagResult:
+           user_id: str | None = None, request_id: str | None = None) -> RagResult:
     """generate_answer=False runs retrieval only (no LLM call) — useful for debugging retrieval.
     log_trace=False keeps eval runs out of the query log.
+
+    `request_id` ties this run to its HTTP request in the logs; None outside one (CLI, evals),
+    where there is nothing to correlate.
     session_id turns on conversational memory: earlier turns are loaded, a follow-up is resolved
     against them, and this turn is recorded.
     user_id loads durable facts about that user into the prompt as context. It is independent of
@@ -215,7 +223,7 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
         # The grounded prompt would otherwise answer a greeting "I could not find this in the
         # available documents", because there is no evidence in the corpus for "hello".
         result = RagResult(question, SMALLTALK_REPLY, [], settings, route="smalltalk",
-                           session_id=session_id)
+                           session_id=session_id, request_id=request_id)
         timings["total_s"] = sum(timings.values())
         result.timings_s = {k: round(v, 4) for k, v in timings.items()}
         smalltalk_key = cache.make_key(kind, question, settings, built_at) if settings.use_cache else None
@@ -240,6 +248,7 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
         if hit:
             result = _result_from_cache(question, settings, hit)
             result.session_id = conversation.session_id if conversation else session_id
+            result.request_id = request_id
             log.info("cache hit | %s | q=%r", "semantic" if hit.get("semantic_match") else "exact", question)
             if log_trace:
                 _log(result, generate_answer, None)
@@ -260,6 +269,7 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
                 log.warning("SQL route failed (%s: %s) — falling back to retrieval", type(e).__name__, e)
             else:
                 result.question = question          # the user's words, not the rewrite
+                result.request_id = request_id
                 _attach_memory(result, conversation, search_query)
                 timings["total_s"] = sum(timings.values())
                 result.timings_s = {k: round(v, 4) for k, v in timings.items()}
@@ -272,7 +282,7 @@ def answer(question: str, settings: RagSettings | None = None, generate_answer: 
 
     # Retrieval and context use the resolved question; the prompt and the record keep the original.
     chunks = assemble_context(search_query, retrieve(search_query, settings, timings), settings, timings)
-    result = RagResult(question, None, chunks, settings)
+    result = RagResult(question, None, chunks, settings, request_id=request_id)
     _attach_memory(result, conversation, search_query)
     error = None
     try:
@@ -455,6 +465,7 @@ def _log(result: RagResult, generated: bool, error: str | None) -> None:
         fmt_seconds(result.timings_s["total_s"]), result.usage or "-", result.question,
     )
     log_query({
+        "request_id": result.request_id,
         "mode": "rag" if generated else "retrieval_only",
         "question": result.question,
         "answer": result.answer,

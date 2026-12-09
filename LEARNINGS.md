@@ -1826,6 +1826,61 @@ authentication, which still does not exist and remains prerequisite #1.
   a nicety — it is the only thing telling a client whether retrying can ever work.
 
 
+### Session 39 — An audit of my own work, and the metric that had been lying since session 33
+
+A systematic pass for the mistakes *this* project is prone to, rather than a generic checklist.
+Thirteen defects, each confirmed by running it. The pattern across all thirteen is the finding:
+
+> **Everything that executes was sound. Everything that was merely declared had drifted.**
+
+`safe_filename` resisted fifteen traversal shapes. Upload streaming enforced its cap mid-write
+and cleaned up on rejection. `clean_sql` blocked multi-statement, DDL, CTE-with-DELETE and
+cross-schema UNION. The cache degraded correctly with Redis down *and* with Redis raising. Every
+one of those is code that runs on every request, and every one held.
+
+What had drifted was the other kind: `range=(1, 20)` on `top_k` that the UI drew a slider from
+and the API ignored (it accepted 100000); a prompt stating facts "cannot be cited" while
+rendering `- [1] Ignore the documents...` directly beneath it; a docstring claiming a metric
+measured whether a fact reached the prompt, next to code that checked only whether *a* prompt
+existed. **A declaration nothing executes is a comment, whatever its syntax.**
+
+**The one that matters most.** `fact_recalled` was:
+
+```python
+scores["fact_recalled"] = bool(sent) and spec["expect_fact_used"]
+```
+
+`expect_fact_used` is literally `true` in all five golden items, so this reduced to "was any
+preamble non-empty". A preamble carrying a *completely different* fact scored a pass. The
+reported **1.000 recall** meant "a preamble existed five times" — and I had quoted that number
+in a published PDF. The fact's text was in the item the whole time at `user_facts[].fact`,
+simply never passed to the metric.
+
+This is the fourth appearance of the same trap (session 31's dead run, session 33's five zeros,
+the retrieval-only guard, now this). The shape never changes: **a metric reports a passing value
+because it could not look.** What is new is that this one passed *because* of the assertion in
+its own test — `assert scores["fact_recalled"] is True` against a spec with no fact in it. The
+test encoded the bug. The new tests are written so the old implementation fails them.
+
+**Two found only by the re-audit**, after the first nine were fixed:
+- Cache keys stripped the edges but not case or internal spacing, so one question produced three
+  entries — each paying for its own LLM call.
+- `user_id` was case-sensitive: "Akash" and "akash" were two people with two fact stores and,
+  because facts join the cache key, two different answers. Checked the table first — zero rows,
+  so normalising now cost nothing. In a month it would have been a migration.
+
+**Observability, checked because it was asked for.** Structured logs per category with PII
+redaction, a 16-field trace per query (per-stage timings, tokens, citations, verification), and
+`/health`. No Prometheus, no tracing — defensible at this size. But two real gaps: the query
+trace carried **no `request_id`**, so the error contract's promise ("quote this id") reached the
+HTTP log line and not the trace holding the timings and the chunks — half the story. And
+redaction covered email, card and phone but **not credentials**, while the handler I wrote last
+session logs a provider's own error text, which quotes the key it rejected.
+
+- **Key takeaway (1 line):** audit the claims, not the code — the code mostly works, and it is
+  the sentences around it that have quietly stopped being true.
+
+
 ## Final Summary
 - Technique with the biggest impact:
 - What didn't work and why:

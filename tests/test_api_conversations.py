@@ -33,14 +33,15 @@ def client(monkeypatch, calls) -> TestClient:
     import api
 
     def fake_answer(question, settings=None, generate_answer=True, log_trace=True,
-                    session_id=None, user_id=None):
+                    session_id=None, user_id=None, request_id=None):
         calls.append({"question": question, "settings": settings, "session_id": session_id,
-                      "user_id": user_id})
+                      "user_id": user_id, "request_id": request_id})
         result = RagResult(question, "an answer", [], settings or RagSettings())
         result.timings_s = {"total_s": 0.0}
         result.citations = {"cited": [], "invalid": []}
         result.session_id = session_id
         result.memory = {"turns_used": 0, "resumed": False} if session_id else {}
+        result.request_id = request_id
         return result
 
     monkeypatch.setattr(api, "answer", fake_answer)

@@ -39,9 +39,28 @@ log = get_logger("api")
 
 # Every RagSettings field, optional: omitted fields keep the server defaults from rag/config.py.
 # Fields that are nullable in RagSettings (reranker, system_prompt) accept an explicit null.
+#
+# The declaration's `range` and `choices` become real Pydantic constraints, not just a Swagger
+# note: an earlier version carried only `description`, so the UI drew a 1-20 slider for `top_k`
+# while the API accepted 100000 — a bound that exists in the metadata and nowhere else is a
+# documented constraint that is not enforced. A closed set becomes `Literal`, which is also what
+# turns an unknown `reranker` model name into a 422 instead of a 500 from deep inside the loader.
+def _constraints(f) -> dict:
+    low_high = f.metadata.get("range")
+    return {"ge": low_high[0], "le": low_high[1]} if low_high else {}
+
+
+def _override_type(f):
+    choices = f.metadata.get("choices")
+    # `reranker` is `str | None` with choices: null is "no reranker", a real value in the set.
+    return (Literal[tuple(choices)] | None) if choices else (f.type | None)
+
+
 SettingsOverride = create_model(
     "SettingsOverride",
-    **{f.name: (f.type | None, Field(None, description=f.metadata.get("doc"))) for f in fields(RagSettings)},
+    **{f.name: (_override_type(f),
+                Field(None, description=f.metadata.get("doc"), **_constraints(f)))
+       for f in fields(RagSettings)},
 )
 
 
@@ -64,6 +83,7 @@ class AskRequest(BaseModel):
     question: str = Field(
         ...,
         min_length=1,
+        max_length=config.MAX_QUESTION_CHARS,
         description="The user's question.",
         examples=["Does the spread operator create a deep copy?"],
     )
@@ -440,7 +460,7 @@ async def upstream_error(request: Request, exc: APIError):
     )
 
 
-def _run(req: AskRequest, generate: bool) -> AskResponse:
+def _run(req: AskRequest, generate: bool, request_id: str | None = None) -> AskResponse:
     # exclude_unset (not exclude_none): an explicit null must reach the pipeline, e.g. {"reranker": null} = off
     overrides = req.settings.model_dump(exclude_unset=True) if req.settings else {}
     settings = RagSettings(**overrides)
@@ -456,6 +476,9 @@ def _run(req: AskRequest, generate: bool) -> AskResponse:
         generate_answer=generate,
         session_id=session_id,
         user_id=req.user_id,
+        # Into the query trace, so the id a user quotes reaches the timings and the retrieved
+        # chunks, not only the HTTP log line.
+        request_id=request_id,
     )
     return AskResponse(
         answer=result.answer,
@@ -490,7 +513,8 @@ def _run(req: AskRequest, generate: bool) -> AskResponse:
 )
 def ask(req: AskRequest, request: Request):
     """Retrieve → rerank → assemble context → grounded LLM answer with `[n]` citations."""
-    return http.success(_run(req, generate=True), request)
+    return http.success(_run(req, generate=True,
+                             request_id=request.state.request_id), request)
 
 
 @app.post(
@@ -501,7 +525,8 @@ def ask(req: AskRequest, request: Request):
 )
 def retrieve(req: AskRequest, request: Request):
     """Same pipeline without generation — see which chunks would be sent, at zero token cost."""
-    return http.success(_run(req, generate=False), request)
+    return http.success(_run(req, generate=False,
+                             request_id=request.state.request_id), request)
 
 
 def _session_id_or_422(session_id: str) -> str:

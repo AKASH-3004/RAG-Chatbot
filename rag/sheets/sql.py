@@ -68,7 +68,29 @@ def clean_sql(text: str) -> str:
         raise ValueError(f"Query contains a write statement: {sql[:120]!r}")
     if foreign := _foreign_tables(sql):
         raise ValueError(f"Query reads outside the {_ALLOWED_SCHEMA} schema: {', '.join(foreign)}")
+    if reaching := _system_functions(sql):
+        raise ValueError(f"Query calls a system function: {', '.join(reaching)}")
     return sql
+
+
+# Functions that read outside the database: the file system, the server's settings, the network.
+# `_foreign_tables` cannot see these — `SELECT pg_read_file('/etc/passwd')` has no FROM clause, so
+# the table allowlist is never consulted and the query passed every other check. Postgres also
+# refuses them for `rag_readonly`, so this is the second of two locks; it is here because the
+# guard's stated job is to validate before interpolating, not to rely on a grant it does not own.
+#
+# A prefix match on the families rather than a list of names: `pg_read_file`, `pg_read_binary_file`
+# and `pg_stat_file` are one idea, and a blocklist of exact names would need updating with every
+# Postgres release. A spreadsheet question needs none of them.
+_SYSTEM_FUNCTION = re.compile(
+    r"\b(pg_read\w*|pg_ls\w*|pg_stat_file|pg_sleep\w*|lo_\w+|dblink\w*|"
+    r"pg_logical\w*|pg_file\w*|current_setting|set_config|pg_reload_conf|"
+    r"pg_terminate_backend|pg_cancel_backend|query_to_xml)\s*\(", re.I)
+
+
+def _system_functions(sql: str) -> list[str]:
+    """System-function calls in the query, which a spreadsheet aggregation never needs."""
+    return sorted({m.group(1).lower() for m in _SYSTEM_FUNCTION.finditer(sql)})
 
 
 def _foreign_tables(sql: str) -> list[str]:

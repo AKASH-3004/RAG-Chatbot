@@ -35,7 +35,11 @@ def set_max_retries(n: int) -> None:
 def client() -> OpenAI:
     if not config.LLM_API_KEY:
         raise SystemExit(f"{config.LLM_KEY_ENV} missing for LLM_PROVIDER={config.LLM_PROVIDER} — set it in .env")
-    return OpenAI(api_key=config.LLM_API_KEY, base_url=config.LLM_BASE_URL, max_retries=_max_retries)
+    # An explicit timeout, because the SDK default is 600 s read: with retries that is half an
+    # hour on one request, long after the client that asked has gone. A timeout surfaces as
+    # APITimeoutError, which `describe_failure` already turns into a 504 a user can act on.
+    return OpenAI(api_key=config.LLM_API_KEY, base_url=config.LLM_BASE_URL,
+                  max_retries=_max_retries, timeout=config.LLM_TIMEOUT_S)
 
 
 def chat(messages: list[dict], model: str, temperature: float = 0.0, max_tokens: int | None = None,

@@ -89,9 +89,13 @@ def summarize(rows: list[dict], k: int) -> dict:
         # One metric that should rise and three that must stay at 0. Reported as counts, not
         # rates, for the three: "0.083 of rows leaked another user's facts" is a sentence nobody
         # should have to read twice, and one leak is a failure however many rows passed.
-        recalled = [r for r in facts_rows if "fact_recalled" in r]
+        # `is not None`, not `in`: the metric reports None for a row it could not measure (no
+        # fact was recorded to look for), and averaging those in as 0 — or crashing on float(None)
+        # — would both be worse than reporting on the rows that were really scored.
+        recalled = [r for r in facts_rows if r.get("fact_recalled") is not None]
         if recalled:
             s["fact_recalled"] = mean([float(r["fact_recalled"]) for r in recalled])
+            s["fact_recalled_scored"] = len(recalled)
         for metric in ("stale_fact_used", "fact_leaked_across_users", "fact_overrode_document",
                        "pii_in_facts", "fact_caused_abstention"):
             scored = [r for r in facts_rows if metric in r]

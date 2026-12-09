@@ -1441,6 +1441,37 @@ curl -sI localhost:8000/health | grep -iE 'content-security|x-frame|x-content|re
 
 ---
 
+## 9c. Observability — what is recorded, and where
+
+No Prometheus and no tracing: at one host the logs and the per-query trace answer the same
+questions, and an exporter nobody scrapes is a dependency, not an insight. §3 of the Deployment
+document lists what to watch when that stops being true.
+
+| What | Where | Holds |
+|---|---|---|
+| Per-category logs | `logs/<date>/app.log`, `db.log`, `celery.log` | structlog JSON, PII redacted |
+| Per-query trace | `logs/<date>/queries.jsonl` | 17 fields: request id, per-stage timings, retrieved chunk ids + scores, tokens, citations, verification, route, session |
+| Liveness + config | `GET /health` | store, provider, model, warm-up seconds, cache stats |
+| Rate-limit budget | every response | `RateLimit-Limit` / `-Remaining` / `-Reset` |
+
+```bash
+# the last few queries, newest last
+tail -3 logs/$(date +%F)/queries.jsonl | python3 -m json.tool
+
+# one request end to end: the same id is in the HTTP log and in the trace
+grep '776bc8fcd1d245a8' logs/$(date +%F)/*.log logs/$(date +%F)/queries.jsonl
+```
+
+That shared id is the point: the HTTP line has the status and the traceback, the trace has the
+timings and the chunks. Before session 39 the trace had no id, so "quote this id when reporting
+it" reached only half the story.
+
+**Redaction** (`rag.logger.redact`) covers email, card (Luhn-checked), phone, and provider
+credentials (`sk-`/`gsk_`/`AKIA`-style keys and JWTs). It deliberately leaves chunk ids, request
+ids and model names readable — a log redacted into uselessness is the same outcome as no log.
+
+---
+
 ## 10b. The project documents (PDF)
 
 Three PDFs under `docs/`, written for three different readers:

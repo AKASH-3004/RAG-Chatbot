@@ -72,6 +72,18 @@ def build_messages(question: str, chunks: list[RetrievedChunk], style: str, syst
     ]
 
 
+# `[n]` means "passage n" everywhere else in this prompt, so a fact carrying one would render a
+# citable-looking reference directly beneath the sentence promising facts have no passage number —
+# the preamble contradicting itself from the inside. Facts come from a model reading a user's own
+# words, so a user can write one. Stripped rather than rejected: the fact itself may be perfectly
+# good, and dropping it would lose real context over a formatting artefact.
+_CITATION_MARKER = re.compile(r"\[\s*\d+\s*\]")
+
+
+def _strip_citation_markers(text: str) -> str:
+    return " ".join(_CITATION_MARKER.sub("", text).split())
+
+
 def _facts_preamble(facts: list[str] | None) -> str:
     """Durable facts about the user as a system message, or "" if there are none.
 
@@ -96,7 +108,7 @@ def _facts_preamble(facts: list[str] | None) -> str:
     """
     kept, used = [], 0
     for fact in facts or []:
-        text = " ".join(fact.split())
+        text = _strip_citation_markers(" ".join(fact.split()))
         if not text:
             continue
         # +2 for the "- " bullet, so the budget counts what is actually sent

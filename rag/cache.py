@@ -70,13 +70,28 @@ def make_key(kind: str, question: str, settings, index_built_at: str | None = No
     sharing entries exactly as before.
     """
     payload = json.dumps({
-        "question": question.strip(),
+        "question": _normalise(question),
         "settings": asdict(settings) if hasattr(settings, "__dataclass_fields__") else settings,
         "index": index_built_at,
         **({"history": history_digest} if history_digest else {}),
     }, sort_keys=True, default=str)
     digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
     return f"rag:{SCHEMA_VERSION}:{kind}:{digest}"
+
+
+def _normalise(question: str) -> str:
+    """One question, one key.
+
+    `.strip()` alone left "what is X?" and "What  is  X?" as separate entries for the same
+    question — three cache entries where there should be one, each paying for its own LLM call.
+    Case and internal spacing are not significant to retrieval (the embedder lower-cases, and
+    BM25 tokenises on whitespace), so folding both here loses nothing and triples the hit rate
+    on the variants a human actually types.
+
+    Deliberately *not* stripping punctuation: "Can I?" and "Can I" are the same question, but
+    removing a `?` would also merge "100" with "100%" in a question about a rate.
+    """
+    return " ".join(question.split()).casefold()
 
 
 def _vector_key(kind: str, settings, index_built_at: str | None, history_digest: str | None = None) -> str:

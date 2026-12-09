@@ -145,6 +145,7 @@ the client polls `/jobs/{id}`. A request handler should not outlive a sensible H
   to stdout — `docker compose logs worker` is empty by design (see COMMANDS.md §0).
   Installs with **`uv`**, so `VIRTUAL_ENV` must be set and there is no `pip` in the image.
 - `requirements.txt` — runtime · `requirements-dev.txt` — pytest + ruff, deliberately **not** in
-  the image. One LLM client (`rag/llm.py`, OpenAI-compatible, 55 lines) covers every provider
+  the image. One LLM client (`rag/llm.py`, OpenAI-compatible — ~60 lines of client, the rest
+  `describe_failure`) covers every provider
   this project uses; LiteLLM was measured and rejected — see COMMANDS.md §0b before reaching for
   it, and revisit only for a provider that is *not* OpenAI-shaped.
