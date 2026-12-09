@@ -143,11 +143,14 @@ health conditions rather than retry loops.</figcaption>
     <td>A secrets manager that injects at runtime (AWS Secrets Manager, Vault, Kubernetes
         External Secrets). File-based secrets are a partial step: they close the
         <code>inspect</code> leak but are still plaintext on disk and readable by root.</td></tr>
-<tr><td><b>No rate limiting<br>or quotas</b></td>
-    <td>One client can exhaust the LLM provider's daily token budget for everyone. Observed in
-        development: a day's quota consumed by an eval run.</td>
-    <td>Per-identity rate limits at the gateway, plus a token budget per tenant tracked against
-        the <code>usage</code> figures the pipeline already returns.</td></tr>
+<tr><td><b>No per-tenant<br>token budget</b></td>
+    <td>Admission control now exists &mdash; per-IP and per-device request limits in Redis, so a
+        single caller can no longer flood the API. What is still missing is a <em>token</em>
+        budget: a client within its request limit can still drive LLM spend for everyone.
+        Observed in development: a day's quota consumed by an eval run.</td>
+    <td>A token budget per tenant, tracked against the <code>usage</code> figures the pipeline
+        already returns, enforced once there is an identity to attribute spend to (see the auth
+        gap above). The request limiter is the admission half; this is the cost half.</td></tr>
 </tbody>
 </table>
 

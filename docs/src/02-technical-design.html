@@ -53,7 +53,7 @@
 
   <rect x="0" y="58" width="520" height="30" rx="3" fill="#1f4e79"/>
   <text x="10" y="72" class="t-sm t-b on-dark">api.py — FastAPI</text>
-  <text x="10" y="82" class="t-xs on-dark-soft">response envelope · request ids · validation at the edge · error shaping (rag/http.py)</text>
+  <text x="10" y="82" class="t-xs on-dark-soft">envelope · request ids · edge validation · error shaping · CORS + security headers (rag/http.py)</text>
   <text x="320" y="72" class="t-xs on-dark-soft">RagSettings: one declaration the API,</text>
   <text x="320" y="82" class="t-xs on-dark-soft">UI and evals all generate themselves from</text>
 
@@ -436,6 +436,14 @@ deliberate: a fact outlives the conversation that taught it, because its lifetim
   <li><b>Uploads stream to disk with a size cap</b>, checked on both the declared
       <code>Content-Length</code> and the bytes that actually arrive. Filenames are sanitised
       because they become a document's <code>source</code>.</li>
+  <li><b>URL ingest cannot reach inside the network (SSRF).</b> A bulk-URL job fetches a host
+      the caller chose, so each host is resolved and refused if it maps to a private, loopback,
+      link-local or cloud-metadata address &mdash; after DNS <em>and</em> after every redirect
+      (the standard bypass is a public URL that redirects to the metadata endpoint) &mdash; and
+      the connection is pinned to the vetted IP to close DNS rebinding.</li>
+  <li><b>Admission control at the edge.</b> Per-IP and per-device request limits in Redis
+      (fail-open), distinct from the provider's limit on us; both surface as 429 with a stable
+      <code>error.type</code> so a client can tell a retryable throttle from an exhausted quota.</li>
 </ul>
 </section>
 
