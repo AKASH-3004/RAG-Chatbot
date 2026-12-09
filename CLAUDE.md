@@ -41,10 +41,18 @@ Do this first, every time — it is not optional:
 - The vector column's dimension is derived from `EMBED_MODEL` automatically; changing the model
   needs a re-ingest (`rag/ingest.py` resizes the store), never a hand-written dimension.
 - Keep docs in sync with code:
+  - `README.md` — the repo's entry point: what it is, a Docker quick-start, the doc map. Keep its
+    commands, ports and file paths true to the code — a README that has drifted is worse than none.
   - `COMMANDS.md` — every command and flag.
   - `LEARNINGS.md` — results and findings (English).
   - API: endpoint/model descriptions in `api.py` are the Swagger docs; update them with every API
     change and re-export `docs/openapi.json`.
+- **An audit checks two things, not one: that what exists is correct, *and* that what should
+  exist does.** A "claims that drifted" pass only catches wrong statements; it is blind to a
+  missing artefact (a `README.md` that was never written, an endpoint with no test, a config knob
+  with no default). Before signing off, also run the presence check: the standard project files
+  are here (README, LICENSE where relevant), every public endpoint has a test, every documented
+  flag exists. A missing thing never shows up in a diff, so it must be looked for on purpose.
 
 ## API rules
 Every endpoint, without exception.
